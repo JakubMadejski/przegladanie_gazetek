@@ -25,8 +25,23 @@ def deal_size(deal: ProductDeal) -> Tuple[str, Optional[float]]:
     return unit, qty
 
 
+# Odmiany, których nie wolno porównywać ze sobą (kawa rozpuszczalna ≠ mielona ≠ ziarnista)
+VARIANT_GROUPS = [
+    ("ziarnist", "mielon", "rozpuszczaln", "kapsulk"),
+    ("plastr", "kostk", "tart"),
+]
+
+
+def _variants(deal: ProductDeal) -> set:
+    name = deal.normalized_name or ""
+    return {v for group in VARIANT_GROUPS for v in group if v in name}
+
+
 def are_comparable(a: ProductDeal, b: ProductDeal) -> bool:
-    """Czy dwie oferty dotyczą porównywalnego produktu (ta sama jednostka i zbliżona gramatura)."""
+    """Czy dwie oferty dotyczą porównywalnego produktu (ta sama jednostka, odmiana i zbliżona gramatura)."""
+    va, vb = _variants(a), _variants(b)
+    if va and vb and not (va & vb):
+        return False
     unit_a, size_a = deal_size(a)
     unit_b, size_b = deal_size(b)
     if unit_a != unit_b:

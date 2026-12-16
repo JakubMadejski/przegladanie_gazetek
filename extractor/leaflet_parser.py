@@ -7,6 +7,7 @@ Bez modeli AI — same reguły oparte na układzie strony:
    (wymaganą prawem przy każdej ofercie), a gdy jej brak — najbliższą.
 4. Druga, niższa cena przy napisie o aplikacji/karcie to osobna oferta z warunkiem.
 """
+import math
 import re
 import statistics
 from dataclasses import dataclass, field
@@ -17,8 +18,9 @@ from .normalizer import strip_accents
 from .ocr import OcrLine, OcrPage, ocr_region
 
 PRICE_COMMA_RE = re.compile(r"(\d{1,3})\s?[,.]\s?(\d{2})(?!\d)")
-PRICE_INT_RE = re.compile(r"^\D{0,2}(\d{3,5})\D{0,3}$")
-UNIT_PRICE_RE = re.compile(r"(\d{1,4}[,.]\d{2})\s*z[łlt]?\s*/\s*(kg|l|szt|opak|kpl)\b", re.I)
+# "1499", "929*", także "18°9" (OCR wstawia znak między złotówki a ozdobne grosze)
+PRICE_INT_RE = re.compile(r"^\D{0,2}(\d{1,3}[°º'’`]?\d{1,3})\D{0,3}$")
+UNIT_PRICE_RE = re.compile(r"(\d{1,4}[,.]\d{2})\s*z[łlt1]?\s*/\s*(kg|l|szt|opak|kpl)\b", re.I)
 PER_QTY_RE = re.compile(r"(\d+(?:[,.]\d+)?)\s*(kg|g|ml|l)\s*=\s*(\d{1,4}[,.]\d{2})", re.I)
 SIZE_RE = re.compile(
     r"(?:(\d+)\s*[x×]\s*)?(\d+(?:[,.]\d+)?)\s*(kg|g|ml|l|szt\.?|sztuk|kpl|opak\.?)(?![a-ząćęłńóśźż])",
@@ -146,7 +148,9 @@ def find_price_tokens(page: OcrPage, median_h: float) -> List[PriceToken]:
             continue
         m = PRICE_INT_RE.match(t)
         if m:
-            digits = m.group(1)
+            digits = re.sub(r"\D", "", m.group(1))
+            if not 3 <= len(digits) <= 5:
+                continue
             if len(digits) == 4 and digits.startswith("20"):  # rok, nie cena
                 continue
             tokens.append(PriceToken(l, int(digits[:-2]) + int(digits[-2:]) / 100))
@@ -165,34 +169,43 @@ def find_price_tokens(page: OcrPage, median_h: float) -> List[PriceToken]:
         # Ozdobne "⁹⁹" w indeksie górnym OCR czyta jako "22"; ceny na ,22 w sklepach praktycznie nie istnieją
         if round(t.value * 100) % 100 == 22:
             t.value = int(t.value) + 0.99
+    for t in tokens:
+        t.value = round(t.value, 2)
     return [t for t in tokens if 0.3 <= t.value <= 999]
 
 
 def _refine_cents(path, token: PriceToken) -> None:
-    """Niepewny odczyt ceny "929" (ozdobne grosze w indeksie górnym): czytamy same grosze jeszcze raz.
+    """Niepewny odczyt ceny bez przecinka ("929", "18°9", "1229"): ozdobne grosze w indeksie górnym.
 
-    Wycinamy prawą górną część ceny, powiększamy i robimy OCR — jeśli wyjdą dokładnie 2 cyfry,
-    zastępują grosze z pierwszego odczytu.
+    Czytamy jeszcze raz osobno złotówki (lewa część, pełna wysokość) i grosze (prawa górna część),
+    na powiększonych wycinkach. Wynik przyjmujemy tylko, jeśli grosze mają typową końcówkę.
     """
     digits = re.sub(r"\D", "", token.line.text)
-    if len(digits) not in (3, 4) or "," in token.line.text:
+    if not 3 <= len(digits) <= 5 or "," in token.line.text:
         return
     l = token.line
-    frac = 0.5 if len(digits) == 3 else 0.6
-    box = (l.x + int(l.w * frac) - 10, max(0, l.y - 10), l.x2 + 10, l.y + int(l.h * 0.62))
     try:
-        lines = ocr_region(path, box)
+        left = ocr_region(path, (max(0, l.x - 10), max(0, l.y - 10), l.x + int(l.w * 0.55), l.y2 + 10))
+        right = ocr_region(path, (l.x + int(l.w * 0.5) - 10, max(0, l.y - 10), l.x2 + 10, l.y + int(l.h * 0.62)))
     except Exception:
         return
-    cents = [re.sub(r"\D", "", x.text) for x in lines]
-    cents = [c for c in cents if len(c) == 2]
-    if len(cents) == 1:
-        token.value = int(token.value) + int(cents[0]) / 100
+    right_digits = "".join(re.sub(r"\D", "", x.text) for x in right)
+    if len(right_digits) < 2 or right_digits[-1] not in "059":
+        return
+    cents = int(right_digits[-2:])
+    zl = digits[:-2]
+    left_digits = "".join(re.sub(r"\D", "", x.text) for x in left)
+    # Złotówki z wycinka, jeśli pasują do początku pierwszego odczytu i dają dłuższą liczbę ("189" → 18,99)
+    if left_digits and digits.startswith(left_digits) and len(left_digits) > len(zl) and len(left_digits) <= 3:
+        zl = left_digits
+    token.value = int(zl) + cents / 100
 
 
-def build_blocks(lines: List[OcrLine], median_h: float) -> List[Block]:
+def build_blocks(lines: List[OcrLine], median_h: float, page_width: Optional[int] = None) -> List[Block]:
     """Łączy sąsiednie linie zwykłego tekstu w bloki (union-find)."""
-    small = [l for l in lines if l.h < 2.1 * median_h and l.text.strip()]
+    small = [l for l in lines if l.h < 2.1 * median_h and l.text.strip()
+             # paski na pół strony (stopki, hasła) skleiłyby sąsiednie kolumny produktów
+             and not (page_width and l.w > 0.5 * page_width)]
     parent = list(range(len(small)))
 
     def find(i):
@@ -208,7 +221,7 @@ def build_blocks(lines: List[OcrLine], median_h: float) -> List[Block]:
             v_gap = max(a.y, b.y) - min(a.y2, b.y2)
             h_gap = max(a.x, b.x) - min(a.x2, b.x2)
             stacked = v_gap < 1.5 * hmax and (abs(a.x - b.x) < 2.5 * median_h or (h_gap < 0 and v_gap < 0.8 * hmax))
-            same_row = v_gap < -0.4 * min(a.h, b.h) and h_gap < 3 * median_h
+            same_row = v_gap < -0.4 * min(a.h, b.h) and h_gap < 1.2 * median_h  # dalej to już sąsiednia kolumna
             if stacked or same_row:
                 parent[find(i)] = find(j)
 
@@ -307,9 +320,15 @@ def _distance(block: Block, line: OcrLine) -> float:
 
 
 def expected_price(p: Product) -> Optional[float]:
-    if p.size and p.unit_price and p.size[0] == p.unit_price[0]:
+    # Sztuki są niepewne ("1 opak. - 2 szt.; 9,50 zł/szt." to 19 zł), liczymy tylko wagę i objętość
+    if p.size and p.unit_price and p.size[0] == p.unit_price[0] and p.size[0] in ("kg", "l"):
         return p.size[1] * p.unit_price[1]
     return None
+
+
+def _typical_cents(value: float) -> bool:
+    """Ceny w sklepach kończą się na 9, 0 lub 5 (",99", ",49", ",50", ",95")."""
+    return round(value * 100) % 10 in (0, 5, 9)
 
 
 def _round_price(value: float) -> float:
@@ -347,7 +366,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
         return []
     median_h = statistics.median(text_heights)
     tokens = find_price_tokens(page, median_h)
-    blocks = build_blocks(page.lines, median_h)
+    blocks = build_blocks(page.lines, median_h, page.width)
     products = [p for p in (block_to_product(b, median_h) for b in blocks) if p]
     max_dist = page.width * 0.32
 
@@ -360,6 +379,10 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
                  and abs(t.value - exp) / exp < 0.04]
         if cands:
             best = min(cands, key=lambda t: _distance(p.block, t.line))
+            # Niepewny odczyt groszy ("25,66" zamiast "25,99"): rachunek z ceny jednostkowej jest pewniejszy
+            if (best.line.conf < 0.6 and int(best.value) == int(exp) and abs(best.value - exp) > 0.02
+                    and not _typical_cents(best.value)):
+                best.value = _round_price(exp)
             best.used = True
             p.prices.append(best)
 
@@ -370,7 +393,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
         if p.prices or not exp:
             continue
         cands = [t for t in tokens if not t.used and _distance(p.block, t.line) < max_dist * 0.6
-                 and int(t.value) == int(exp) and t.value >= 1]
+                 and int(t.value) == int(exp) and t.value >= 1 and not _typical_cents(t.value)]
         if cands:
             best = min(cands, key=lambda t: _distance(p.block, t.line))
             best.value = _round_price(exp)
@@ -402,7 +425,10 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
             continue
         main = p.prices[0]
         for t in tokens:
-            if t.used or t.value >= main.value * 0.97 or _distance(p.block, t.line) > max_dist * 0.8:
+            # Cena z aplikacją stoi blisko produktu albo tuż pod/obok jego zwykłej ceny
+            near_main = math.hypot(t.line.cx - main.line.cx, t.line.cy - main.line.cy) < max_dist
+            if t.used or t.value >= main.value * 0.97 or (
+                    _distance(p.block, t.line) > max_dist * 0.8 and not near_main):
                 continue
             if any(abs(a.cy - t.line.cy) < page.height * 0.12 and abs(a.cx - t.line.cx) < page.width * 0.45 for a in app_lines):
                 t.used = True

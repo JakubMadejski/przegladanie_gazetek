@@ -228,6 +228,24 @@ class TestLeafletParser(unittest.TestCase):
         self.assertEqual(decode_payload(raw), {"data": {"leaflets-list": {"standard": [{"id": 383, "name": "Gazetka 51"}]}}})
 
 
+class TestMatching(unittest.TestCase):
+    def test_polish_word_matching(self):
+        from db.database import _has_all_words
+        self.assertTrue(_has_all_words("", ["kurczak"], "Filet z kurczaka"))
+        self.assertTrue(_has_all_words("", ["sledz"], "Śledzie w oleju"))
+        self.assertFalse(_has_all_words("", ["mak"], "Mąka tortowa"))
+        self.assertFalse(_has_all_words("", ["cukier"], "Cukierki 1kg"))
+        self.assertFalse(_has_all_words("", ["kawa"], "Ser w kawałku"))
+
+    def test_coffee_variants_not_comparable(self):
+        from agent.deal_hunter import are_comparable
+        def deal(name):
+            return ProductDeal(id=name, leaflet_id="x", store=StoreName.LIDL, name=name,
+                               normalized_name=strip_accents(name), promo_price=10.0)
+        self.assertFalse(are_comparable(deal("Kawa rozpuszczalna 200 g"), deal("Kawa mielona 250 g")))
+        self.assertTrue(are_comparable(deal("Kawa mielona 500 g"), deal("Kawa mielona Lavazza 400 g")))
+
+
 class TestSync(unittest.TestCase):
     def test_sync_replaces_store_data_and_keeps_it_on_failure(self):
         from scrapers.base import BaseScraper

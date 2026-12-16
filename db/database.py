@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
@@ -20,12 +21,31 @@ def word_pattern(term: str) -> str:
     return f"% {term}%"
 
 
-def _has_all_words(normalized_name: str, words: List[str], max_suffix: int = 2) -> bool:
-    tokens = (normalized_name or "").replace("-", " ").replace("/", " ").split()
-    return all(
-        any(t.startswith(w) and len(t) - len(w) <= max_suffix for t in tokens)
-        for w in words
-    )
+# Polskie końcówki odmiany: 'kurczak' → 'kurczaka', 'banan' → 'banany'; ale 'cukier' ≠ 'cukierki'
+INFLECTION_SUFFIXES = {"", "a", "u", "y", "i", "e", "o", "ie", "em", "om", "ow", "ach", "ami"}
+
+
+def _word_matches(token: str, token_orig: str, word: str) -> bool:
+    if token == word:
+        return True
+    if not token.startswith(word) or token[len(word):] not in INFLECTION_SUFFIXES:
+        return False
+    # Krótkie słowa: polskie znaki rozróżniają znaczenie ('mak' to nie 'mąka')
+    return len(word) > 4 or strip_accents_simple(token_orig[:len(word)]) == token_orig[:len(word)]
+
+
+def _has_all_words(normalized_name: str, words: List[str], name: Optional[str] = None) -> bool:
+    if name:
+        originals = [t for t in re.split(r"[^\w]+", name.lower()) if t]
+        tokens = [strip_accents_simple(t) for t in originals]
+    else:
+        tokens = (normalized_name or "").replace("-", " ").replace("/", " ").split()
+        originals = tokens
+    return all(any(_word_matches(t, o, w) for t, o in zip(tokens, originals)) for w in words)
+
+
+def strip_accents_simple(text: str) -> str:
+    return unicodedata.normalize("NFKD", text.replace("ł", "l").replace("Ł", "L")).encode("ascii", "ignore").decode()
 
 
 def normalize_polish_text(text: str) -> str:
@@ -263,8 +283,9 @@ class Database:
             if rows:
                 # Odrzucamy trafienia w środku dłuższego słowa ('kawa' -> 'w kawałku'),
                 # zostawiając polskie końcówki ('kurczak' -> 'kurczaka')
-                exact = [r for r in rows if _has_all_words(r["normalized_name"], words)]
-                return [self._row_to_deal(r) for r in (exact or rows)], None
+                exact = [r for r in rows if _has_all_words(r["normalized_name"], words, r["name"])]
+                if exact:
+                    return [self._row_to_deal(r) for r in exact], None
 
             # 2. Szukanie po synonimach i rdzeniach słów (np. energetyki -> monster, red bull)
             syn_conditions = []
@@ -282,10 +303,23 @@ class Database:
                 cur.execute(f"SELECT * FROM product_deals WHERE {syn_where} ORDER BY promo_price ASC LIMIT ?", syn_params)
                 rows = cur.fetchall()
 
+            def synonym_hit(r) -> bool:
+                # Synonim (np. 'monster' dla 'energetyki') wystarczy jako początek słowa;
+                # samo słowo z zapytania musi pasować w całości ('mak' nie znajdzie 'makaronu')
+                return any(
+                    _has_all_words(r["normalized_name"], [t], r["name"]) if t in words
+                    else (" " + t) in (" " + r["normalized_name"].replace("-", " ").replace("/", " "))
+                    for t in expanded_terms
+                )
+
+            rows = [r for r in rows if synonym_hit(r)]
             if rows:
                 return [self._row_to_deal(r) for r in rows], None
 
             # 3. Jeśli wciąż brak wyników -> automatyczna korekta literówek w słowach zapytania
+            #    (nie dla krótkich słów: 'mak' to nie literówka w 'maki')
+            if all(len(w) <= 3 for w in words):
+                return [], None
             vocab = self._get_vocabulary()
             corrected_query, has_corrections = correct_query_typos(norm_query, vocab)
 
