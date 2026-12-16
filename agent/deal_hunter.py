@@ -1,6 +1,7 @@
 import re
 from typing import Dict, List, Optional, Tuple
 from db.database import Database, normalize_polish_text
+from extractor.normalizer import extract_unit_and_quantity
 from models import (
     BasketItemRequest,
     CustomerBasketComparison,
@@ -10,6 +11,34 @@ from models import (
     StoreName,
     STORE_METADATA
 )
+
+# Maksymalna różnica gramatury, przy której produkty uznajemy za porównywalne (np. 500 ml vs 700 ml)
+MAX_SIZE_RATIO = 1.6
+WEIGHT_UNITS = ("kg", "g", "l", "ml")
+
+
+def deal_size(deal: ProductDeal) -> Tuple[str, Optional[float]]:
+    """Zwraca (jednostka, wielkość opakowania) oferty, np. ('kg', 0.2) dla masła 200 g."""
+    if deal.unit in ("kg", "l") and deal.unit_price and deal.unit_price > 0:
+        return deal.unit, deal.promo_price / deal.unit_price
+    unit, qty = extract_unit_and_quantity(deal.name)
+    return unit, qty
+
+
+def are_comparable(a: ProductDeal, b: ProductDeal) -> bool:
+    """Czy dwie oferty dotyczą porównywalnego produktu (ta sama jednostka i zbliżona gramatura)."""
+    unit_a, size_a = deal_size(a)
+    unit_b, size_b = deal_size(b)
+    if unit_a != unit_b:
+        return False
+    if not size_a or not size_b:
+        return True
+    return max(size_a, size_b) / min(size_a, size_b) <= MAX_SIZE_RATIO
+
+
+def price_per_unit(deal: ProductDeal) -> float:
+    _, size = deal_size(deal)
+    return deal.promo_price / size if size else deal.promo_price
 
 
 class DealHunterAgent:
@@ -81,41 +110,77 @@ class DealHunterAgent:
         """Szuka ofert dla pojedynczego produktu w jednym lub wszystkich sklepach."""
         return self.db.search_deals(product_query, store=store, limit=10)
 
-    def find_best_deal_for_store(self, item: BasketItemRequest, store: StoreName) -> StoreBasketMatch:
-        """Znajduje najlepszą ofertę na dany produkt w konkretnym sklepie."""
-        deals = self.db.search_deals(item.query, store=store, limit=5)
+    def find_candidates(self, item: BasketItemRequest) -> List[ProductDeal]:
+        """Wszystkie oferty pasujące do pozycji z listy, ze wszystkich sklepów."""
+        deals = self.db.search_deals(item.query, limit=500)
         if not deals:
             # Próba wyszukiwania po pojedynczych słowach kluczowych
-            words = item.query.split()
-            for w in words:
+            for w in item.query.split():
                 if len(w) > 3:
-                    sub_deals = self.db.search_deals(w, store=store, limit=3)
-                    if sub_deals:
-                        deals = sub_deals
+                    deals = self.db.search_deals(w, limit=500)
+                    if deals:
                         break
+        return deals
 
-        if not deals:
+    @staticmethod
+    def pick_reference(candidates: List[ProductDeal]) -> Optional[ProductDeal]:
+        """Wybiera wzorzec produktu: ten, którego porównywalny odpowiednik ma najwięcej sklepów.
+
+        Dzięki temu 'kawa' oznacza kawę ziarnistą 1 kg (dostępną wszędzie), a nie kawę z ekspresu
+        z jednego sklepu albo ser 'w kawałku'.
+        """
+        best, best_score = None, None
+        for c in candidates:
+            comparable = [d for d in candidates if are_comparable(c, d)]
+            score = (len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
+            if best_score is None or score > best_score:
+                best, best_score = c, score
+        return best
+
+    @staticmethod
+    def price_for_quantity(item: BasketItemRequest, deal: ProductDeal) -> float:
+        """Cena za żądaną ilość: '2x masło' = 2 opakowania, '500 g sera' = 0,5 kg wg ceny za kg."""
+        if item.unit in WEIGHT_UNITS and deal.unit in ("kg", "l") and deal.unit_price:
+            amount = item.quantity / 1000.0 if item.unit in ("g", "ml") else item.quantity
+            return round(deal.unit_price * amount, 2)
+        return round(deal.promo_price * item.quantity, 2)
+
+    def match_in_store(self, item: BasketItemRequest, store: StoreName,
+                       candidates: List[ProductDeal], reference: Optional[ProductDeal]) -> StoreBasketMatch:
+        """Najtańsza w danym sklepie oferta porównywalna ze wzorcem."""
+        in_store = [d for d in candidates if d.store == store]
+        if reference is not None:
+            if item.unit in WEIGHT_UNITS:
+                # Klient podał wagę/objętość ('500 g sera') — liczy się cena za kg/l, nie wielkość opakowania
+                ref_unit = deal_size(reference)[0]
+                in_store = [d for d in in_store if deal_size(d)[0] == ref_unit]
+            else:
+                in_store = [d for d in in_store if are_comparable(reference, d)]
+
+        if not in_store:
             return StoreBasketMatch(
                 store=store,
                 requested_query=item.query,
                 matched_deal=None,
                 calculated_price=0.0,
                 found=False,
-                note="Brak oferty w aktualnej gazetce"
+                note="Brak porównywalnej oferty w aktualnej gazetce"
             )
 
-        best_deal = deals[0]
-        # Obliczenie ceny dla zadanej ilości
-        calc_price = round(best_deal.promo_price * item.quantity, 2)
-
+        best_deal = min(in_store, key=lambda d: (price_per_unit(d), d.promo_price))
         return StoreBasketMatch(
             store=store,
             requested_query=item.query,
             matched_deal=best_deal,
-            calculated_price=calc_price,
+            calculated_price=self.price_for_quantity(item, best_deal),
             found=True,
             note=best_deal.conditions
         )
+
+    def find_best_deal_for_store(self, item: BasketItemRequest, store: StoreName) -> StoreBasketMatch:
+        """Znajduje najlepszą ofertę na dany produkt w konkretnym sklepie."""
+        candidates = self.find_candidates(item)
+        return self.match_in_store(item, store, candidates, self.pick_reference(candidates))
 
     def compare_basket(self, items: List[BasketItemRequest], stores: Optional[List[StoreName]] = None) -> CustomerBasketComparison:
         """Porównuje łączny koszt koszyka zakupowego we wszystkich sklepach."""
@@ -132,19 +197,26 @@ class DealHunterAgent:
 
         store_summaries = []
 
+        # Kandydaci i wzorzec liczone raz na pozycję, wspólnie dla wszystkich sklepów
+        prepared = []
+        for item in items:
+            candidates = self.find_candidates(item)
+            prepared.append((candidates, self.pick_reference(candidates)))
+
         for store in stores:
             matched_deals: List[StoreBasketMatch] = []
             total_cost = 0.0
             savings_vs_reg = 0.0
             conditions_set = set()
 
-            for item in items:
-                match = self.find_best_deal_for_store(item, store)
+            for item, (candidates, reference) in zip(items, prepared):
+                match = self.match_in_store(item, store, candidates, reference)
                 matched_deals.append(match)
                 if match.found and match.matched_deal:
                     total_cost += match.calculated_price
                     if match.matched_deal.regular_price:
-                        reg_total = match.matched_deal.regular_price * item.quantity
+                        packs = match.calculated_price / match.matched_deal.promo_price if match.matched_deal.promo_price else item.quantity
+                        reg_total = match.matched_deal.regular_price * packs
                         savings_vs_reg += max(0.0, reg_total - match.calculated_price)
                     if match.matched_deal.conditions:
                         conditions_set.add(f"{match.matched_deal.name}: {match.matched_deal.conditions}")

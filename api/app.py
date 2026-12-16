@@ -11,7 +11,7 @@ from scrapers.manager import ScraperManager
 
 app = FastAPI(
     title="GazetkoAgent API",
-    description="API inteligentnego asystenta promocji w polskich supermarketach (Biedronka, Lidl, Auchan)",
+    description="API porównywarki cen i promocji w polskich supermarketach",
     version="1.0.0"
 )
 
@@ -46,11 +46,14 @@ def get_stats():
     for s_name in scraper_manager.scrapers.keys():
         meta = STORE_METADATA.get(s_name)
         count = stats["store_counts"].get(s_name.value, 0)
+        validity = stats["store_validity"].get(s_name.value, {})
         stores_info.append({
             "name": s_name.value,
             "emoji": meta.logo_emoji if meta else "🏪",
             "loyalty_card": meta.loyalty_card_name if meta else None,
-            "deals_count": count
+            "deals_count": count,
+            "valid_from": validity.get("valid_from"),
+            "valid_to": validity.get("valid_to")
         })
     return {
         "leaflets_count": stats["leaflets_count"],

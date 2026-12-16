@@ -117,6 +117,30 @@ class TestDatabaseAndAgent(unittest.TestCase):
         self.assertGreaterEqual(len(comparison.store_summaries), 5)
         self.assertIn("Najbardziej opłaca się", comparison.recommendation)
 
+    def test_basket_compares_comparable_products(self):
+        # 'kawa' nie może oznaczać kawy ziarnistej 1 kg w jednym sklepie i kawy z ekspresu w drugim
+        items = self.agent.parse_customer_query_to_items("kawa")
+        comparison = self.agent.compare_basket(items)
+        names = {s.matched_deals[0].matched_deal.name for s in comparison.store_summaries if s.items_found}
+        self.assertTrue(names)
+        self.assertTrue(all("ziarnista" in n.lower() for n in names), names)
+
+    def test_search_matches_whole_words(self):
+        # 'ser' nie może trafiać w 'banany deserowe', a 'kawa' w 'ser w kawałku'
+        self.assertTrue(all(d.name.lower().startswith("ser") for d in self.db.search_deals("ser", limit=100)))
+        self.assertTrue(all("kawa" in d.name.lower() for d in self.db.search_deals("kawa", limit=100)))
+        # 'kurczak' nie może zwracać schabu (wspólna marka sklepowa w synonimach)
+        self.assertTrue(all("kurczak" in d.name.lower() for d in self.db.search_deals("kruczak", limit=100)))
+
+    def test_basket_weight_quantity_uses_unit_price(self):
+        # '500 g sera' to pół kilograma po cenie za kg, nie 500 opakowań
+        items = self.agent.parse_customer_query_to_items("500 g sera")
+        comparison = self.agent.compare_basket(items)
+        for s in comparison.store_summaries:
+            m = s.matched_deals[0]
+            if m.found:
+                self.assertAlmostEqual(m.calculated_price, round(m.matched_deal.unit_price * 0.5, 2), places=2)
+
     def test_agent_single_item_prompt(self):
         response = self.agent.answer_customer_prompt("Ile kosztuje masło?")
         self.assertIn("Najtaniej", response)
@@ -131,6 +155,7 @@ class TestDatabaseAndAgent(unittest.TestCase):
         res = client.get("/api/stats")
         self.assertEqual(res.status_code, 200)
         self.assertIn("deals_count", res.json())
+        self.assertIn("valid_to", res.json()["stores"][0])
 
         # Test search
         res = client.get("/api/search?q=masło")

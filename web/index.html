@@ -3,513 +3,983 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GazetkoAgent - Porównywarka Promocji & Gazetek</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <title>GazetkoAgent — gdzie kupisz najtaniej</title>
+  <meta name="description" content="Porównywarka cen i promocji z gazetek Biedronki, Lidla, Żabki, Dino, Kauflandu, Auchan i Carrefoura.">
   <style>
+    :root {
+      --bg: #f5f5f1;
+      --surface: #ffffff;
+      --surface-2: #fafaf7;
+      --ink: #15181c;
+      --ink-2: #464c54;
+      --ink-3: #7c828a;
+      --line: #e5e4de;
+      --line-2: #efeee9;
+      --brand: #0a7a4a;
+      --brand-ink: #065d37;
+      --brand-soft: #e6f3ec;
+      --cut: #c5321c;
+      --cut-soft: #fdecea;
+      --warn: #8a5300;
+      --warn-soft: #fdf2dd;
+      --info: #1f4fbf;
+      --info-soft: #e9effc;
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow: 0 1px 2px rgba(20, 22, 26, .04), 0 2px 8px rgba(20, 22, 26, .04);
+      --shadow-lg: 0 10px 30px rgba(20, 22, 26, .10), 0 2px 6px rgba(20, 22, 26, .05);
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
     body {
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      background-color: #f8fafc;
-      background-image: 
-        radial-gradient(#e2e8f0 1.2px, transparent 1.2px),
-        radial-gradient(ellipse at 50% 0%, rgba(16, 185, 129, 0.05) 0%, transparent 60%),
-        radial-gradient(ellipse at 80% 100%, rgba(14, 165, 233, 0.04) 0%, transparent 50%);
-      background-size: 24px 24px, 100% 100%, 100% 100%;
-      background-repeat: repeat, no-repeat, no-repeat;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--ink);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .num { font-variant-numeric: tabular-nums; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+    .wrap { width: 100%; max-width: 980px; margin: 0 auto; padding: 0 20px; }
+
+    /* ---------- Top bar ---------- */
+    .topbar { border-bottom: 1px solid var(--line); background: rgba(245, 245, 241, .9); backdrop-filter: saturate(1.4) blur(10px); position: sticky; top: 0; z-index: 30; }
+    .topbar .wrap { display: flex; align-items: center; justify-content: space-between; height: 58px; gap: 16px; }
+    .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 750; font-size: 17px; letter-spacing: -.01em; }
+    .logo-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--brand); display: grid; place-items: center; }
+    .logo small { font-weight: 500; color: var(--ink-3); font-size: 13px; margin-left: 2px; }
+    .freshness { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); padding: 5px 11px; border-radius: 999px; white-space: nowrap; }
+    .freshness .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
+    .freshness.stale .dot { background: #d98a00; }
+
+    /* ---------- Hero / form ---------- */
+    .hero { padding: 44px 0 8px; }
+    .hero h1 { font-size: clamp(28px, 4.6vw, 40px); line-height: 1.1; letter-spacing: -.025em; margin: 0 0 10px; font-weight: 780; }
+    .hero h1 em { font-style: normal; color: var(--brand); }
+    .hero p.lead { margin: 0 0 26px; color: var(--ink-2); font-size: 16px; max-width: 620px; }
+
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 8px; }
+    .tabs { display: flex; gap: 4px; padding: 0 0 8px; }
+    .tab { border: 0; background: transparent; padding: 9px 14px; border-radius: var(--radius-sm); font-weight: 600; font-size: 14px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 8px; }
+    .tab:hover { color: var(--ink); background: var(--surface-2); }
+    .tab[aria-selected="true"] { color: var(--ink); background: var(--bg); }
+    .tab .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 11.5px; display: inline-grid; place-items: center; }
+    .tab .count:empty { display: none; }
+
+    .field { position: relative; display: flex; gap: 8px; }
+    .input-wrap { position: relative; flex: 1; }
+    .input-wrap svg.icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+    .input { width: 100%; height: 54px; border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 0 16px 0 46px; font-size: 17px; outline: none; transition: border-color .15s, background .15s, box-shadow .15s; }
+    .input:focus, .textarea:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 4px rgba(10, 122, 74, .12); }
+    .textarea { width: 100%; min-height: 112px; resize: vertical; border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 14px 16px; font-size: 16px; line-height: 1.55; outline: none; transition: border-color .15s, background .15s, box-shadow .15s; }
+    .btn { height: 54px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--brand); color: #fff; font-weight: 650; font-size: 15.5px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; transition: background .15s, transform .05s; }
+    .btn:hover { background: var(--brand-ink); }
+    .btn:active { transform: translateY(1px); }
+    .btn[disabled] { opacity: .6; cursor: default; }
+    .btn-ghost { height: auto; padding: 7px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; border-radius: 999px; }
+    .btn-ghost:hover { background: var(--surface-2); border-color: #d6d5ce; }
+
+    .basket-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+    .hint { font-size: 13px; color: var(--ink-3); }
+    .hint kbd { font-family: inherit; font-size: 11.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: #fff; color: var(--ink-2); }
+    .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; padding: 0 4px 4px; }
+    .examples .label { font-size: 12.5px; color: var(--ink-3); margin-right: 4px; }
+    .chip { border: 1px solid var(--line); background: var(--surface); padding: 5px 11px; border-radius: 999px; font-size: 13.5px; font-weight: 550; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; transition: border-color .15s, color .15s, background .15s; }
+    .chip:hover { border-color: var(--brand); color: var(--brand-ink); background: var(--brand-soft); }
+
+    /* suggestions */
+    .suggest { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); z-index: 20; overflow: hidden; padding: 4px; }
+    .suggest[hidden] { display: none; }
+    .suggest-item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+    .suggest-item[aria-selected="true"], .suggest-item:hover { background: var(--brand-soft); }
+    .suggest-item .name { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .suggest-item .meta { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+    .suggest-item .meta b { color: var(--brand-ink); font-weight: 650; }
+
+    /* ---------- Notices ---------- */
+    .notice { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: 12px; font-size: 13.5px; margin-top: 18px; }
+    .notice.warn { background: var(--warn-soft); color: var(--warn); }
+    .notice.info { background: var(--info-soft); color: var(--info); }
+    .notice svg { flex-shrink: 0; margin-top: 2px; }
+
+    /* ---------- Results ---------- */
+    main { flex: 1; }
+    #results { padding: 28px 0 56px; }
+    .results-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+    .results-head h2 { margin: 0; font-size: 22px; letter-spacing: -.015em; font-weight: 720; }
+    .results-head p { margin: 3px 0 0; color: var(--ink-3); font-size: 14px; }
+    .results-head p b { color: var(--ink); font-weight: 650; }
+
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 16px; }
+    .seg { display: inline-flex; background: #ebeae4; border-radius: 10px; padding: 3px; }
+    .seg button { border: 0; background: transparent; padding: 6px 11px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+    .seg button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .store-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sf { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 10px 4px 8px; font-size: 13px; font-weight: 550; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+    .sf[aria-pressed="false"] { opacity: .45; }
+    .sf[aria-pressed="false"] .sdot { background: #b8b8b2 !important; }
+    .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); cursor: pointer; user-select: none; margin-left: auto; }
+    .toggle input { appearance: none; width: 32px; height: 19px; background: #d6d5cf; border-radius: 999px; position: relative; transition: background .15s; cursor: pointer; margin: 0; }
+    .toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; background: #fff; border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+    .toggle input:checked { background: var(--brand); }
+    .toggle input:checked::after { transform: translateX(13px); }
+
+    .sdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .store { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
+
+    .groups { display: grid; gap: 12px; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+    .g-head { display: flex; align-items: center; gap: 14px; padding: 14px 16px 12px; }
+    .tile { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 24px; flex-shrink: 0; background: var(--surface-2); overflow: hidden; }
+    .tile img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+    .g-title { min-width: 0; flex: 1; }
+    .g-title h3 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.005em; line-height: 1.3; }
+    .g-title .sub { font-size: 13px; color: var(--ink-3); margin-top: 1px; }
+    .g-from { text-align: right; flex-shrink: 0; }
+    .g-from .k { font-size: 12px; color: var(--ink-3); }
+    .g-from .v { font-size: 20px; font-weight: 760; letter-spacing: -.02em; }
+
+    .rows { border-top: 1px solid var(--line-2); }
+    .row { display: grid; grid-template-columns: 150px 1fr auto; align-items: center; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--line-2); }
+    .row:first-child { border-top: 0; }
+    .row.best { background: linear-gradient(90deg, var(--brand-soft), rgba(230,243,236,.25)); }
+    .row .store { font-size: 14px; }
+    .row .conds { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+    .price { text-align: right; line-height: 1.25; }
+    .price .now { font-size: 18px; font-weight: 740; letter-spacing: -.015em; }
+    .row.best .price .now { color: var(--brand-ink); }
+    .price .was { font-size: 12.5px; color: var(--ink-3); }
+    .price .was s { margin-right: 5px; }
+    .price .unit { font-size: 12px; color: var(--ink-3); }
+    .cut { display: inline-block; font-size: 11.5px; font-weight: 700; color: var(--cut); background: var(--cut-soft); border-radius: 5px; padding: 0 5px; }
+    .variant { flex-basis: 100%; font-size: 12.5px; color: var(--ink-3); }
+    .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 2px 7px; line-height: 1.4; }
+    .pill.best { background: var(--brand); color: #fff; }
+    .pill.app { background: var(--info-soft); color: var(--info); }
+    .pill.multi { background: var(--warn-soft); color: var(--warn); }
+    .pill.label { background: #f0efea; color: var(--ink-3); font-weight: 550; }
+
+    /* ---------- Basket ---------- */
+    .summary { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0; }
+    .winner { padding: 22px 24px; background: var(--ink); color: #fff; }
+    .winner .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.6); font-weight: 650; }
+    .winner .w-store { font-size: 26px; font-weight: 760; letter-spacing: -.02em; margin-top: 6px; display: flex; align-items: center; gap: 10px; }
+    .winner .w-store .sdot { width: 11px; height: 11px; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+    .winner .w-total { font-size: 44px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; margin-top: 4px; }
+    .winner ul { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 6px; font-size: 14px; color: rgba(255,255,255,.85); }
+    .winner ul li { display: flex; gap: 8px; }
+    .winner ul li::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #5fd39a; margin-top: 8px; flex-shrink: 0; }
+    .winner ul b { color: #fff; }
+    .ranking { padding: 18px 20px; }
+    .ranking h4, .section-title { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); font-weight: 650; }
+    .rank { display: grid; grid-template-columns: 96px 1fr 82px; align-items: center; gap: 10px; padding: 5px 0; font-size: 13.5px; }
+    .rank .bar { height: 10px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
+    .rank .bar i { display: block; height: 100%; border-radius: 999px; background: #c5c4bd; }
+    .rank.first .bar i { background: var(--brand); }
+    .rank.partial .bar i { background: repeating-linear-gradient(45deg, #dcdbd5 0 4px, #ecebe6 4px 8px); }
+    .rank .tot { text-align: right; font-weight: 650; }
+    .rank .tot small { display: block; font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+    .rank.partial .tot { color: var(--ink-3); }
+
+    .mixed { display: flex; gap: 12px; align-items: flex-start; padding: 14px 18px; border-top: 1px solid var(--line-2); background: var(--surface-2); font-size: 14px; color: var(--ink-2); }
+    .mixed b { color: var(--ink); }
+
+    .block { margin-top: 22px; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; min-width: 640px; }
+    .matrix th, .matrix td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+    .matrix th:first-child, .matrix td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; white-space: normal; min-width: 150px; }
+    .matrix thead th { font-size: 12.5px; font-weight: 650; color: var(--ink-2); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+    .matrix thead th:first-child { background: var(--surface-2); }
+    .matrix thead th button { border: 0; background: none; padding: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 6px; }
+    .matrix thead th.sel { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+    .matrix td.best { color: var(--brand-ink); font-weight: 720; background: var(--brand-soft); }
+    .matrix td.miss { color: #b4b3ad; }
+    .matrix td .m { font-size: 10px; vertical-align: super; color: var(--info); margin-left: 2px; }
+    .matrix tfoot td { font-weight: 720; border-bottom: 0; background: var(--surface-2); }
+    .matrix tfoot td:first-child { background: var(--surface-2); }
+    .matrix .q { color: var(--ink-3); font-weight: 600; margin-right: 4px; }
+    .matrix .pn { display: block; font-size: 11.5px; color: var(--ink-3); max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 10px 14px; font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--line-2); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--brand-soft); border: 1px solid #bfe0cd; }
+
+    .detail-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line-2); align-items: center; }
+    .detail-row:first-child { border-top: 0; }
+    .detail-row .req { font-size: 12.5px; color: var(--ink-3); }
+    .detail-row .pname { font-weight: 600; }
+    .detail-row .conds { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+    .detail-row.missing .pname { color: var(--ink-3); font-weight: 500; font-style: italic; }
+    .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .detail-head .section-title { margin: 0; }
+
+    /* ---------- States ---------- */
+    .empty { text-align: center; padding: 44px 20px; }
+    .empty .big { font-size: 34px; }
+    .empty h3 { margin: 10px 0 4px; font-size: 18px; }
+    .empty p { margin: 0 0 16px; color: var(--ink-3); }
+    .empty .examples { justify-content: center; }
+    .error { background: var(--cut-soft); color: var(--cut); border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .skel { background: linear-gradient(90deg, #ecebe6 0%, #f5f4f0 50%, #ecebe6 100%); background-size: 200% 100%; animation: sh 1.2s infinite linear; border-radius: 8px; }
+    @keyframes sh { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    .skel-card { padding: 16px; display: flex; gap: 14px; align-items: center; }
+    @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+
+    footer { border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; padding: 22px 0 28px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 760px) {
+      .summary { grid-template-columns: 1fr; }
+      .toggle { margin-left: 0; }
+    }
+    @media (max-width: 620px) {
+      .wrap { padding: 0 14px; }
+      .hero { padding-top: 28px; }
+      .freshness .long { display: none; }
+      .logo small { display: none; }
+      .field { flex-direction: column; }
+      .btn { width: 100%; }
+      .btn-ghost { width: auto; }
+      .row { grid-template-columns: 1fr auto; grid-template-areas: "store price" "conds price"; row-gap: 4px; }
+      .row .store { grid-area: store; }
+      .row .conds { grid-area: conds; }
+      .row .price { grid-area: price; }
+      .row .conds:empty { display: none; }
+      .g-from { display: none; }
+      .winner .w-total { font-size: 38px; }
+      .rank { grid-template-columns: 84px 1fr 76px; }
     }
   </style>
 </head>
-<body class="text-slate-800 min-h-screen flex flex-col antialiased">
+<body>
 
-  <!-- Header -->
-  <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 shadow-sm">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div class="flex items-center space-x-3 cursor-pointer" onclick="location.reload()">
-        <span class="text-3xl">🛒</span>
-        <div>
-          <h1 class="text-xl font-bold bg-gradient-to-r from-emerald-600 to-teal-700 bg-clip-text text-transparent">GazetkoAgent</h1>
-          <p class="text-xs text-slate-500 font-medium">Porównywarka cen i promocji z gazetek</p>
-        </div>
-      </div>
-      
-      <!-- Sklepy: czytelne, profesjonalne etykiety z kropkami brandowymi -->
-      <div class="flex items-center space-x-1.5 overflow-x-auto py-1">
-        <span class="text-xs text-slate-400 font-medium mr-1 hidden lg:inline">Sieci:</span>
-        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200/80 whitespace-nowrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-red-600 mr-1.5"></span>Biedronka
+  <header class="topbar">
+    <div class="wrap">
+      <a class="logo" href="./" aria-label="GazetkoAgent — strona główna">
+        <span class="logo-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.5" fill="#fff"/></svg>
         </span>
-        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200/80 whitespace-nowrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-blue-600 mr-1.5"></span>Lidl
-        </span>
-        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200/80 whitespace-nowrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-green-600 mr-1.5"></span>Żabka
-        </span>
-        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200/80 whitespace-nowrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-amber-600 mr-1.5"></span>Dino
-        </span>
-        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200/80 whitespace-nowrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-rose-600 mr-1.5"></span>Kaufland
-        </span>
-        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200/80 whitespace-nowrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 mr-1.5"></span>Auchan
-        </span>
-        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200/80 whitespace-nowrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-sky-600 mr-1.5"></span>Carrefour
-        </span>
-      </div>
+        GazetkoAgent <small>porównywarka promocji</small>
+      </a>
+      <span id="freshness" class="freshness" hidden><span class="dot"></span><span id="freshnessText"></span></span>
     </div>
   </header>
 
-  <!-- Main Hero & Input -->
-  <main class="max-w-5xl mx-auto px-4 py-8 flex-1 w-full">
-    
-    <div class="text-center max-w-2xl mx-auto mb-8">
-      <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-        Gdzie Twoje zakupy wyjdą <span class="text-emerald-600">najtaniej?</span>
-      </h2>
-      <p class="mt-2 text-slate-600 text-sm sm:text-base">
-        Wyszukaj produkt (np. <i>energetyki</i>, <i>kawa</i>, <i>masło</i>) lub wklej całą listę zakupów. Błyskawicznie porównaj ceny w 7 sieciach handlowych!
-      </p>
-    </div>
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <h1>Gdzie kupisz <em>najtaniej</em>?</h1>
+        <p class="lead" id="lead">Sprawdź cenę produktu albo wklej całą listę zakupów — porównamy oferty z gazetek wszystkich sieci.</p>
 
-    <!-- Quick Category Badges -->
-    <div class="flex flex-wrap items-center justify-center gap-2 mb-6">
-      <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1">Popularne:</span>
-      <button onclick="quickSearch('wódka')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">🍸 Wódka</button>
-      <button onclick="quickSearch('energetyki')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">⚡ Energetyki</button>
-      <button onclick="quickSearch('masło')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">🧈 Masło</button>
-      <button onclick="quickSearch('kawa ziarnista')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">☕ Kawa</button>
-      <button onclick="quickSearch('kurczak')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">🍗 Kurczak</button>
-      <button onclick="quickSearch('piwo')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">🍺 Piwo</button>
-      <button onclick="quickSearch('banany')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">🍌 Banany</button>
-      <button onclick="quickSearch('jaja')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">🥚 Jajka</button>
-      <button onclick="quickSearch('chipsy')" class="px-3 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-full text-xs font-semibold transition shadow-sm">🥔 Chipsy</button>
-    </div>
-
-    <!-- Card Form -->
-    <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-200 p-4 sm:p-6 mb-8 transition-all">
-      
-      <!-- Tabs -->
-      <div class="flex space-x-2 border-b border-slate-100 pb-4 mb-4 text-sm font-semibold">
-        <button id="tabSearch" onclick="switchTab('search')" class="px-4 py-2 rounded-xl bg-emerald-600 text-white transition shadow-sm">
-          🔍 Szukaj Produktu
-        </button>
-        <button id="tabBasket" onclick="switchTab('basket')" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 transition">
-          🧺 Porównaj Cały Koszyk
-        </button>
-      </div>
-
-      <!-- Search View (with live suggestions) -->
-      <div id="searchView" class="relative">
-        <label for="searchInput" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-          Wpisz nazwę szukanego produktu (np. wódka, masło, kawa, kurczak, energetyki):
-        </label>
-        <div class="flex gap-2">
-          <div class="relative flex-1">
-            <input id="searchInput" type="text" autocomplete="off"
-                   oninput="handleSearchInput(this.value)"
-                   onkeydown="if(event.key==='Enter') runProductSearch()" 
-                   class="w-full p-3.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-base font-medium" 
-                   placeholder="Zacznij pisać: np. wódka żubrówka, bocian, masło, kawa, kurczak...">
-            
-            <!-- Live Suggestions Dropdown -->
-            <div id="suggestionsDropdown" class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 overflow-hidden max-h-72 overflow-y-auto"></div>
+        <div class="panel">
+          <div class="tabs" role="tablist" aria-label="Tryb wyszukiwania">
+            <button class="tab" role="tab" id="tab-search" aria-controls="view-search" aria-selected="true" data-mode="search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              Jeden produkt
+            </button>
+            <button class="tab" role="tab" id="tab-basket" aria-controls="view-basket" aria-selected="false" data-mode="basket">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-2 12H5L3 6Z"/><path d="M8 6l2-3M16 6l-2-3"/></svg>
+              Lista zakupów <span class="count num" id="listCount"></span>
+            </button>
           </div>
-          <button onclick="runProductSearch()" class="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition">
-            Szukaj
-          </button>
-        </div>
-        <p class="text-[11px] text-slate-400 mt-2">💡 Podpowiedzi pojawią się automatycznie podczas wpisywania tekstu.</p>
-      </div>
 
-      <!-- Basket View -->
-      <div id="basketView" class="hidden">
-        <label for="basketInput" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-          Wpisz lub wklej listę produktów (rozdzielone przecinkami lub nową linią):
-        </label>
-        <textarea id="basketInput" rows="3" class="w-full p-4 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition text-base text-slate-900 font-medium" placeholder="np. energetyki, 2x masło, 1kg kurczaka, kawa ziarnista, banany, mleko"></textarea>
-
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center space-x-1.5 text-xs text-slate-500">
-            <span>💡 Szybki przykład:</span>
-            <button onclick="setSample('energetyki, chipsy, czekolada')" class="text-emerald-600 hover:underline font-medium">Imprezowy (energetyki + chipsy)</button>
-            <span>•</span>
-            <button onclick="setSample('2x masło, mleko, banany, kawa ziarnista')" class="text-emerald-600 hover:underline font-medium">Śniadaniowy</button>
+          <div id="view-search" role="tabpanel" aria-labelledby="tab-search">
+            <form class="field" id="searchForm" autocomplete="off">
+              <div class="input-wrap">
+                <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <label for="searchInput" class="visually-hidden">Nazwa produktu</label>
+                <input id="searchInput" class="input" type="search" placeholder="np. masło, Żubrówka, kawa ziarnista…"
+                       role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list" enterkeyhint="search">
+                <div id="suggest" class="suggest" role="listbox" hidden></div>
+              </div>
+              <button class="btn" type="submit">Porównaj ceny</button>
+            </form>
+            <div class="examples" id="quick">
+              <span class="label">Popularne:</span>
+              <button class="chip" type="button" data-q="masło">🧈 Masło</button>
+              <button class="chip" type="button" data-q="kawa ziarnista">☕ Kawa</button>
+              <button class="chip" type="button" data-q="kurczak">🍗 Kurczak</button>
+              <button class="chip" type="button" data-q="jaja">🥚 Jajka</button>
+              <button class="chip" type="button" data-q="banany">🍌 Banany</button>
+              <button class="chip" type="button" data-q="piwo">🍺 Piwo</button>
+              <button class="chip" type="button" data-q="wódka">🥃 Wódka</button>
+              <button class="chip" type="button" data-q="energetyki">⚡ Energetyki</button>
+            </div>
           </div>
-          <button id="btnCompare" onclick="runBasketCompare()" class="w-full sm:w-auto px-7 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center justify-center space-x-2">
-            <span>Porównaj Koszyk</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-          </button>
+
+          <div id="view-basket" role="tabpanel" aria-labelledby="tab-basket" hidden>
+            <form id="basketForm">
+              <label for="basketInput" class="visually-hidden">Lista zakupów</label>
+              <textarea id="basketInput" class="textarea" placeholder="Wpisz produkty po przecinku lub w osobnych liniach, np.&#10;2x masło, mleko, 1 kg kurczaka, kawa ziarnista, banany"></textarea>
+              <div class="basket-actions">
+                <span class="hint">Ilości: <b>2x masło</b>, <b>1 kg kurczaka</b> · <kbd>⌘</kbd>+<kbd>Enter</kbd> porównuje</span>
+                <button class="btn" type="submit" id="basketBtn">Porównaj koszyk</button>
+              </div>
+            </form>
+            <div class="examples">
+              <span class="label">Przykłady:</span>
+              <button class="chip" type="button" data-list="2x masło, mleko, jaja, banany, kawa ziarnista">Śniadanie</button>
+              <button class="chip" type="button" data-list="filet z kurczaka, schab, olej, pomidory">Obiad</button>
+              <button class="chip" type="button" data-list="piwo, chipsy, czekolada, cola">Impreza</button>
+            </div>
+          </div>
         </div>
+
+        <div id="staleNotice"></div>
       </div>
+    </section>
 
-    </div>
-
-    <!-- Spinner -->
-    <div id="loading" class="hidden text-center py-12">
-      <div class="inline-block animate-spin rounded-full h-10 w-10 border-4 border-emerald-600 border-t-transparent"></div>
-      <p class="mt-3 text-slate-600 font-medium text-sm">Przeszukiwanie aktualnych ofert we wszystkich 7 sklepach...</p>
-    </div>
-
-    <!-- Results Area -->
-    <div id="resultsArea" class="space-y-6"></div>
-
+    <section id="results" aria-live="polite">
+      <div class="wrap" id="resultsInner"></div>
+    </section>
   </main>
 
-  <!-- Footer -->
-  <footer class="bg-white/90 backdrop-blur-sm border-t border-slate-200 mt-auto py-8">
-    <div class="max-w-5xl mx-auto px-4 text-center text-xs text-slate-500 space-y-2">
-      <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-semibold text-slate-700">
-        <span>Biedronka</span>
-        <span class="text-slate-300">•</span>
-        <span>Lidl</span>
-        <span class="text-slate-300">•</span>
-        <span>Żabka</span>
-        <span class="text-slate-300">•</span>
-        <span>Dino</span>
-        <span class="text-slate-300">•</span>
-        <span>Kaufland</span>
-        <span class="text-slate-300">•</span>
-        <span>Auchan</span>
-        <span class="text-slate-300">•</span>
-        <span>Carrefour</span>
-      </div>
-      <p class="text-slate-500">Porównywarka aktualnych promocji i cen ze skanowanych gazetek handlowych. Baza odświeżana codziennie rano.</p>
-      <p class="text-[11px] text-slate-400">Wszystkie nazwy handlowe i znaki towarowe należą do ich prawnych właścicieli i zostały użyte wyłącznie informacyjnie.</p>
+  <footer>
+    <div class="wrap">
+      <span id="footerStores">Biedronka · Lidl · Żabka · Dino · Kaufland · Auchan · Carrefour</span>
+      <span>Ceny pochodzą z gazetek promocyjnych i mogą różnić się w poszczególnych sklepach. Nazwy sieci należą do ich właścicieli.</span>
     </div>
   </footer>
 
   <script>
-    let currentTab = 'search';
-    const API_BASE = window.location.origin;
-    let debounceTimer = null;
+    // Adres API. Jeśli strona jest hostowana osobno (np. home.pl), wpisz tu adres serwera, np.
+    // const API_BASE = "https://twoj-tunel-mac-mini.twojadomena.pl";
+    const API_BASE = location.protocol === 'file:' ? 'http://localhost:8000' : window.location.origin;
 
-    function switchTab(tab) {
-      currentTab = tab;
-      const bView = document.getElementById('basketView');
-      const sView = document.getElementById('searchView');
-      const tBasket = document.getElementById('tabBasket');
-      const tSearch = document.getElementById('tabSearch');
+    // ---------- Helpers ----------
+    const $ = (id) => document.getElementById(id);
+    const pln = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
+    const money = (v) => pln.format(v || 0);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtDate = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${+d}.${m}`; };
+    const plural = (n, one, few, many) => {
+      const m10 = n % 10, m100 = n % 100;
+      if (n === 1) return one;
+      if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+      return many;
+    };
 
-      if (tab === 'basket') {
-        bView.classList.remove('hidden');
-        sView.classList.add('hidden');
-        tBasket.className = "px-4 py-2 rounded-xl bg-emerald-600 text-white transition shadow-sm font-semibold";
-        tSearch.className = "px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 transition font-semibold";
-      } else {
-        bView.classList.add('hidden');
-        sView.classList.remove('hidden');
-        tSearch.className = "px-4 py-2 rounded-xl bg-emerald-600 text-white transition shadow-sm font-semibold";
-        tBasket.className = "px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 transition font-semibold";
+    const STORE_COLORS = {
+      'Biedronka': '#e30613', 'Lidl': '#0050aa', 'Auchan': '#5aa02c', 'Żabka': '#00653a',
+      'Dino': '#f29100', 'Kaufland': '#9b0d16', 'Carrefour': '#2f6fd6'
+    };
+    const storeDot = (s) => `<span class="sdot" style="background:${STORE_COLORS[s] || '#999'}"></span>`;
+    const storeTag = (s) => `<span class="store">${storeDot(s)}${esc(s)}</span>`;
+
+    const ICONS = [
+      [/piw/, '🍺'], [/w[oó]dk|vodka/, '🥃'], [/win[oa]/, '🍷'], [/kaw/, '☕'], [/herbat/, '🍵'],
+      [/energ|monster|red bull|tiger|bepower|kong/, '⚡'], [/col|nap[oó]j|pepsi/, '🥤'], [/wod[ay]|cisowian|żywiec zdr/, '💧'], [/sok/, '🧃'],
+      [/mas[łl]/, '🧈'], [/mlek/, '🥛'], [/jogurt|kefir/, '🥛'], [/ser |sera|gouda|mozarell/, '🧀'], [/jaj/, '🥚'],
+      [/kurcz|filet|udk|skrzyd/, '🍗'], [/schab|kark|mi[eę]s|wo[łl]ow|wieprz/, '🥩'], [/par[oó]w|kie[łl]bas|berlin|hot dog/, '🌭'],
+      [/banan/, '🍌'], [/jab[łl]/, '🍎'], [/pomidor/, '🍅'], [/ziemniak|chips|lay/, '🥔'], [/og[oó]r/, '🥒'],
+      [/czekolad|milka|wedel/, '🍫'], [/ciast|herbatnik/, '🍪'], [/olej|oliw/, '🫒'], [/chleb|bu[łl]k/, '🍞'], [/cukier/, '🧂'],
+      [/papier/, '🧻'], [/prosz|kapsu|ariel|persil|p[łl]yn/, '🧺']
+    ];
+    const CAT_ICONS = {
+      'Alkohole': '🍷', 'Chemia i kosmetyki': '🧴', 'Mięso i wędliny': '🥩', 'Nabiał i jaja': '🧀',
+      'Napoje i kawa': '🥤', 'Owoce i warzywa': '🥕', 'Podstawowe produkty': '🛒', 'Słodycze i przekąski': '🍬'
+    };
+    const iconFor = (name, cat) => {
+      const n = (name || '').toLowerCase() + ' ';
+      for (const [re, ic] of ICONS) if (re.test(n)) return ic;
+      return CAT_ICONS[cat] || '🛒';
+    };
+    const tile = (d) => {
+      const ic = iconFor(d.name, d.category);
+      if (d.image_url) {
+        return `<div class="tile"><img src="${esc(d.image_url)}" alt="" loading="lazy" onerror="this.parentNode.textContent='${ic}'"></div>`;
       }
-      document.getElementById('resultsArea').innerHTML = '';
-      hideSuggestions();
-    }
+      return `<div class="tile" aria-hidden="true">${ic}</div>`;
+    };
 
-    function quickSearch(query) {
-      if (currentTab !== 'search') {
-        switchTab('search');
-      }
-      document.getElementById('searchInput').value = query;
-      runProductSearch();
+    // Rozróżnia prawdziwe warunki promocji od samych haseł marketingowych ("supercena", "okazja").
+    function classifyCondition(text) {
+      if (!text) return null;
+      const s = text.toLowerCase();
+      const app = /aplikac|kart[aąy]|card|kupon|lidl plus|[żz]app|skarbonk/.test(s);
+      const multi = /przy zakupie|\d\s*\+\s*\d|wielosztuk|drugi|drugie|kup \d|pak|zgrzewk|karton|w cenie \d/.test(s);
+      const limit = /limit/.test(s);
+      return { text, app, multi, limit, label: !app && !multi && !limit };
     }
-
-    function setSample(text) {
-      if (currentTab !== 'basket') {
-        switchTab('basket');
-      }
-      document.getElementById('basketInput').value = text;
-      runBasketCompare();
+    function condPills(text) {
+      const c = classifyCondition(text);
+      if (!c) return '';
+      if (c.label) return `<span class="pill label">${esc(c.text)}</span>`;
+      const cls = c.app ? 'app' : 'multi';
+      const ic = c.app ? '📱' : '📦';
+      return `<span class="pill ${cls}" title="Warunek promocji">${ic} ${esc(c.text)}</span>`;
     }
+    const UNIT_LABEL = { kg: 'kg', l: 'l' };
+    const unitPrice = (d) => (d.unit_price && UNIT_LABEL[d.unit]) ? `${money(d.unit_price)}/${UNIT_LABEL[d.unit]}` : '';
 
-    // Podpowiedzi na żywo z debounce
-    function handleSearchInput(val) {
-      clearTimeout(debounceTimer);
-      const text = val.trim();
-      if (text.length < 2) {
-        hideSuggestions();
-        return;
-      }
-      debounceTimer = setTimeout(() => fetchSuggestions(text), 200);
-    }
+    // ---------- State ----------
+    const state = {
+      mode: 'search',
+      stores: [],          // z /api/stats
+      search: null,        // { data, query }
+      basket: null,        // ostatnia odpowiedź /api/basket
+      sort: 'price',
+      onlyStores: null,    // Set nazw sklepów lub null (=wszystkie)
+      noApp: false,
+      detailStore: null,
+      html: { search: '', basket: '' },
+    };
 
-    async function fetchSuggestions(text) {
+    // ---------- Init: stats & freshness ----------
+    async function loadStats() {
       try {
-        const res = await fetch(`${API_BASE}/api/suggestions?q=${encodeURIComponent(text)}`);
+        const res = await fetch(`${API_BASE}/api/stats`);
+        if (!res.ok) return;
         const data = await res.json();
-        renderSuggestions(data.suggestions);
-      } catch (e) {
-        hideSuggestions();
+        state.stores = data.stores || [];
+        const names = state.stores.map(s => s.name);
+        $('lead').textContent = `Sprawdź cenę produktu albo wklej całą listę zakupów — porównamy ${data.deals_count} ofert z gazetek ${names.length} ${plural(names.length, 'sieci', 'sieci', 'sieci')}.`;
+        $('footerStores').textContent = names.join(' · ');
+
+        const froms = state.stores.map(s => s.valid_from).filter(Boolean).sort();
+        const tos = state.stores.map(s => s.valid_to).filter(Boolean).sort();
+        if (tos.length) {
+          const from = froms[0], to = tos[tos.length - 1];
+          const today = new Date().toISOString().slice(0, 10);
+          const stale = to < today;
+          const pill = $('freshness');
+          pill.hidden = false;
+          pill.classList.toggle('stale', stale);
+          $('freshnessText').innerHTML = `<span class="long">Gazetki </span>${fmtDate(from)}–${fmtDate(to)}`;
+          if (stale) {
+            $('staleNotice').innerHTML = `
+              <div class="notice warn" role="status">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                <span>Baza zawiera gazetki ważne do <b>${fmtDate(to)}.${to.slice(0, 4)}</b> — część cen może być już nieaktualna.</span>
+              </div>`;
+          }
+        }
+      } catch (e) { /* statystyki są opcjonalne */ }
+    }
+
+    // ---------- Tabs ----------
+    function setMode(mode, { focus = false } = {}) {
+      state.mode = mode;
+      for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.mode === mode));
+      $('view-search').hidden = mode !== 'search';
+      $('view-basket').hidden = mode !== 'basket';
+      hideSuggest();
+      $('resultsInner').innerHTML = state.html[mode] || '';
+      if (focus) (mode === 'search' ? $('searchInput') : $('basketInput')).focus();
+    }
+    document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode, { focus: true })));
+
+    function setResults(mode, html) {
+      state.html[mode] = html;
+      if (state.mode === mode) $('resultsInner').innerHTML = html;
+    }
+
+    function updateListCount() {
+      const n = splitList($('basketInput').value).length;
+      $('listCount').textContent = n ? n : '';
+    }
+    const splitList = (v) => v.split(/[,;\n]/).map(s => s.trim()).filter(Boolean);
+    $('basketInput').addEventListener('input', updateListCount);
+
+    // ---------- URL state ----------
+    function pushUrl(params) {
+      const url = new URL(location.href);
+      url.search = new URLSearchParams(params).toString();
+      if (url.href !== location.href) history.pushState(params, '', url);
+    }
+    function runFromUrl() {
+      const p = new URLSearchParams(location.search);
+      if (p.get('lista')) {
+        $('basketInput').value = p.get('lista');
+        updateListCount();
+        setMode('basket');
+        runBasket({ push: false });
+      } else if (p.get('q')) {
+        $('searchInput').value = p.get('q');
+        setMode('search');
+        runSearch({ push: false });
+      } else {
+        setMode('search');
       }
     }
+    window.addEventListener('popstate', runFromUrl);
 
-    function renderSuggestions(list) {
-      const dropdown = document.getElementById('suggestionsDropdown');
-      if (!list || list.length === 0) {
-        dropdown.classList.add('hidden');
-        dropdown.innerHTML = '';
-        return;
-      }
+    // ---------- Suggestions ----------
+    let suggestTimer = null, suggestSeq = 0, suggestIdx = -1, suggestItems = [];
+    const input = $('searchInput');
 
-      dropdown.innerHTML = list.map(item => `
-        <div onclick="selectSuggestion('${item.name.replace(/'/g, "\\'")}')" class="px-4 py-3 hover:bg-emerald-50 cursor-pointer border-b border-slate-100 last:border-0 flex items-center justify-between text-left transition">
-          <div class="flex items-center space-x-2">
-            <span class="text-xs font-bold px-2 py-0.5 rounded ${getStoreBadgeClass(item.store)}">${item.store}</span>
-            <span class="text-sm font-medium text-slate-800">${item.name}</span>
-          </div>
-          <span class="text-xs font-bold text-emerald-600">${item.price.toFixed(2)} zł</span>
-        </div>
-      `).join('');
-
-      dropdown.classList.remove('hidden');
-    }
-
-    function hideSuggestions() {
-      const dropdown = document.getElementById('suggestionsDropdown');
-      dropdown.classList.add('hidden');
-      dropdown.innerHTML = '';
-    }
-
-    function selectSuggestion(name) {
-      document.getElementById('searchInput').value = name;
-      hideSuggestions();
-      runProductSearch();
-    }
-
-    function getStoreTextColor(store) {
-      if (store === 'Żabka') return 'text-green-700';
-      if (store === 'Biedronka') return 'text-red-600';
-      if (store === 'Lidl') return 'text-blue-600';
-      if (store === 'Auchan') return 'text-emerald-600';
-      if (store === 'Dino') return 'text-amber-700';
-      if (store === 'Kaufland') return 'text-rose-700';
-      if (store === 'Carrefour') return 'text-sky-700';
-      return 'text-slate-600';
-    }
-
-    function getStoreBadgeClass(store) {
-      if (store === 'Żabka') return 'bg-green-100 text-green-800 border border-green-300';
-      if (store === 'Biedronka') return 'bg-red-100 text-red-700';
-      if (store === 'Lidl') return 'bg-blue-100 text-blue-700';
-      if (store === 'Auchan') return 'bg-emerald-100 text-emerald-700';
-      if (store === 'Dino') return 'bg-amber-100 text-amber-800';
-      if (store === 'Kaufland') return 'bg-rose-100 text-rose-800 border border-rose-300';
-      if (store === 'Carrefour') return 'bg-sky-100 text-sky-800';
-      return 'bg-slate-100 text-slate-700';
-    }
-
-    // Kliknięcie poza dropdown zamyka go
-    document.addEventListener('click', (e) => {
-      const sContainer = document.getElementById('searchView');
-      if (sContainer && !sContainer.contains(e.target)) {
-        hideSuggestions();
+    input.addEventListener('input', () => {
+      clearTimeout(suggestTimer);
+      const q = input.value.trim();
+      if (q.length < 2) return hideSuggest();
+      suggestTimer = setTimeout(() => fetchSuggest(q), 160);
+    });
+    input.addEventListener('keydown', (e) => {
+      const box = $('suggest');
+      if (box.hidden) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const n = suggestItems.length;
+        suggestIdx = e.key === 'ArrowDown' ? (suggestIdx + 1) % n : (suggestIdx - 1 + n) % n;
+        paintSuggestSel();
+      } else if (e.key === 'Enter' && suggestIdx >= 0) {
+        e.preventDefault();
+        pickSuggest(suggestIdx);
+      } else if (e.key === 'Escape') {
+        hideSuggest();
       }
     });
 
-    async function runProductSearch() {
-      hideSuggestions();
-      const query = document.getElementById('searchInput').value.trim();
-      if (!query) return;
-
-      const loading = document.getElementById('loading');
-      const resultsArea = document.getElementById('resultsArea');
-      loading.classList.remove('hidden');
-      resultsArea.innerHTML = '';
-
+    async function fetchSuggest(q) {
+      const seq = ++suggestSeq;
       try {
-        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`);
+        const res = await fetch(`${API_BASE}/api/suggestions?q=${encodeURIComponent(q)}`);
         const data = await res.json();
-        loading.classList.add('hidden');
-
-        if (!data.deals || data.deals.length === 0) {
-          resultsArea.innerHTML = `
-            <div class="p-8 bg-amber-50 text-amber-900 rounded-2xl border border-amber-200 text-center font-medium">
-              <span class="text-3xl block mb-2">🔍</span>
-              Nie znaleziono bezpośrednich promocji dla: <b>"${query}"</b>.<br>
-              <span class="text-xs text-amber-700 mt-2 block">Spróbuj wpisać inną frazę lub kliknij jeden z popularnych produktów u góry.</span>
-            </div>
-          `;
-          return;
+        if (seq !== suggestSeq || input.value.trim() !== q) return; // przestarzała odpowiedź
+        // Grupujemy ten sam produkt z różnych sklepów w jedną podpowiedź
+        const byName = new Map();
+        for (const s of data.suggestions || []) {
+          const key = s.name.toLowerCase();
+          const cur = byName.get(key);
+          if (!cur) byName.set(key, { name: s.name, min: s.price, stores: new Set([s.store]), category: s.category });
+          else { cur.min = Math.min(cur.min, s.price); cur.stores.add(s.store); }
         }
+        renderSuggest([...byName.values()].slice(0, 7));
+      } catch (e) { hideSuggest(); }
+    }
+    function renderSuggest(list) {
+      const box = $('suggest');
+      suggestItems = list; suggestIdx = -1;
+      if (!list.length) return hideSuggest();
+      box.innerHTML = list.map((s, i) => `
+        <div class="suggest-item" role="option" id="sg-${i}" data-i="${i}" aria-selected="false">
+          <span aria-hidden="true">${iconFor(s.name, s.category)}</span>
+          <span class="name">${esc(s.name)}</span>
+          <span class="meta">od <b class="num">${money(s.min)}</b>${s.stores.size > 1 ? ` · ${s.stores.size} sklepy` : ` · ${esc([...s.stores][0])}`}</span>
+        </div>`).join('');
+      box.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+    function paintSuggestSel() {
+      document.querySelectorAll('.suggest-item').forEach((el, i) => el.setAttribute('aria-selected', String(i === suggestIdx)));
+      input.setAttribute('aria-activedescendant', suggestIdx >= 0 ? `sg-${suggestIdx}` : '');
+    }
+    function pickSuggest(i) {
+      const s = suggestItems[i];
+      if (!s) return;
+      input.value = s.name;
+      hideSuggest();
+      runSearch();
+    }
+    function hideSuggest() {
+      clearTimeout(suggestTimer);
+      suggestSeq++;
+      const box = $('suggest');
+      box.hidden = true; box.innerHTML = '';
+      suggestItems = []; suggestIdx = -1;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    }
+    $('suggest').addEventListener('mousedown', (e) => {
+      const el = e.target.closest('.suggest-item');
+      if (el) { e.preventDefault(); pickSuggest(+el.dataset.i); }
+    });
+    input.addEventListener('blur', () => setTimeout(hideSuggest, 120));
 
-        let dealsHtml = data.deals.map((d, index) => {
-          const discountTag = d.discount_percent ? `<span class="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-bold rounded-md">-${Math.round(d.discount_percent)}%</span>` : '';
-          const regularPrice = d.regular_price ? `<span class="text-xs text-slate-400 line-through mr-1">${d.regular_price.toFixed(2)} zł</span>` : '';
-          const conditionTag = d.conditions ? `<div class="mt-3 text-xs text-amber-700 bg-amber-50 p-2 rounded-lg font-medium">⚠️ ${d.conditions}</div>` : '';
-          const winnerTag = index === 0 ? '<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-bold rounded-md ml-1.5">🏆 NAJTAŃSZA</span>' : '';
-          const imgHtml = d.image_url ? `<img src="${d.image_url}" alt="${d.name}" class="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-xl bg-slate-50 p-1 border border-slate-100 flex-shrink-0" onerror="this.style.display='none'">` : '';
+    // ---------- Loading / errors ----------
+    const skeleton = (n = 3) => `<div class="groups">${Array.from({ length: n }, () => `
+      <div class="card skel-card">
+        <div class="skel" style="width:46px;height:46px;border-radius:12px"></div>
+        <div style="flex:1"><div class="skel" style="height:14px;width:55%"></div><div class="skel" style="height:11px;width:30%;margin-top:8px"></div></div>
+        <div class="skel" style="height:22px;width:70px"></div>
+      </div>`).join('')}</div>`;
+    const errorBox = (msg, retry) => `<div class="error"><span>${esc(msg)}</span><button class="btn-ghost btn" type="button" data-retry="${retry}">Spróbuj ponownie</button></div>`;
 
-          return `
-            <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-              <div>
-                <div class="flex items-start justify-between gap-3">
-                  <div class="flex items-start space-x-3">
-                    ${imgHtml}
-                    <div>
-                      <div class="flex items-center flex-wrap gap-1">
-                        <span class="text-xs font-bold uppercase tracking-wider ${getStoreTextColor(d.store)}">${d.store}</span>
-                        ${winnerTag}
-                      </div>
-                      <h4 class="text-sm sm:text-base font-bold text-slate-900 mt-0.5 leading-snug">${d.name}</h4>
-                      <span class="text-[11px] text-slate-400 font-medium">${d.category || 'Ogólne'}</span>
-                    </div>
-                  </div>
-                  <div class="text-right flex-shrink-0">
-                    <div>
-                      ${regularPrice}
-                      <span class="text-xl sm:text-2xl font-extrabold text-emerald-600">${d.promo_price.toFixed(2)} zł</span>
-                    </div>
-                    ${discountTag}
-                  </div>
-                </div>
-              </div>
-              ${conditionTag}
-            </div>
-          `;
-        }).join('');
+    // ---------- Product search ----------
+    $('searchForm').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
+    document.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
+      input.value = b.dataset.q; setMode('search'); runSearch();
+    }));
 
-        const typoNotice = data.corrected_query ? `
-          <div class="mb-4 p-3 bg-blue-50 text-blue-800 rounded-xl border border-blue-200 text-sm flex items-center space-x-2">
-            <span>💡</span>
-            <span>Poprawiono literówkę: wyszukano promocje dla <b>"${data.corrected_query}"</b> (zamiast <i>"${data.query}"</i>).</span>
-          </div>
-        ` : '';
-
-        resultsArea.innerHTML = `
-          ${typoNotice}
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-bold text-slate-900">Znalezione promocje (${data.results_count}) dla: <span class="text-emerald-700">"${data.corrected_query || query}"</span></h3>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${dealsHtml}
-          </div>
-        `;
+    let searchSeq = 0;
+    async function runSearch({ push = true } = {}) {
+      hideSuggest();
+      const q = input.value.trim();
+      if (q.length < 2) { input.focus(); return; }
+      if (push) pushUrl({ q });
+      const seq = ++searchSeq;
+      setResults('search', skeleton(4));
+      try {
+        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}`);
+        if (!res.ok) throw new Error(`Serwer zwrócił błąd ${res.status}`);
+        const data = await res.json();
+        if (seq !== searchSeq) return;
+        state.search = { data, query: q };
+        state.onlyStores = null;
+        drawSearch();
       } catch (err) {
-        loading.classList.add('hidden');
-        resultsArea.innerHTML = `<div class="p-4 bg-red-50 text-red-700 rounded-xl border border-red-200">Błąd połączenia: ${err.message}</div>`;
+        if (seq !== searchSeq) return;
+        setResults('search', errorBox(`Nie udało się połączyć z serwerem (${err.message}).`, 'search'));
       }
     }
 
-    async function runBasketCompare() {
-      const query = document.getElementById('basketInput').value.trim();
-      if (!query) return;
+    const metric = {
+      price: (d) => d.promo_price,
+      unit: (d) => d.unit_price ?? Number.POSITIVE_INFINITY,
+      discount: (d) => -(d.discount_percent || 0),
+    };
 
-      const loading = document.getElementById('loading');
-      const resultsArea = document.getElementById('resultsArea');
-      loading.classList.remove('hidden');
-      resultsArea.innerHTML = '';
+    function drawSearch() {
+      const { data, query } = state.search;
+      const term = data.corrected_query || query;
+      const all = data.deals || [];
 
+      if (!all.length) {
+        setResults('search', `
+          <div class="card empty">
+            <div class="big">🔎</div>
+            <h3>Brak ofert dla „${esc(term)}”</h3>
+            <p>Żadna gazetka nie ma teraz tego produktu w promocji. Spróbuj ogólniejszej nazwy.</p>
+            <div class="examples">${['masło', 'kawa', 'kurczak', 'piwo', 'jaja'].map(x => `<button class="chip" type="button" data-q2="${x}">${x}</button>`).join('')}</div>
+          </div>`);
+        return;
+      }
+
+      const storesInResults = [...new Set(all.map(d => d.store))];
+      const m = metric[state.sort];
+      const deals = all.filter(d =>
+        (!state.onlyStores || state.onlyStores.has(d.store)) &&
+        (!state.noApp || !classifyCondition(d.conditions)?.app)
+      );
+
+      // Grupowanie tej samej oferty z różnych sklepów: oferta trafia do grupy, jeśli zawiera
+      // wszystkie słowa krótszej nazwy ('Jacobs Krönung 200g' + 'Jacobs Krönung 200g słoik')
+      const tokensOf = (name) => name.toLowerCase().split(/[\s/]+/).map(t => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%]+$/gu, '')).filter(Boolean);
+      const groups = [];
+      for (const d of [...deals].sort((a, b) => tokensOf(a.name).length - tokensOf(b.name).length)) {
+        const toks = new Set(tokensOf(d.name));
+        const g = groups.find(g => g.key.length >= 3 && g.key.every(t => toks.has(t)));
+        if (g) g.rows.push(d);
+        else groups.push({ key: [...toks], title: d.name, rows: [d] });
+      }
+      const list = groups.map(g => Object.assign(g.rows.sort((a, b) => m(a) - m(b) || a.promo_price - b.promo_price), { title: g.title }));
+      list.sort((a, b) => m(a[0]) - m(b[0]) || a[0].promo_price - b[0].promo_price);
+
+      const cheapest = [...deals].sort((a, b) => a.promo_price - b.promo_price)[0];
+      const typo = data.corrected_query ? `
+        <div class="notice info" style="margin:0 0 14px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
+          <span>Pokazujemy wyniki dla <b>„${esc(data.corrected_query)}”</b> — wpisano „${esc(data.query)}”.</span>
+        </div>` : '';
+
+      const head = `
+        ${typo}
+        <div class="results-head">
+          <div>
+            <h2>„${esc(term)}”</h2>
+            <p>${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')} w ${new Set(deals.map(d => d.store)).size} ${plural(new Set(deals.map(d => d.store)).size, 'sklepie', 'sklepach', 'sklepach')}${cheapest ? ` · najniższa cena <b class="num">${money(cheapest.promo_price)}</b> w ${esc(cheapest.store)}` : ''}</p>
+          </div>
+          <button class="btn btn-ghost" type="button" data-add="${esc(term)}">+ Dodaj do listy zakupów</button>
+        </div>
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="Sortowanie">
+            <button type="button" data-sort="price" aria-pressed="${state.sort === 'price'}">Najtańsze</button>
+            <button type="button" data-sort="unit" aria-pressed="${state.sort === 'unit'}">Cena za kg / l</button>
+            <button type="button" data-sort="discount" aria-pressed="${state.sort === 'discount'}">Największy rabat</button>
+          </div>
+          ${storesInResults.length > 1 ? `<div class="store-filter" role="group" aria-label="Sklepy">${storesInResults.map(s =>
+            `<button type="button" class="sf" data-store="${esc(s)}" aria-pressed="${!state.onlyStores || state.onlyStores.has(s)}">${storeDot(s)}${esc(s)}</button>`).join('')}</div>` : ''}
+          <label class="toggle"><input type="checkbox" id="noApp" ${state.noApp ? 'checked' : ''}> Bez aplikacji i kart</label>
+        </div>`;
+
+      const body = list.length ? `<div class="groups">${list.map(rows => {
+        const first = rows[0];
+        const multi = rows.length > 1;
+        return `
+          <article class="card">
+            <div class="g-head">
+              ${tile(first)}
+              <div class="g-title">
+                <h3>${esc(rows.title)}</h3>
+                <div class="sub">${esc(first.category || 'Inne')}${multi ? ` · w ${rows.length} ${plural(rows.length, 'sklepie', 'sklepach', 'sklepach')}` : ''}</div>
+              </div>
+              ${multi ? `<div class="g-from"><div class="k">od</div><div class="v num">${money(Math.min(...rows.map(r => r.promo_price)))}</div></div>` : ''}
+            </div>
+            <div class="rows">
+              ${rows.map((d, i) => `
+                <div class="row ${multi && i === 0 ? 'best' : ''}">
+                  ${storeTag(d.store)}
+                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}</div>
+                  <div class="price num">
+                    <div class="now">${money(d.promo_price)}</div>
+                    ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
+                    ${unitPrice(d) ? `<div class="unit">${unitPrice(d)}</div>` : ''}
+                  </div>
+                </div>`).join('')}
+            </div>
+          </article>`;
+      }).join('')}</div>` : `<div class="card empty"><h3>Brak ofert spełniających filtry</h3><p>Zmień wybrane sklepy lub wyłącz filtr „Bez aplikacji i kart”.</p></div>`;
+
+      setResults('search', head + body);
+    }
+
+    // ---------- Basket ----------
+    $('basketForm').addEventListener('submit', (e) => { e.preventDefault(); runBasket(); });
+    $('basketInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); runBasket(); }
+    });
+    document.querySelectorAll('[data-list]').forEach(b => b.addEventListener('click', () => {
+      $('basketInput').value = b.dataset.list; updateListCount(); runBasket();
+    }));
+
+    let basketSeq = 0;
+    async function runBasket({ push = true } = {}) {
+      const q = $('basketInput').value.trim();
+      if (!q) { $('basketInput').focus(); return; }
+      if (push) pushUrl({ lista: q });
+      const seq = ++basketSeq;
+      $('basketBtn').disabled = true;
+      setResults('basket', skeleton(3));
       try {
         const res = await fetch(`${API_BASE}/api/basket`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: query })
+          body: JSON.stringify({ query: q })
         });
-        const data = await res.json();
-        loading.classList.add('hidden');
-
+        const data = await res.json().catch(() => ({}));
+        if (seq !== basketSeq) return;
         if (!res.ok) {
-          resultsArea.innerHTML = `<div class="p-4 bg-red-50 text-red-700 rounded-xl border border-red-200">${data.detail || 'Wystąpił błąd'}</div>`;
+          setResults('basket', errorBox(data.detail || `Serwer zwrócił błąd ${res.status}`, 'basket'));
           return;
         }
-
-        renderBasketResults(data);
+        state.basket = data;
+        state.detailStore = data.best_store;
+        drawBasket();
       } catch (err) {
-        loading.classList.add('hidden');
-        resultsArea.innerHTML = `<div class="p-4 bg-red-50 text-red-700 rounded-xl border border-red-200">Błąd połączenia: ${err.message}</div>`;
+        if (seq !== basketSeq) return;
+        setResults('basket', errorBox(`Nie udało się połączyć z serwerem (${err.message}).`, 'basket'));
+      } finally {
+        if (seq === basketSeq) $('basketBtn').disabled = false;
       }
     }
 
-    function formatMarkdown(text) {
-      if (!text) return '';
-      let formatted = text.replace(/\*\*(.+?)\*\*/g, '<strong class="font-extrabold text-white tracking-wide">$1</strong>');
-      formatted = formatted.replace(/\*(.+?)\*/g, '<em class="italic text-emerald-100">$1</em>');
-      return formatted.split('\n').map(line => {
-        const trimmed = line.trim();
-        if (trimmed.startsWith('•')) {
-          return `<div class="flex items-start space-x-2 mt-1.5 pl-1"><span class="text-amber-300 font-bold">•</span><span class="text-white/95">${trimmed.substring(1).trim()}</span></div>`;
+    const WEIGHT = { g: 0.001, kg: 1, ml: 0.001, l: 1 };
+    const fmtQty = (q) => String(Math.round(q * 1000) / 1000).replace('.', ',');
+    // Ile opakowań/sztuk odpowiada wyliczonej cenie (dla '500 g sera' to np. 1,25 opakowania 400 g)
+    const packsFor = (m) => m.matched_deal.promo_price ? m.calculated_price / m.matched_deal.promo_price : 1;
+    function quantityBreakdown(it, d) {
+      if (WEIGHT[it.unit] && d.unit_price && UNIT_LABEL[d.unit]) {
+        return `<div class="unit">${money(d.unit_price)}/${d.unit} × ${fmtQty(it.quantity * WEIGHT[it.unit])} ${d.unit}</div>`;
+      }
+      return it.quantity !== 1 ? `<div class="unit">${money(d.promo_price)} × ${fmtQty(it.quantity)}</div>` : '';
+    }
+
+    const qtyLabel = (it) => {
+      if (it.unit) return `${String(it.quantity).replace('.', ',')} ${it.unit}`;
+      return it.quantity !== 1 ? `${String(it.quantity).replace('.', ',')}×` : '';
+    };
+
+    function drawBasket() {
+      const data = state.basket;
+      const items = data.items_requested || [];
+      const n = items.length;
+      const sums = [...data.store_summaries].sort((a, b) => (b.items_found - a.items_found) || (a.total_cost - b.total_cost));
+      const best = sums.find(s => s.store === data.best_store) || sums[0];
+      if (!best || best.items_found === 0) {
+        setResults('basket', `<div class="card empty"><div class="big">🧺</div><h3>Nie znaleźliśmy tych produktów w gazetkach</h3><p>Spróbuj prostszych nazw, np. „masło”, „mleko”, „kurczak”.</p></div>`);
+        return;
+      }
+      const runner = sums.find(s => s !== best && s.items_found === best.items_found);
+      const complete = best.items_found === n;
+
+      // Najtańsza cena każdego produktu w dowolnym sklepie (koszyk „mieszany”)
+      const rowMin = items.map((_, i) => {
+        let min = null;
+        for (const s of sums) {
+          const m = s.matched_deals[i];
+          if (m && m.found && (min === null || m.calculated_price < min.price)) min = { price: m.calculated_price, store: s.store, name: m.matched_deal.name };
         }
-        if (trimmed === '') return '<div class="h-2"></div>';
-        return `<div>${line}</div>`;
-      }).join('');
-    }
-
-    function renderBasketResults(data) {
-      const resultsArea = document.getElementById('resultsArea');
-      const best = data.best_store;
-      
-      let storeCardsHtml = '';
-      data.store_summaries.forEach((s) => {
-        const isWinner = s.store === best;
-        const borderStyle = isWinner ? 'border-2 border-emerald-500 bg-emerald-50/30' : 'border border-slate-200 bg-white';
-        const winnerBadge = isWinner ? '<span class="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 text-white shadow-sm">🏆 NAJTAŃSZY SKLEP</span>' : '';
-        
-        let dealsList = s.matched_deals.map(d => {
-          if (!d.found) {
-            return `<li class="flex justify-between py-1.5 text-xs text-slate-400 border-b border-slate-100"><span>${d.requested_query}</span><span class="italic">Brak w gazetce</span></li>`;
-          }
-          const cond = d.matched_deal.conditions ? `<span class="block text-[11px] text-amber-600 font-medium mt-0.5">⚠️ ${d.matched_deal.conditions}</span>` : '';
-          const thumb = d.matched_deal.image_url ? `<img src="${d.matched_deal.image_url}" class="w-6 h-6 object-contain rounded bg-slate-50 flex-shrink-0 mr-1.5" onerror="this.style.display='none'">` : '';
-          return `
-            <li class="py-2 border-b border-slate-100 last:border-0">
-              <div class="flex items-center justify-between text-xs sm:text-sm font-semibold text-slate-800">
-                <div class="flex items-center overflow-hidden">
-                  ${thumb}
-                  <span class="truncate">${d.matched_deal.name}</span>
-                </div>
-                <span class="text-emerald-700 ml-2 flex-shrink-0">${d.calculated_price.toFixed(2)} zł</span>
-              </div>
-              ${cond}
-            </li>
-          `;
-        }).join('');
-
-        storeCardsHtml += `
-          <div class="rounded-2xl p-5 ${borderStyle} shadow-sm flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between mb-3">
-                <h3 class="text-lg font-bold text-slate-900">${s.store}</h3>
-                ${winnerBadge}
-              </div>
-              <div class="mb-4">
-                <span class="text-3xl font-extrabold text-slate-900">${s.total_cost.toFixed(2)} zł</span>
-                <span class="text-xs text-emerald-700 font-semibold block mt-0.5">Oszczędzasz ok. ${s.savings_vs_regular.toFixed(2)} zł</span>
-              </div>
-              <ul class="space-y-1 mb-4">
-                ${dealsList}
-              </ul>
-            </div>
-            <div class="pt-3 border-t border-slate-200/60 text-xs text-slate-500 font-medium">
-              Skompletowano pozycji: ${s.items_found}/${s.items_total}
-            </div>
-          </div>
-        `;
+        return min;
       });
+      const mixedTotal = rowMin.reduce((acc, r) => acc + (r ? r.price : 0), 0);
+      const mixedStores = [...new Set(rowMin.filter(Boolean).map(r => r.store))];
+      const mixedSaves = best.total_cost - mixedTotal;
+      const mixedCovers = rowMin.filter(Boolean).length;
 
-      resultsArea.innerHTML = `
-        <!-- Winner Banner -->
-        <div class="bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-2xl p-6 shadow-lg border border-emerald-500/20">
-          <div class="flex items-start space-x-3.5">
-            <div class="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center flex-shrink-0 text-2xl shadow-inner">
-              🎯
+      const appCount = best.matched_deals.filter(m => m.found && classifyCondition(m.matched_deal.conditions)?.app).length;
+      const loyalty = state.stores.find(s => s.name === best.store)?.loyalty_card;
+
+      const facts = [
+        `<b>${best.items_found} z ${n}</b> ${plural(n, 'produktu', 'produktów', 'produktów')} z listy`,
+        runner && runner.total_cost > best.total_cost ? `o <b class="num">${money(runner.total_cost - best.total_cost)}</b> taniej niż ${esc(runner.store)}` : '',
+        best.savings_vs_regular > 0 ? `<b class="num">${money(best.savings_vs_regular)}</b> mniej niż w cenach regularnych` : '',
+        appCount ? `${appCount} ${plural(appCount, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} ${loyalty ? esc(loyalty) : 'aplikacji lub karty'}` : '',
+      ].filter(Boolean);
+
+      const maxTotal = Math.max(...sums.map(s => s.total_cost), 0.01);
+      const ranking = sums.map((s, i) => {
+        const missing = n - s.items_found;
+        const partial = missing > 0;
+        const delta = !partial && s !== best ? `+${money(s.total_cost - best.total_cost)}` : '';
+        return `
+          <div class="rank ${s === best ? 'first' : ''} ${partial ? 'partial' : ''}">
+            ${storeTag(s.store)}
+            <div class="bar" title="${partial ? `Brakuje ${missing} ${plural(missing, 'produktu', 'produktów', 'produktów')}` : ''}"><i style="width:${(s.total_cost / maxTotal * 100).toFixed(1)}%"></i></div>
+            <div class="tot num">${money(s.total_cost)}<small>${partial ? `brak ${missing} z ${n}` : (delta || 'najtaniej')}</small></div>
+          </div>`;
+      }).join('');
+
+      const mixed = (mixedStores.length > 1 && mixedSaves >= 0.5 && mixedCovers >= best.items_found) ? `
+        <div class="mixed">
+          <span aria-hidden="true">💡</span>
+          <span>Kupując każdy produkt tam, gdzie jest najtańszy (${mixedStores.map(esc).join(', ')}), zapłacisz <b class="num">${money(mixedTotal)}</b> — o <b class="num">${money(mixedSaves)}</b> mniej, ale w ${mixedStores.length} ${plural(mixedStores.length, 'sklepie', 'sklepach', 'sklepach')}.</span>
+        </div>` : '';
+
+      const summary = `
+        <div class="results-head"><div><h2>Twój koszyk</h2><p>${items.map(it => `${qtyLabel(it)} ${esc(it.query)}`.trim()).join(' · ')}</p></div></div>
+        <section class="card">
+          <div class="summary">
+            <div class="winner">
+              <div class="eyebrow">${complete ? 'Najtańszy koszyk' : 'Najwięcej produktów najtaniej'}</div>
+              <div class="w-store">${storeDot(best.store)}${esc(best.store)}</div>
+              <div class="w-total num">${money(best.total_cost)}</div>
+              <ul>${facts.map(f => `<li><span>${f}</span></li>`).join('')}</ul>
             </div>
-            <div class="flex-1">
-              <h3 class="text-xl font-bold text-white mb-2">Najlepsza oferta dla Twojego koszyka</h3>
-              <div class="text-emerald-50 text-sm leading-relaxed">
-                ${formatMarkdown(data.recommendation)}
-              </div>
+            <div class="ranking">
+              <h4>Ten sam koszyk w innych sieciach</h4>
+              ${ranking}
             </div>
           </div>
-        </div>
+          ${mixed}
+        </section>`;
 
-        <!-- Store Comparison Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          ${storeCardsHtml}
-        </div>
-      `;
+      // Tabela: produkty × sklepy
+      const matrix = `
+        <section class="block">
+          <h3 class="section-title">Ceny produktów w sklepach</h3>
+          <div class="card">
+            <div class="table-wrap">
+              <table class="matrix num">
+                <thead><tr>
+                  <th scope="col">Produkt</th>
+                  ${sums.map(s => `<th scope="col" class="${s.store === state.detailStore ? 'sel' : ''}"><button type="button" data-detail="${esc(s.store)}" title="Pokaż szczegóły">${storeDot(s.store)}${esc(s.store)}</button></th>`).join('')}
+                </tr></thead>
+                <tbody>
+                  ${items.map((it, i) => `
+                    <tr>
+                      <td><span class="q">${esc(qtyLabel(it))}</span>${esc(it.query)}${rowMin[i] ? `<span class="pn">np. ${esc(rowMin[i].name)}</span>` : ''}</td>
+                      ${sums.map(s => {
+                        const m = s.matched_deals[i];
+                        if (!m || !m.found) return `<td class="miss" title="Brak porównywalnego produktu w gazetce">—</td>`;
+                        const c = classifyCondition(m.matched_deal.conditions);
+                        const isBest = rowMin[i] && Math.abs(m.calculated_price - rowMin[i].price) < 0.005;
+                        const tip = `${m.matched_deal.name}${m.matched_deal.conditions ? ' — ' + m.matched_deal.conditions : ''}`;
+                        return `<td class="${isBest ? 'best' : ''}" title="${esc(tip)}">${money(m.calculated_price)}${c && c.app ? '<span class="m" aria-label="wymaga aplikacji lub karty">●</span>' : ''}</td>`;
+                      }).join('')}
+                    </tr>`).join('')}
+                </tbody>
+                <tfoot><tr>
+                  <td>Razem</td>
+                  ${sums.map(s => `<td>${money(s.total_cost)}${s.items_found < n ? '*' : ''}</td>`).join('')}
+                </tr></tfoot>
+              </table>
+            </div>
+            <div class="legend">
+              <span><i></i> najniższa cena produktu</span>
+              <span><b style="color:var(--info)">●</b> cena z aplikacją lub kartą</span>
+              <span>— brak w gazetce</span>
+              ${sums.some(s => s.items_found < n) ? '<span>* suma bez brakujących produktów</span>' : ''}
+            </div>
+          </div>
+        </section>`;
+
+      // Szczegóły wybranego sklepu
+      const ds = sums.find(s => s.store === state.detailStore) || best;
+      const details = `
+        <section class="block">
+          <div class="detail-head">
+            <h3 class="section-title">Co dokładnie kupisz w ${esc(ds.store)}</h3>
+            <div class="seg" role="group" aria-label="Wybierz sklep">
+              ${sums.map(s => `<button type="button" data-detail="${esc(s.store)}" aria-pressed="${s.store === ds.store}">${esc(s.store)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="card">
+            ${ds.matched_deals.map((m, i) => {
+              const it = items[i] || { query: m.requested_query, quantity: 1 };
+              if (!m.found) return `
+                <div class="detail-row missing">
+                  <div><div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div><div class="pname">${esc(m.note || 'Brak w aktualnej gazetce')}</div></div>
+                  <div class="price num"><div class="now" style="color:var(--ink-3)">—</div></div>
+                </div>`;
+              const d = m.matched_deal;
+              return `
+                <div class="detail-row">
+                  <div style="display:flex;gap:12px;align-items:center;min-width:0">
+                    ${tile(d)}
+                    <div style="min-width:0">
+                      <div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div>
+                      <div class="pname">${esc(d.name)}</div>
+                      <div class="conds">${condPills(d.conditions)}</div>
+                    </div>
+                  </div>
+                  <div class="price num">
+                    <div class="now">${money(m.calculated_price)}</div>
+                    ${quantityBreakdown(it, d)}
+                    ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price * packsFor(m))}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        </section>`;
+
+      setResults('basket', summary + matrix + details);
     }
+
+    // ---------- Delegated result actions ----------
+    $('resultsInner').addEventListener('click', (e) => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.dataset.sort) { state.sort = t.dataset.sort; drawSearch(); }
+      else if (t.dataset.store) {
+        const all = [...new Set(state.search.data.deals.map(d => d.store))];
+        const cur = state.onlyStores ? new Set(state.onlyStores) : new Set(all);
+        // Pierwsze kliknięcie przy wszystkich włączonych = pokaż tylko ten sklep
+        if (!state.onlyStores) { state.onlyStores = new Set([t.dataset.store]); }
+        else {
+          cur.has(t.dataset.store) ? cur.delete(t.dataset.store) : cur.add(t.dataset.store);
+          state.onlyStores = (cur.size === 0 || cur.size === all.length) ? null : cur;
+        }
+        drawSearch();
+      }
+      else if (t.dataset.add) {
+        const ta = $('basketInput');
+        const items = splitList(ta.value);
+        if (!items.some(x => x.toLowerCase() === t.dataset.add.toLowerCase())) items.push(t.dataset.add);
+        ta.value = items.join(', ');
+        updateListCount();
+        t.textContent = '✓ Dodano do listy';
+        t.disabled = true;
+      }
+      else if (t.dataset.detail) { state.detailStore = t.dataset.detail; drawBasket(); }
+      else if (t.dataset.q2) { input.value = t.dataset.q2; runSearch(); }
+      else if (t.dataset.retry) { t.dataset.retry === 'basket' ? runBasket({ push: false }) : runSearch({ push: false }); }
+    });
+    $('resultsInner').addEventListener('change', (e) => {
+      if (e.target.id === 'noApp') { state.noApp = e.target.checked; drawSearch(); }
+    });
+
+    loadStats();
+    runFromUrl();
   </script>
 </body>
 </html>

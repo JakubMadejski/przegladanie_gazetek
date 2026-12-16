@@ -9,7 +9,6 @@ from .normalizer import (
     detect_category,
     detect_conditions
 )
-from .image_fetcher import get_product_image_url
 
 
 class DealParser:
@@ -50,7 +49,8 @@ class DealParser:
             unit_price = round(promo_price / qty, 2)
 
         category = raw_data.get("category") or detect_category(name)
-        image_url = raw_data.get("image_url") or get_product_image_url(name, category)
+        # Tylko prawdziwe zdjęcie ze źródła — bez zgadywania URL-i (frontend pokazuje ikonę kategorii)
+        image_url = raw_data.get("image_url")
 
         deal_id = raw_data.get("id") or f"{store.value.lower()}_{uuid.uuid4().hex[:8]}"
 

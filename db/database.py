@@ -12,6 +12,22 @@ from extractor.fuzzy import correct_query_typos, find_best_typo_match
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gazetki.db"
 
 
+# Dopasowanie od początku słowa: 'ser' trafia w 'ser gouda', ale nie w 'banany deserowe'
+WORD_MATCH_SQL = "(' ' || REPLACE(REPLACE(normalized_name, '-', ' '), '/', ' ')) LIKE ?"
+
+
+def word_pattern(term: str) -> str:
+    return f"% {term}%"
+
+
+def _has_all_words(normalized_name: str, words: List[str], max_suffix: int = 2) -> bool:
+    tokens = (normalized_name or "").replace("-", " ").replace("/", " ").split()
+    return all(
+        any(t.startswith(w) and len(t) - len(w) <= max_suffix for t in tokens)
+        for w in words
+    )
+
+
 def normalize_polish_text(text: str) -> str:
     """Usuwa polskie znaki diakrytyczne i normalizuje tekst do prostego wyszukiwania."""
     if not text:
@@ -215,8 +231,8 @@ class Database:
             conditions = []
             params = []
             for w in words:
-                conditions.append("normalized_name LIKE ?")
-                params.append(f"%{w}%")
+                conditions.append(WORD_MATCH_SQL)
+                params.append(word_pattern(w))
 
             where_clause = " AND ".join(conditions)
             if store:
@@ -234,14 +250,17 @@ class Database:
             rows = cur.fetchall()
 
             if rows:
-                return [self._row_to_deal(r) for r in rows], None
+                # Odrzucamy trafienia w środku dłuższego słowa ('kawa' -> 'w kawałku'),
+                # zostawiając polskie końcówki ('kurczak' -> 'kurczaka')
+                exact = [r for r in rows if _has_all_words(r["normalized_name"], words)]
+                return [self._row_to_deal(r) for r in (exact or rows)], None
 
             # 2. Szukanie po synonimach i rdzeniach słów (np. energetyki -> monster, red bull)
             syn_conditions = []
             syn_params = []
             for term in expanded_terms:
-                syn_conditions.append("normalized_name LIKE ?")
-                syn_params.append(f"%{term}%")
+                syn_conditions.append(WORD_MATCH_SQL)
+                syn_params.append(word_pattern(term))
 
             if syn_conditions:
                 syn_where = " OR ".join(syn_conditions)
@@ -261,8 +280,8 @@ class Database:
 
             if has_corrections and corrected_query != norm_query:
                 corrected_expanded = expand_search_terms(corrected_query)
-                corr_conditions = ["normalized_name LIKE ?" for _ in corrected_expanded]
-                corr_params = [f"%{t}%" for t in corrected_expanded]
+                corr_conditions = [WORD_MATCH_SQL for _ in corrected_expanded]
+                corr_params = [word_pattern(t) for t in corrected_expanded]
                 
                 corr_where = " OR ".join(corr_conditions)
                 if store:
@@ -292,8 +311,8 @@ class Database:
             conditions = []
             params = []
             for term in expanded:
-                conditions.append("normalized_name LIKE ?")
-                params.append(f"%{term}%")
+                conditions.append(WORD_MATCH_SQL)
+                params.append(word_pattern(term))
 
             where_clause = " OR ".join(conditions)
             sql = f"""
@@ -313,8 +332,8 @@ class Database:
                 typo_fix = find_best_typo_match(norm, vocab)
                 if typo_fix:
                     fix_expanded = expand_search_terms(typo_fix)
-                    fix_cond = " OR ".join(["normalized_name LIKE ?" for _ in fix_expanded])
-                    fix_params = [f"%{t}%" for t in fix_expanded] + [limit]
+                    fix_cond = " OR ".join([WORD_MATCH_SQL for _ in fix_expanded])
+                    fix_params = [word_pattern(t) for t in fix_expanded] + [limit]
                     cur.execute(f"SELECT DISTINCT name, store, promo_price, category FROM product_deals WHERE {fix_cond} ORDER BY promo_price ASC LIMIT ?", fix_params)
                     rows = cur.fetchall()
             
@@ -358,10 +377,17 @@ class Database:
             cur.execute("SELECT store, COUNT(*) FROM product_deals GROUP BY store")
             store_counts = dict(cur.fetchall())
 
+            cur.execute("SELECT store, MIN(valid_from), MAX(valid_to) FROM leaflets GROUP BY store")
+            store_validity = {
+                store: {"valid_from": v_from, "valid_to": v_to}
+                for store, v_from, v_to in cur.fetchall()
+            }
+
             return {
                 "leaflets_count": leaflets_count,
                 "deals_count": deals_count,
-                "store_counts": store_counts
+                "store_counts": store_counts,
+                "store_validity": store_validity
             }
 
     def _row_to_deal(self, r: sqlite3.Row) -> ProductDeal:
