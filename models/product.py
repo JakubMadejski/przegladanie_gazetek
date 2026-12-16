@@ -27,6 +27,19 @@ class ProductDeal(BaseModel):
     sold_by_weight: bool = Field(default=False, description="Towar na wagę: unit_price to cena za kg")
 
 
+class GroupOffer(BaseModel):
+    """Promocja na całą grupę produktów bez jednej ceny: "Wszystkie parówki Tarczyński — 2+2 gratis"."""
+    id: str
+    leaflet_id: str
+    store: StoreName
+    title: str                              # "Wszystkie parówki Tarczyński"
+    mechanic: str                           # "2+2 gratis", "drugi produkt 50% taniej", "-30%", "drugi za 1 zł"
+    conditions: Optional[str] = None        # "z kartą lub aplikacją Moja Biedronka, limit 4 szt."
+    valid_from: Optional[date] = None
+    valid_to: Optional[date] = None
+    page_number: Optional[int] = None
+
+
 class BasketItemRequest(BaseModel):
     query: str
     quantity: float = 1.0
@@ -69,6 +82,7 @@ class ItemPlan(BaseModel):
     alternatives: List[StoreBasketMatch] = Field(default_factory=list)  # inne sklepy, od najtańszego
     bulk_tip: Optional[BulkTip] = None   # wyraźnie taniej, jeśli kupisz więcej sztuk
     other_products: List[str] = Field(default_factory=list)  # inne pasujące produkty (gdy hasło jest ogólne)
+    group_offers: List[GroupOffer] = Field(default_factory=list)  # "wszystkie X: 2+1 gratis" pasujące do pozycji
 
 
 class StoreTrip(BaseModel):

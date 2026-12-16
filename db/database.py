@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Generator, List, Optional, Tuple
-from models import Leaflet, ProductDeal, StoreName
+from models import GroupOffer, Leaflet, ProductDeal, StoreName
 
 from extractor.synonyms import expand_search_terms, stem_polish_word
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
@@ -66,6 +66,14 @@ def _matches_query_word(normalized_name: str, name: str, word: str) -> bool:
         return _has_all_words(normalized_name, [word], name)
     tokens = [strip_accents_simple(t) for t in re.split(r"[^\w]+", (name or normalized_name).lower()) if t]
     return word in tokens or any(_has_all_words(normalized_name, [f], name) for f in forms[1:])
+
+
+def _stem(word: str) -> str:
+    """Rdzeń do luźnego porównania liczby mnogiej i pojedynczej: 'kawy'/'kawa' → 'kaw', 'parówki' → 'parówk'."""
+    for suf in sorted(QUERY_SUFFIXES + ("o",), key=len, reverse=True):
+        if word.endswith(suf) and len(word) - len(suf) >= 3:
+            return word[:-len(suf)]
+    return word
 
 
 def strip_accents_simple(text: str) -> str:
@@ -158,6 +166,19 @@ class Database:
                 except Exception:
                     pass
 
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS group_offers (
+                    id TEXT PRIMARY KEY,
+                    leaflet_id TEXT NOT NULL,
+                    store TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    mechanic TEXT NOT NULL,
+                    conditions TEXT,
+                    valid_from TEXT,
+                    valid_to TEXT,
+                    page_number INTEGER
+                )
+            """)
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_store ON product_deals(store)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_normalized ON product_deals(normalized_name)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_promo_price ON product_deals(promo_price)")
@@ -246,16 +267,58 @@ class Database:
                     deal.conditions or ""
                 ))
 
-    def replace_store_data(self, store: StoreName, leaflets: List[Leaflet], deals: List[ProductDeal]):
+    def replace_store_data(self, store: StoreName, leaflets: List[Leaflet], deals: List[ProductDeal],
+                           group_offers: Optional[List[GroupOffer]] = None):
         """Zastępuje wszystkie gazetki i oferty sklepu nowymi (stare gazetki znikają z bazy)."""
         with self._connection() as conn:
             cur = conn.cursor()
             cur.execute("DELETE FROM deals_fts WHERE store = ?", (store.value,))
             cur.execute("DELETE FROM product_deals WHERE store = ?", (store.value,))
             cur.execute("DELETE FROM leaflets WHERE store = ?", (store.value,))
+            cur.execute("DELETE FROM group_offers WHERE store = ?", (store.value,))
         for leaflet in leaflets:
             self.save_leaflet(leaflet)
         self.save_deals(deals)
+        self.save_group_offers(group_offers or [])
+
+    def save_group_offers(self, offers: List[GroupOffer]):
+        with self._connection() as conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO group_offers (id, leaflet_id, store, title, mechanic, conditions, "
+                "valid_from, valid_to, page_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(o.id, o.leaflet_id, o.store.value, o.title, o.mechanic, o.conditions,
+                  o.valid_from.isoformat() if o.valid_from else None,
+                  o.valid_to.isoformat() if o.valid_to else None, o.page_number) for o in offers])
+
+    def search_group_offers(self, query: str, store: Optional[StoreName] = None) -> List[GroupOffer]:
+        """Promocje "wszystkie X" pasujące do zapytania: 'kawa' → 'Wszystkie kawy Lavazza'."""
+        words = [w for w in re.split(r"[^\w]+", query.lower()) if len(w) >= 3]
+        if not words:
+            return []
+        today = date.today().isoformat()
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM group_offers WHERE (valid_to IS NULL OR valid_to >= ?)"
+                + (" AND store = ?" if store else "") + " ORDER BY store, title",
+                (today, store.value) if store else (today,)).fetchall()
+        # Każde słowo z zapytania: rdzeń albo synonim ('jajka' → 'jaja'), bez polskich znaków
+        wanted = []
+        for w in words:
+            w = strip_accents_simple(w)
+            alts = {_stem(w)} | {_stem(t) for t in expand_search_terms(w)
+                                 if len(t) >= 3 and " " not in t and t[:3] == w[:3]}
+            wanted.append(alts)
+        out = []
+        for r in rows:
+            stems = {_stem(strip_accents_simple(t)) for t in re.split(r"[^\w]+", r["title"].lower()) if t}
+            if all(alts & stems for alts in wanted):
+                out.append(GroupOffer(
+                    id=r["id"], leaflet_id=r["leaflet_id"], store=StoreName(r["store"]), title=r["title"],
+                    mechanic=r["mechanic"], conditions=r["conditions"],
+                    valid_from=date.fromisoformat(r["valid_from"]) if r["valid_from"] else None,
+                    valid_to=date.fromisoformat(r["valid_to"]) if r["valid_to"] else None,
+                    page_number=r["page_number"]))
+        return out
 
     def _get_vocabulary(self) -> Set[str]:
         """Zwraca unikalne słowa z bazy danych do korekty literówek."""

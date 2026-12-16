@@ -196,6 +196,13 @@
     details.others ul { margin: 6px 0 0; padding-left: 18px; }
     details.others li { margin: 2px 0; }
     .nopromo-list { display: grid; gap: 10px; margin-top: 4px; }
+    .group-offers { display: grid; gap: 6px; margin-top: 8px; }
+    .group-offer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; color: var(--ink-2); }
+    .group-offer .mech { font-weight: 720; color: #9a1c1c; background: #fdeaea; border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+    .group-offer .gc { color: var(--ink-3); font-size: 12px; }
+    .groups-card { padding: 14px 16px; margin-bottom: 14px; }
+    .groups-card h3 { margin: 0 0 4px; font-size: 15px; }
+    .groups-card > p { margin: 0 0 8px; font-size: 13px; color: var(--ink-3); }
     .nopromo-item .q { font-weight: 650; }
     .nopromo .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .nopromo .chip { background: #f0efea; border-radius: 999px; padding: 4px 11px; font-size: 13.5px; font-weight: 600; }
@@ -651,7 +658,18 @@
       const { data, query } = state.search;
       const term = data.corrected_query || query;
       const all = data.deals || [];
+      const groupList = (data.group_offers || []).filter(g => !state.noApp || !classifyCondition(g.conditions)?.app);
+      const groupsCard = groupList.length ? `
+        <section class="card groups-card">
+          <h3>Promocje na całe grupy produktów</h3>
+          <p>Bez jednej ceny — rabat działa na wszystkie produkty z opisu.</p>
+          ${groupOffersHtml(groupList)}
+        </section>` : '';
 
+      if (!all.length && groupList.length) {
+        setResults('search', `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Brak konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div></div>` + groupsCard);
+        return;
+      }
       if (!all.length) {
         setResults('search', `
           <div class="card empty">
@@ -738,7 +756,7 @@
           </article>`;
       }).join('')}</div>` : `<div class="card empty"><h3>Brak ofert spełniających filtry</h3><p>Zmień wybrane sklepy lub wyłącz filtr „Bez aplikacji i kart”.</p></div>`;
 
-      setResults('search', head + body);
+      setResults('search', head + groupsCard + body);
     }
 
     // ---------- Basket ----------
@@ -815,6 +833,14 @@
         <button type="button" data-bulk="${idx}" data-n="${t.quantity}">Zmień na ${t.quantity} szt.</button></div>`;
     }
 
+    // "Wszystkie parówki Tarczyński — 2+2 gratis": promocje na grupę produktów, bez jednej ceny
+    function groupOffersHtml(groups) {
+      if (!groups || !groups.length) return '';
+      return `<div class="group-offers">${groups.map(g => `
+        <div class="group-offer">${storeDot(g.store)}<b>${esc(g.store)}</b> ${esc(g.title)}
+          <span class="mech">${esc(g.mechanic)}</span>${g.conditions ? `<span class="gc">${esc(g.conditions)}</span>` : ''}</div>`).join('')}</div>`;
+    }
+
     function othersHtml(p) {
       const o = p.other_products || [];
       if (!o.length) return '';
@@ -836,7 +862,7 @@
           <h3 class="section-title">Bez promocji w tym tygodniu</h3>
           <div class="card nopromo">
             <div class="nopromo-list">
-              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${esc(plan[i].item.query)}</span>${bulkTipHtml(plan[i], i)}${othersHtml(plan[i])}</div>`).join('')}
+              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${esc(plan[i].item.query)}</span>${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}</div>`).join('')}
             </div>
             <p>Tego nie ma w gazetkach w tej ilości (albo promocja nie jest warta osobnej wizyty) — kup w którymkolwiek sklepie z planu.</p>
           </div>
@@ -875,6 +901,7 @@
                 ${d.conditions ? `<div class="conds">${condPills(d.conditions)}</div>` : ''}
                 <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'}</div>
                 ${bulkTipHtml(p, idx)}
+                ${groupOffersHtml(p.group_offers)}
                 ${othersHtml(p)}
               </div>
             </div>

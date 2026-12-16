@@ -5,7 +5,7 @@ from typing import Callable, Dict, Iterable, List, Optional
 from db.database import Database
 from models import Leaflet, StoreName
 from .base import BaseScraper
-from .common import dedupe
+from .common import dedupe, group_offers_for_leaflets
 
 log = logging.getLogger(__name__)
 
@@ -60,10 +60,12 @@ class ScraperManager:
         if not deals:
             # Nie kasujemy działających danych, gdy źródło chwilowo nic nie zwróciło
             raise RuntimeError("nie znaleziono żadnych ofert — zostawiam poprzednie dane")
-        self.db.replace_store_data(store, leaflets, deals)
+        # Promocje "wszystkie X" czytamy z już zrobionego OCR stron (tylko przy prawdziwych gazetkach)
+        groups = group_offers_for_leaflets(leaflets) if self.prune_files else []
+        self.db.replace_store_data(store, leaflets, deals, groups)
         if self.prune_files:
             prune_leaflet_files(store, leaflets)
-        return {"leaflets": len(leaflets), "deals": len(deals)}
+        return {"leaflets": len(leaflets), "deals": len(deals), "group_offers": len(groups)}
 
     def sync_all(
         self,

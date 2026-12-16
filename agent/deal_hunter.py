@@ -370,10 +370,13 @@ class DealHunterAgent:
             alternatives = sorted((m for st, m in row.items() if m.found and m is not choice),
                                   key=lambda m: m.calculated_price)
             candidates, reference = prepared[idx]
+            groups = [g for g in self.db.search_group_offers(item.query)
+                      if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))]
             plan.append(ItemPlan(
                 item=item, choice=choice, alternatives=alternatives,
                 bulk_tip=self._bulk_tip(item, choice, candidates, reference, stores),
                 other_products=self._other_products(candidates, choice, reference),
+                group_offers=groups,
             ))
 
         trips = []
@@ -478,6 +481,10 @@ class DealHunterAgent:
     @staticmethod
     def _tips_text(plan) -> List[str]:
         out = []
+        for p in plan:
+            for g in p.group_offers[:3]:
+                cond = f" ({g.conditions})" if g.conditions else ""
+                out.append(f"Promocja na grupę: {p.item.query} – {g.store.value}: {g.title}, {g.mechanic}{cond}.")
         for p in plan:
             if p.bulk_tip:
                 t = p.bulk_tip

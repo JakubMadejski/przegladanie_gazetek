@@ -79,11 +79,13 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None)
                 break
 
     deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=30)
+    groups = db.search_group_offers(corrected_query or q, store=target_store)
     return {
         "query": q,
         "corrected_query": corrected_query,
         "results_count": len(deals),
-        "deals": [d.model_dump() for d in deals]
+        "deals": [d.model_dump() for d in deals],
+        "group_offers": [g.model_dump() for g in groups],
     }
 
 

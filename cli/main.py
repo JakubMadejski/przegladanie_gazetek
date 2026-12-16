@@ -114,7 +114,7 @@ def handle_sync(store_names=None):
         if "error" in res:
             console.print(f"  ❌ [cyan]{store.value}[/cyan]: {res['error']}")
         else:
-            console.print(f"  ✅ [cyan]{store.value}[/cyan]: {res['leaflets']} gazetek, {res['deals']} ofert")
+            console.print(f"  ✅ [cyan]{store.value}[/cyan]: {res['leaflets']} gazetek, {res['deals']} ofert, {res.get('group_offers', 0)} promocji na grupy produktów")
 
     sm.sync_all(stores, on_result=report)
     stats = sm.db.get_stats()

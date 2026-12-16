@@ -8,11 +8,12 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 import httpx
 
+from extractor.group_offers import extract_group_offers
 from extractor.leaflet_parser import extract_offers, page_date_range
 from extractor.normalizer import strip_accents
 from extractor.ocr import ocr_image
 from extractor.parser import DealParser
-from models import Leaflet, ProductDeal, StoreName
+from models import GroupOffer, Leaflet, ProductDeal, StoreName
 
 log = logging.getLogger(__name__)
 
@@ -155,3 +156,33 @@ def dedupe(deals: List[ProductDeal]) -> List[ProductDeal]:
 
 def is_current(valid_to: Optional[date], today: Optional[date] = None) -> bool:
     return valid_to is None or valid_to >= (today or date.today())
+
+
+def group_offers_for_leaflets(leaflets: Iterable[Leaflet]) -> List[GroupOffer]:
+    """Promocje "wszystkie X: 2+1 gratis" ze stron gazetek, które już przeszły OCR (z cache na dysku)."""
+    best: Dict[tuple, GroupOffer] = {}
+    for leaflet in leaflets:
+        folder = leaflet_dir(leaflet)
+        if not folder.is_dir():
+            continue
+        for cache in sorted(folder.glob("page-*.ocr.json")):
+            image = cache.with_name(cache.name[:-len(".ocr.json")])
+            m = re.match(r"page-(\d+)", image.name)
+            if not image.exists() or not m:
+                continue
+            page = ocr_image(image)
+            dates = page_date_range(page, ref=leaflet.valid_from or date.today())
+            valid_from, valid_to = dates if dates else (leaflet.valid_from, leaflet.valid_to)
+            if not is_current(valid_to):
+                continue
+            for o in extract_group_offers(page, page_number=int(m.group(1))):
+                key = (strip_accents(o["title"]), o["mechanic"])
+                offer = GroupOffer(
+                    id=f"{leaflet.id}_g_{hashlib.sha1('|'.join(key).encode()).hexdigest()[:10]}",
+                    leaflet_id=leaflet.id, store=leaflet.store, title=o["title"], mechanic=o["mechanic"],
+                    conditions=o["conditions"], valid_from=valid_from, valid_to=valid_to,
+                    page_number=o["page_number"])
+                cur = best.get(key)
+                if cur is None or (offer.valid_to or date.max) > (cur.valid_to or date.max):
+                    best[key] = offer
+    return list(best.values())

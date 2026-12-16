@@ -19,6 +19,7 @@ Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci 
    - Plan zakupów: dla każdej pozycji z listy najtańsza porównywalna promocja; sklep, który oszczędza mniej niż 3 zł, jest pomijany, a pozycje bez promocji trafiają na listę „kup gdziekolwiek”. Gazetki zawierają tylko promocje, więc nie wskazujemy „najtańszego sklepu na cały koszyk”.
    - Cena „przy zakupie 3 szt.” / „drugi 50% taniej” liczy się tylko, gdy na liście jest tyle sztuk (`3x masło`); dla jednej sztuki plan pokazuje podpowiedź „kup 3 szt. po 1,99 zł” z przyciskiem, który zmienia ilość.
    - Towar na wagę (luzem, „na wagę”, ryby i mięso „za 100 g”) jest liczony za kilogram: „karp” to 1 kg, „500 g karpia” to pół kilo.
+   - Promocje na całe grupy produktów bez jednej ceny („Wszystkie parówki Tarczyński — 2+2 gratis”, „Wszystkie kawy Lavazza — drugi 60% taniej”) są czytane z OCR stron i pokazywane w wyszukiwarce oraz przy pasujących pozycjach planu.
 4. **Interaktywny interfejs CLI (`rich`)**:
    - Tryb konwersacyjny, wyszukiwarka tabelaryczna i plan zakupów dla listy.
 

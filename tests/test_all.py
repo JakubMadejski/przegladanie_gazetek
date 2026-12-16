@@ -252,6 +252,31 @@ class TestLeafletParser(unittest.TestCase):
         page = self.page([(10, 10, 400, 30, "ŚRODA - SOBOTA 30.12-02.01")])
         self.assertEqual(page_date_range(page, ref=date(2026, 12, 28)), (date(2026, 12, 30), date(2027, 1, 2)))
 
+    def test_group_offers(self):
+        from extractor.group_offers import extract_group_offers
+        page = self.page([
+            # (x, y, w, h, tekst) — układ jak w Biedronce: nagłówek, marka, obok duży mechanizm
+            (275, 131, 300, 34, "WSZYSTKIE PARÓWKI"),
+            (272, 165, 200, 36, "TARCZYŃSKI"),
+            (75, 227, 120, 86, "2+2"),
+            (73, 314, 120, 47, "GRATIS"),
+            (73, 144, 80, 18, "Z KARTĄ"),
+            (147, 157, 60, 24, "MOJA"),
+            (68, 520, 300, 24, "Limit dzienny 4 szt. gratis"),
+            (275, 900, 300, 31, "WSZYSTKIE ŚLEDZIE MARINERO"),
+            (113, 958, 120, 31, "DRUGI"),
+            (76, 989, 160, 76, "50%"),
+            (78, 1066, 140, 50, "TANIEJ"),
+            (60, 1300, 900, 16, "Piwo Lech Premium - 4+2 GRATIS. Promocja obowiązuje od 16.12 do 22.12.2026"),
+            (500, 600, 200, 18, "Masło ekstra 200 g"),
+        ])
+        offers = {o["title"]: o for o in extract_group_offers(page)}
+        self.assertEqual(offers["Wszystkie parówki tarczyński"]["mechanic"], "2+2 gratis")
+        self.assertIn("limit 4 szt.", offers["Wszystkie parówki tarczyński"]["conditions"])
+        self.assertEqual(offers["Wszystkie śledzie marinero"]["mechanic"], "drugi produkt 50% taniej")
+        self.assertEqual(offers["Piwo Lech Premium"]["mechanic"], "4+2 gratis")
+        self.assertEqual(len(offers), 3)
+
     def test_dino_payload_decoding(self):
         from scrapers.dino import decode_payload
         raw = [{"data": 1}, ["ShallowReactive", 2], {"leaflets-list": 3}, {"standard": 4}, [5], {"id": 6, "name": 7}, 383, "Gazetka 51"]
@@ -351,6 +376,25 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         self.assertEqual([a.store for a in p.alternatives], [StoreName.DINO])   # "filet z karpia" to też karp
         p = agent.compare_basket(agent.parse_customer_query_to_items("500 g karpia")).plan[0]
         self.assertAlmostEqual(p.choice.calculated_price, 8.95)
+
+    def test_group_offers_search(self):
+        from models import GroupOffer
+        agent = self.agent_with([self.deal(StoreName.LIDL, "PIKOK Parówki z szynki 500 g", 6.79)])
+        agent.db.save_group_offers([
+            GroupOffer(id="g1", leaflet_id="t_Biedronka", store=StoreName.BIEDRONKA,
+                       title="Wszystkie parówki Tarczyński", mechanic="2+2 gratis"),
+            GroupOffer(id="g2", leaflet_id="t_Lidl", store=StoreName.LIDL,
+                       title="Wszystkie kawy Lavazza", mechanic="drugi produkt 60% taniej"),
+        ])
+        self.assertEqual([g.id for g in agent.db.search_group_offers("parówka")], ["g1"])
+        self.assertEqual([g.id for g in agent.db.search_group_offers("kawa")], ["g2"])
+        self.assertEqual(agent.db.search_group_offers("masło"), [])
+        # W planie: tylko sklepy, z których są gazetki (Biedronki tu nie ma)
+        p = agent.compare_basket(agent.parse_customer_query_to_items("parówki")).plan[0]
+        self.assertEqual(p.group_offers, [])
+        p = agent.compare_basket(agent.parse_customer_query_to_items("parówki"),
+                                 stores=[StoreName.LIDL, StoreName.BIEDRONKA]).plan[0]
+        self.assertEqual([g.id for g in p.group_offers], ["g1"])
 
     def test_derived_products_do_not_match(self):
         agent = self.agent_with([
