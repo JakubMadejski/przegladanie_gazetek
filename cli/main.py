@@ -56,38 +56,44 @@ def handle_search(query: str, agent: DealHunterAgent):
     console.print(f"\n[bold green]🏆 Najniższa cena:[/bold green] [bold white]{cheapest.name}[/bold white] w [bold yellow]{cheapest.store.value}[/bold yellow] za [bold green]{cheapest.promo_price:.2f} zł[/bold green]!\n")
 
 
-def handle_basket(query: str, agent: DealHunterAgent):
-    console.print(f"[bold cyan]🧺 Porównanie koszyka zakupowego dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
+def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False):
+    console.print(f"[bold cyan]🧺 Plan zakupów dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
     items = agent.parse_customer_query_to_items(query)
 
     if not items:
         console.print("[red]❌ Nie udało się rozpoznać produktów w podanym zapytaniu.[/red]")
         return
 
-    comparison = agent.compare_basket(items)
+    result = agent.compare_basket(items, exclude_app=exclude_app)
+    if not result.trips:
+        console.print(Panel(result.recommendation, border_style="yellow"))
+        return
 
-    table = Table(title="Porównanie kosztów koszyka w sklepach", show_header=True, header_style="bold magenta")
-    table.add_column("Sklep", style="cyan", width=14)
-    table.add_column("Suma koszyka", justify="right", style="bold green")
-    table.add_column("Oszczędność", justify="right", style="bold yellow")
-    table.add_column("Dostępne pozycje", justify="center")
-
-    for s in comparison.store_summaries:
-        meta = STORE_METADATA.get(s.store)
+    for trip in result.trips:
+        meta = STORE_METADATA.get(trip.store)
         emoji = meta.logo_emoji if meta else "🏪"
-        is_winner = (s.store == comparison.best_store)
-        winner_tag = " 🏆 [NAJTANIEJ]" if is_winner else ""
-        table.add_row(
-            f"{emoji} {s.store.value}{winner_tag}",
-            f"{s.total_cost:.2f} zł",
-            f"{s.savings_vs_regular:.2f} zł",
-            f"{s.items_found}/{s.items_total}"
-        )
+        table = Table(title=f"{emoji} {trip.store.value} — {trip.total:.2f} zł", title_justify="left",
+                      show_header=True, header_style="bold magenta")
+        table.add_column("Pozycja", style="cyan")
+        table.add_column("Produkt w promocji")
+        table.add_column("Cena", justify="right", style="bold green")
+        table.add_column("Warunki", style="italic blue")
+        table.add_column("Gdzie indziej", style="dim")
+        for i in trip.item_indexes:
+            p = result.plan[i]
+            d = p.choice.matched_deal
+            alts = ", ".join(f"{a.store.value} {a.calculated_price:.2f}" for a in p.alternatives[:2])
+            table.add_row(p.item.query, d.name, f"{p.choice.calculated_price:.2f} zł", d.conditions or "", alts)
+        console.print(table)
 
-    console.print(table)
-
-    # Szczegóły koszyka
-    console.print(Panel(comparison.recommendation, title="Rekomendacja Agenta", border_style="green"))
+    if result.not_on_promo:
+        console.print(f"\n[yellow]Bez promocji w gazetkach (kup gdziekolwiek):[/yellow] {', '.join(result.not_on_promo)}")
+    for sk in result.skipped_stores:
+        console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – tam taniej tylko o {sk.extra_cost:.2f} zł.[/dim]")
+    summary = f"\n[bold]Razem w promocjach: {result.promo_total:.2f} zł[/bold]"
+    if result.savings_vs_regular >= 0.5:
+        summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie)"
+    console.print(summary)
 
 
 def handle_sync(store_names=None):
@@ -155,10 +161,12 @@ def main():
         handle_search(query, agent)
     elif command in ["basket", "koszyk", "compare"]:
         if len(sys.argv) < 3:
-            console.print("[red]Użycie: python -m cli.main basket \"masło, mleko, kawa\"[/red]")
+            console.print("[red]Użycie: python -m cli.main basket \"masło, mleko, kawa\" [--bez-aplikacji][/red]")
             return
-        query = " ".join(sys.argv[2:])
-        handle_basket(query, agent)
+        args = sys.argv[2:]
+        exclude_app = "--bez-aplikacji" in args
+        query = " ".join(a for a in args if a != "--bez-aplikacji")
+        handle_basket(query, agent, exclude_app=exclude_app)
     elif command == "chat":
         interactive_chat(agent)
     else:

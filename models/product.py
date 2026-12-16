@@ -51,10 +51,35 @@ class StoreBasketSummary(BaseModel):
     conditions_summary: List[str] = Field(default_factory=list)
 
 
+class ItemPlan(BaseModel):
+    """Gdzie kupić jedną pozycję z listy: najtańsza porównywalna promocja i pozostałe sklepy."""
+    item: BasketItemRequest
+    choice: Optional[StoreBasketMatch] = None       # None = brak promocji w gazetkach
+    alternatives: List[StoreBasketMatch] = Field(default_factory=list)  # inne sklepy, od najtańszego
+
+
+class StoreTrip(BaseModel):
+    """Zakupy w jednym sklepie według planu."""
+    store: StoreName
+    item_indexes: List[int]
+    total: float
+    savings_vs_regular: float = 0.0
+
+
+class SkippedStore(BaseModel):
+    """Sklep pominięty w planie, bo dodatkowa wizyta oszczędzałaby grosze."""
+    store: StoreName
+    extra_cost: float
+    items: List[str]
+
+
 class CustomerBasketComparison(BaseModel):
     items_requested: List[BasketItemRequest]
-    best_store: Optional[StoreName] = None
-    lowest_total: Optional[float] = None
-    store_summaries: List[StoreBasketSummary]
+    plan: List[ItemPlan] = Field(default_factory=list)       # w kolejności z listy
+    trips: List[StoreTrip] = Field(default_factory=list)     # sklepy do odwiedzenia
+    not_on_promo: List[str] = Field(default_factory=list)    # pozycje bez promocji (kup gdziekolwiek)
+    skipped_stores: List[SkippedStore] = Field(default_factory=list)
+    promo_total: float = 0.0
+    savings_vs_regular: float = 0.0
+    store_summaries: List[StoreBasketSummary]                # pełna tabela: każda pozycja w każdym sklepie
     recommendation: str
-

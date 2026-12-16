@@ -5,12 +5,25 @@ from extractor.normalizer import extract_unit_and_quantity, strip_accents
 from models import (
     BasketItemRequest,
     CustomerBasketComparison,
+    ItemPlan,
     ProductDeal,
+    SkippedStore,
     StoreBasketMatch,
     StoreBasketSummary,
     StoreName,
+    StoreTrip,
     STORE_METADATA
 )
+
+# Dodatkowy sklep w planie musi oszczędzać więcej niż tyle — inaczej kupujemy w sklepie, który i tak odwiedzamy
+EXTRA_TRIP_MIN_SAVING = 3.0
+APP_RE = re.compile(r"aplikac|kart[aąy]|card|kupon|lidl plus|[żz]app|skarbonk", re.I)
+
+
+def needs_app(deal: ProductDeal) -> bool:
+    """Czy cena wymaga aplikacji lub karty lojalnościowej."""
+    return bool(deal.conditions and APP_RE.search(deal.conditions))
+
 
 # Maksymalna różnica gramatury, przy której produkty uznajemy za porównywalne (np. 500 ml vs 700 ml)
 MAX_SIZE_RATIO = 1.6
@@ -207,107 +220,150 @@ class DealHunterAgent:
         candidates = self.find_candidates(item)
         return self.match_in_store(item, store, candidates, self.pick_reference(candidates))
 
-    def compare_basket(self, items: List[BasketItemRequest], stores: Optional[List[StoreName]] = None) -> CustomerBasketComparison:
-        """Porównuje łączny koszt koszyka zakupowego we wszystkich sklepach."""
+    def compare_basket(self, items: List[BasketItemRequest], stores: Optional[List[StoreName]] = None,
+                       exclude_app: bool = False) -> CustomerBasketComparison:
+        """Plan zakupów: gdzie kupić każdą pozycję w promocji, a co kupić gdziekolwiek.
+
+        Gazetki zawierają tylko promocje, więc nie da się uczciwie powiedzieć, który sklep jest
+        najtańszy na całą listę. Zamiast tego dla każdej pozycji wskazujemy najtańszą porównywalną
+        promocję, a sklepy, które dodałyby wizytę dla kilku groszy, pomijamy.
+        """
         if stores is None:
-            # Tylko sklepy, których oferty są w bazie
             present = self.db.get_stats()["store_counts"]
             stores = [s for s in StoreName if s.value in present]
-
-        store_summaries = []
 
         # Kandydaci i wzorzec liczone raz na pozycję, wspólnie dla wszystkich sklepów
         prepared = []
         for item in items:
             candidates = self.find_candidates(item)
+            if exclude_app:
+                candidates = [d for d in candidates if not needs_app(d)]
             prepared.append((candidates, self.pick_reference(candidates)))
 
+        # Tabela: każda pozycja w każdym sklepie
+        grid: List[Dict[StoreName, StoreBasketMatch]] = []
+        for item, (candidates, reference) in zip(items, prepared):
+            grid.append({store: self.match_in_store(item, store, candidates, reference) for store in stores})
+
+        # 1) Każda pozycja tam, gdzie jest najtańsza
+        assignment: Dict[int, StoreName] = {}
+        for idx, row in enumerate(grid):
+            found = [m for m in row.values() if m.found]
+            if found:
+                assignment[idx] = min(found, key=lambda m: m.calculated_price).store
+
+        # 2) Sklep, który oszczędza mniej niż EXTRA_TRIP_MIN_SAVING, pomijamy: jego pozycje kupujemy
+        #    w sklepach, które i tak odwiedzamy, a jeśli nigdzie indziej nie ma promocji, a znana
+        #    obniżka jest mała — "gdziekolwiek" po zwykłej cenie
+        skipped: List[SkippedStore] = []
+        dropped: set = set()
+        while True:
+            visited = sorted(set(assignment.values()), key=lambda st: sum(1 for v in assignment.values() if v == st))
+            if len(visited) < 2:
+                break
+            for store in visited:
+                others = [st for st in visited if st != store]
+                moves, drops, extra = {}, [], 0.0
+                for idx in [i for i, st in assignment.items() if st == store]:
+                    here = grid[idx][store]
+                    options = [grid[idx][st] for st in others if grid[idx][st].found]
+                    if options:
+                        alt = min(options, key=lambda m: m.calculated_price)
+                        moves[idx] = alt.store
+                        extra += alt.calculated_price - here.calculated_price
+                    elif here.matched_deal.regular_price:
+                        drops.append(idx)
+                        extra += self._saving(items[idx], here)
+                    else:
+                        extra = None  # nie wiemy, ile ta promocja oszczędza — zostawiamy sklep
+                        break
+                if extra is not None and extra < EXTRA_TRIP_MIN_SAVING:
+                    assignment.update(moves)
+                    for idx in drops:
+                        assignment.pop(idx)
+                        dropped.add(idx)
+                    skipped.append(SkippedStore(store=store, extra_cost=round(extra, 2),
+                                                items=[items[i].query for i in sorted(list(moves) + drops)]))
+                    break
+            else:
+                break
+
+        plan = []
+        for idx, item in enumerate(items):
+            row = grid[idx]
+            choice = row[assignment[idx]] if idx in assignment else None
+            alternatives = sorted((m for st, m in row.items() if m.found and m is not choice),
+                                  key=lambda m: m.calculated_price)
+            plan.append(ItemPlan(item=item, choice=choice, alternatives=alternatives))
+
+        trips = []
         for store in stores:
-            matched_deals: List[StoreBasketMatch] = []
-            total_cost = 0.0
-            savings_vs_reg = 0.0
-            conditions_set = set()
+            idxs = [i for i, st in assignment.items() if st == store]
+            if not idxs:
+                continue
+            total = sum(grid[i][store].calculated_price for i in idxs)
+            trips.append(StoreTrip(store=store, item_indexes=sorted(idxs), total=round(total, 2),
+                                   savings_vs_regular=round(sum(self._saving(items[i], grid[i][store]) for i in idxs), 2)))
+        trips.sort(key=lambda t: (-len(t.item_indexes), t.total))
 
-            for item, (candidates, reference) in zip(items, prepared):
-                match = self.match_in_store(item, store, candidates, reference)
-                matched_deals.append(match)
-                if match.found and match.matched_deal:
-                    total_cost += match.calculated_price
-                    if match.matched_deal.regular_price:
-                        packs = match.calculated_price / match.matched_deal.promo_price if match.matched_deal.promo_price else item.quantity
-                        reg_total = match.matched_deal.regular_price * packs
-                        savings_vs_reg += max(0.0, reg_total - match.calculated_price)
-                    if match.matched_deal.conditions:
-                        conditions_set.add(f"{match.matched_deal.name}: {match.matched_deal.conditions}")
+        not_on_promo = [item.query for idx, item in enumerate(items) if idx not in assignment]
+        promo_total = round(sum(t.total for t in trips), 2)
+        savings = round(sum(t.savings_vs_regular for t in trips), 2)
 
-            items_found = sum(1 for m in matched_deals if m.found)
-
-            store_summaries.append(
-                StoreBasketSummary(
-                    store=store,
-                    total_cost=round(total_cost, 2),
-                    items_found=items_found,
-                    items_total=len(items),
-                    matched_deals=matched_deals,
-                    savings_vs_regular=round(savings_vs_reg, 2),
-                    conditions_summary=list(conditions_set)
-                )
-            )
-
-        # Wybór najlepszego sklepu (najniższy koszt spośród sklepów z kompletem produktów)
-        eligible_stores = [s for s in store_summaries if s.items_found == len(items)]
-        if not eligible_stores:
-            # Jeśli żaden sklep nie ma 100%, bierzemy ten z największą liczbą znalezionych pozycji
-            store_summaries.sort(key=lambda s: (-s.items_found, s.total_cost))
-            best_store_summary = store_summaries[0] if store_summaries else None
-        else:
-            eligible_stores.sort(key=lambda s: s.total_cost)
-            best_store_summary = eligible_stores[0]
-
-        best_store_name = best_store_summary.store if best_store_summary else None
-        lowest_total = best_store_summary.total_cost if best_store_summary else 0.0
-
-        # Generowanie rekomendacji tekstowej
-        if best_store_summary and len(store_summaries) > 1:
-            # Porównujemy tylko ze sklepami, które mają tyle samo pozycji z listy (inaczej to nie "ten sam koszyk")
-            same_coverage = sorted(
-                (s for s in store_summaries
-                 if s is not best_store_summary and s.items_found == best_store_summary.items_found),
-                key=lambda s: s.total_cost,
-            )
-            runner_up = same_coverage[0] if same_coverage else None
-            diff = round(runner_up.total_cost - best_store_summary.total_cost, 2) if runner_up else 0.0
-            
-            rec_parts = [
-                f"**Najbardziej opłaca się zrobić zakupy w sieci {best_store_name.value}!**",
-                f"Łączny koszt Twojego koszyka wyniesie: **{lowest_total:.2f} zł** (oszczędzasz ok. {best_store_summary.savings_vs_regular:.2f} zł w stosunku do cen regularnych)."
-            ]
-            if best_store_summary.items_found < best_store_summary.items_total:
-                missing = [m.requested_query for m in best_store_summary.matched_deals if not m.found]
-                rec_parts.append(
-                    f"Żaden sklep nie ma w gazetce wszystkich pozycji — tu znaleziono "
-                    f"{best_store_summary.items_found} z {best_store_summary.items_total}"
-                    + (f" (brakuje: {', '.join(missing)})." if missing else ".")
-                )
-            if runner_up and diff > 0:
-                rec_parts.append(f"W sieci {runner_up.store.value} ten sam koszyk kosztowałby **{runner_up.total_cost:.2f} zł** (o {diff:.2f} zł drożej).")
-
-            if best_store_summary.conditions_summary:
-                rec_parts.append("\n⚠️ **Pamiętaj o warunkach promocyjnych:**")
-                for c in best_store_summary.conditions_summary[:4]:
-                    rec_parts.append(f"• {c}")
-
-            recommendation = "\n".join(rec_parts)
-        else:
-            recommendation = "Brak wystarczających danych do pełnego porównania koszyka."
+        store_summaries = []
+        for store in stores:
+            matches = [grid[i][store] for i in range(len(items))]
+            store_summaries.append(StoreBasketSummary(
+                store=store,
+                total_cost=round(sum(m.calculated_price for m in matches if m.found), 2),
+                items_found=sum(1 for m in matches if m.found),
+                items_total=len(items),
+                matched_deals=matches,
+                savings_vs_regular=round(sum(self._saving(items[i], m) for i, m in enumerate(matches)), 2),
+                conditions_summary=[f"{m.matched_deal.name}: {m.matched_deal.conditions}"
+                                    for m in matches if m.found and m.matched_deal.conditions],
+            ))
+        store_summaries.sort(key=lambda s: (-s.items_found, s.total_cost))
 
         return CustomerBasketComparison(
             items_requested=items,
-            best_store=best_store_name,
-            lowest_total=lowest_total,
+            plan=plan,
+            trips=trips,
+            not_on_promo=not_on_promo,
+            skipped_stores=skipped,
+            promo_total=promo_total,
+            savings_vs_regular=savings,
             store_summaries=store_summaries,
-            recommendation=recommendation
+            recommendation=self._plan_text(items, plan, trips, not_on_promo, skipped, promo_total, savings),
         )
+
+    @staticmethod
+    def _saving(item: BasketItemRequest, m: StoreBasketMatch) -> float:
+        d = m.matched_deal
+        if not m.found or not d or not d.regular_price or not d.promo_price:
+            return 0.0
+        packs = m.calculated_price / d.promo_price
+        return max(0.0, d.regular_price * packs - m.calculated_price)
+
+    @staticmethod
+    def _plan_text(items, plan, trips, not_on_promo, skipped, promo_total, savings) -> str:
+        if not trips:
+            return "Żadnej pozycji z listy nie ma w tym tygodniu w promocji w gazetkach — kup je tam, gdzie zwykle."
+        parts = [f"**Plan zakupów** ({sum(len(t.item_indexes) for t in trips)} z {len(items)} pozycji w promocji, "
+                 f"razem **{promo_total:.2f} zł**" + (f", ok. {savings:.2f} zł taniej niż normalnie" if savings >= 0.5 else "") + "):"]
+        for t in trips:
+            lines = []
+            for i in t.item_indexes:
+                m = plan[i].choice
+                cond = f" ({m.matched_deal.conditions})" if m.matched_deal.conditions else ""
+                lines.append(f"{items[i].query} – {m.matched_deal.name} {m.calculated_price:.2f} zł{cond}")
+            parts.append(f"\n**{t.store.value}** – {t.total:.2f} zł\n" + "\n".join(f"• {l}" for l in lines))
+        if not_on_promo:
+            parts.append(f"\nBez promocji w gazetkach (kup gdziekolwiek): {', '.join(not_on_promo)}.")
+        for sk in skipped:
+            parts.append(f"Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – tam taniej tylko o {sk.extra_cost:.2f} zł, "
+                         f"nie warto iść do dodatkowego sklepu.")
+        return "\n".join(parts)
 
     def answer_customer_prompt(self, prompt: str) -> str:
         """Główny punkt wejściowy agenta: przyjmuje dowolny prompt klienta i odpowiada."""

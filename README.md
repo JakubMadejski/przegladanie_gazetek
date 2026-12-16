@@ -1,6 +1,6 @@
 # 🛒 GazetkoAgent - Inteligentny Asystent Zakupowy & Analizator Gazetek
 
-Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci handlowych w Polsce (**Biedronka**, **Lidl**, **Dino**, **Żabka**). Agent potrafi interpretować zapytania w języku naturalnym, porównywać ceny pojedynczych produktów oraz optymalizować całe koszyki zakupowe, uwzględniając warunki specjalne (np. karty lojalnościowe, wielopaki, limity).
+Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci handlowych w Polsce (**Biedronka**, **Lidl**, **Dino**, **Żabka**). Agent potrafi interpretować zapytania w języku naturalnym, porównywać ceny pojedynczych produktów oraz układać plan zakupów (co i gdzie kupić w promocji), uwzględniając warunki specjalne (np. karty lojalnościowe, wielopaki, limity).
 
 ---
 
@@ -16,9 +16,9 @@ Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci 
 3. **Mózg Agenta Zakupowego (`DealHunterAgent`)**:
    - Rozpoznawanie intencji użytkownika z dowolnego tekstu (np. *„Gdzie najtaniej kupię masło, banany i filet z kurczaka?”*).
    - Ekstrakcja produktów, ilości i wag (*„2x masło”*, *„1kg kurczaka”*).
-   - Symulacja koszyka: wylicza łączny koszt w każdym sklepie, porównuje różnice i wskazuje zwycięzcę z wyliczonymi oszczędnościami.
+   - Plan zakupów: dla każdej pozycji z listy najtańsza porównywalna promocja; sklep, który oszczędza mniej niż 3 zł, jest pomijany, a pozycje bez promocji trafiają na listę „kup gdziekolwiek”. Gazetki zawierają tylko promocje, więc nie wskazujemy „najtańszego sklepu na cały koszyk”.
 4. **Interaktywny interfejs CLI (`rich`)**:
-   - Tryb konwersacyjny, wyszukiwarka tabelaryczna i natychmiastowe porównywanie koszyków.
+   - Tryb konwersacyjny, wyszukiwarka tabelaryczna i plan zakupów dla listy.
 
 ---
 
@@ -41,9 +41,10 @@ python -m cli.main search "kawa ziarnista"
 python -m cli.main search "masło"
 ```
 
-#### 🧺 Porównanie koszyka zakupowego
+#### 🧺 Plan zakupów: co i gdzie kupić w promocji
 ```bash
 python -m cli.main basket "2x masło, 1kg kurczaka, kawa, mleko, banany"
+python -m cli.main basket "masło, mleko, kawa" --bez-aplikacji   # bez cen z aplikacją/kartą
 ```
 
 #### 💬 Swobodne zapytanie w języku naturalnym
@@ -89,7 +90,7 @@ python -m unittest tests/test_all.py -v
 ## 🏗️ Architektura projektu
 
 ```
-├── agent/                 # Logika asystenta AI i optymalizacja koszyka
+├── agent/                 # Logika asystenta: wyszukiwanie, dopasowanie produktów, plan zakupów
 │   └── deal_hunter.py     # DealHunterAgent (NLP, matching, scoring)
 ├── cli/                   # Narzędzie wiersza poleceń z kolorowym interfejsem rich
 │   └── main.py            # Punkty wejścia CLI (search, basket, chat, sync)

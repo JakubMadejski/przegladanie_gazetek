@@ -31,6 +31,7 @@ agent = DealHunterAgent(db=db)
 class BasketRequest(BaseModel):
     query: str
     stores: Optional[List[str]] = None
+    exclude_app: bool = False  # pomiń ceny wymagające aplikacji lub karty
 
 
 @app.get("/api/stats")
@@ -88,7 +89,7 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None)
 
 @app.post("/api/basket", response_model=CustomerBasketComparison)
 def compare_basket(request: BasketRequest):
-    """Porównuje koszyk zakupowy we wszystkich sklepach i wybiera najtańszy."""
+    """Plan zakupów: gdzie kupić każdą pozycję z listy w promocji, a co kupić gdziekolwiek."""
     items = agent.parse_customer_query_to_items(request.query)
     if not items:
         raise HTTPException(status_code=400, detail="Nie udało się rozpoznać produktów w podanym zapytaniu.")
@@ -102,7 +103,7 @@ def compare_basket(request: BasketRequest):
                     target_stores.append(s_enum)
                     break
 
-    return agent.compare_basket(items, stores=target_stores)
+    return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app)
 
 
 # Wbudowany frontend HTML serwowany bezpośrednio z Maca mini

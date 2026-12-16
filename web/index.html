@@ -168,30 +168,30 @@
     .pill.multi { background: var(--warn-soft); color: var(--warn); }
     .pill.label { background: #f0efea; color: var(--ink-3); font-weight: 550; }
 
-    /* ---------- Basket ---------- */
-    .summary { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0; }
-    .winner { padding: 22px 24px; background: var(--ink); color: #fff; }
-    .winner .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.6); font-weight: 650; }
-    .winner .w-store { font-size: 26px; font-weight: 760; letter-spacing: -.02em; margin-top: 6px; display: flex; align-items: center; gap: 10px; }
-    .winner .w-store .sdot { width: 11px; height: 11px; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
-    .winner .w-total { font-size: 44px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; margin-top: 4px; }
-    .winner ul { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 6px; font-size: 14px; color: rgba(255,255,255,.85); }
-    .winner ul li { display: flex; gap: 8px; }
-    .winner ul li::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #5fd39a; margin-top: 8px; flex-shrink: 0; }
-    .winner ul b { color: #fff; }
-    .ranking { padding: 18px 20px; }
-    .ranking h4, .section-title { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); font-weight: 650; }
-    .rank { display: grid; grid-template-columns: 96px 1fr 82px; align-items: center; gap: 10px; padding: 5px 0; font-size: 13.5px; }
-    .rank .bar { height: 10px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
-    .rank .bar i { display: block; height: 100%; border-radius: 999px; background: #c5c4bd; }
-    .rank.first .bar i { background: var(--brand); }
-    .rank.partial .bar i { background: repeating-linear-gradient(45deg, #dcdbd5 0 4px, #ecebe6 4px 8px); }
-    .rank .tot { text-align: right; font-weight: 650; }
-    .rank .tot small { display: block; font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
-    .rank.partial .tot { color: var(--ink-3); }
-
-    .mixed { display: flex; gap: 12px; align-items: flex-start; padding: 14px 18px; border-top: 1px solid var(--line-2); background: var(--surface-2); font-size: 14px; color: var(--ink-2); }
-    .mixed b { color: var(--ink); }
+    /* ---------- Basket (plan zakupów) ---------- */
+    .section-title { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); font-weight: 650; }
+    .plan-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; padding: 18px 20px; }
+    .plan-top .stat { display: flex; flex-direction: column; }
+    .plan-top .stat b { font-size: 24px; font-weight: 780; letter-spacing: -.02em; line-height: 1.1; }
+    .plan-top .stat span { font-size: 12.5px; color: var(--ink-3); }
+    .plan-top .stat.total b { color: var(--brand-ink); }
+    .plan-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 18px; border-top: 1px solid var(--line-2); background: var(--surface-2); font-size: 13.5px; color: var(--ink-2); }
+    .plan-note b { color: var(--ink); }
+    .trip { margin-top: 14px; }
+    .trip-head { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line-2); background: var(--surface-2); border-radius: var(--radius) var(--radius) 0 0; }
+    .trip-head .name { font-weight: 720; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+    .trip-head .cnt { font-size: 13px; color: var(--ink-3); }
+    .trip-head .sum { margin-left: auto; font-weight: 760; font-size: 16px; }
+    .detail-row .alts { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
+    .nopromo { padding: 14px 16px; }
+    .nopromo .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .nopromo .chip { background: #f0efea; border-radius: 999px; padding: 4px 11px; font-size: 13.5px; font-weight: 600; }
+    .nopromo p { margin: 0; font-size: 13.5px; color: var(--ink-3); }
+    details.all-offers > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; color: var(--ink-2); text-transform: uppercase; letter-spacing: .07em; }
+    details.all-offers > summary::before { content: "▸"; transition: transform .15s; }
+    details.all-offers[open] > summary::before { transform: rotate(90deg); }
+    details.all-offers > .card { margin-top: 10px; }
+    .matrix td.chosen { color: var(--brand-ink); font-weight: 720; background: var(--brand-soft); }
 
     .block { margin-top: 22px; }
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -202,7 +202,7 @@
     .matrix thead th:first-child { background: var(--surface-2); }
     .matrix thead th button { border: 0; background: none; padding: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 6px; }
     .matrix thead th.sel { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
-    .matrix td.best { color: var(--brand-ink); font-weight: 720; background: var(--brand-soft); }
+    .matrix td.best { color: var(--ink); font-weight: 700; }
     .matrix td.miss { color: #b4b3ad; }
     .matrix td .m { font-size: 10px; vertical-align: super; color: var(--info); margin-left: 2px; }
     .matrix tfoot td { font-weight: 720; border-bottom: 0; background: var(--surface-2); }
@@ -219,8 +219,6 @@
     .detail-row .pname { font-weight: 600; }
     .detail-row .conds { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
     .detail-row.missing .pname { color: var(--ink-3); font-weight: 500; font-style: italic; }
-    .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-    .detail-head .section-title { margin: 0; }
 
     /* ---------- States ---------- */
     .empty { text-align: center; padding: 44px 20px; }
@@ -239,7 +237,6 @@
 
     /* ---------- Responsive ---------- */
     @media (max-width: 760px) {
-      .summary { grid-template-columns: 1fr; }
       .toggle { margin-left: 0; }
     }
     @media (max-width: 620px) {
@@ -256,8 +253,6 @@
       .row .price { grid-area: price; }
       .row .conds:empty { display: none; }
       .g-from { display: none; }
-      .winner .w-total { font-size: 38px; }
-      .rank { grid-template-columns: 84px 1fr 76px; }
     }
   </style>
 </head>
@@ -279,7 +274,7 @@
     <section class="hero">
       <div class="wrap">
         <h1>Gdzie kupisz <em>najtaniej</em>?</h1>
-        <p class="lead" id="lead">Sprawdź cenę produktu albo wklej całą listę zakupów — porównamy oferty z gazetek wszystkich sieci.</p>
+        <p class="lead" id="lead">Sprawdź cenę produktu albo wklej listę zakupów — podpowiemy, co i gdzie kupić w promocji.</p>
 
         <div class="panel">
           <div class="tabs" role="tablist" aria-label="Tryb wyszukiwania">
@@ -322,8 +317,8 @@
               <label for="basketInput" class="visually-hidden">Lista zakupów</label>
               <textarea id="basketInput" class="textarea" placeholder="Wpisz produkty po przecinku lub w osobnych liniach, np.&#10;2x masło, mleko, 1 kg kurczaka, kawa ziarnista, banany"></textarea>
               <div class="basket-actions">
-                <span class="hint">Ilości: <b>2x masło</b>, <b>1 kg kurczaka</b> · <kbd>⌘</kbd>+<kbd>Enter</kbd> porównuje</span>
-                <button class="btn" type="submit" id="basketBtn">Porównaj koszyk</button>
+                <span class="hint">Ilości: <b>2x masło</b>, <b>1 kg kurczaka</b> · <kbd>⌘</kbd>+<kbd>Enter</kbd> pokazuje plan</span>
+                <button class="btn" type="submit" id="basketBtn">Gdzie co kupić?</button>
               </div>
             </form>
             <div class="examples">
@@ -431,7 +426,7 @@
       sort: 'price',
       onlyStores: null,    // Set nazw sklepów lub null (=wszystkie)
       noApp: false,
-      detailStore: null,
+      basketNoApp: false,
       html: { search: '', basket: '' },
     };
 
@@ -443,7 +438,7 @@
         const data = await res.json();
         state.stores = data.stores || [];
         const names = state.stores.map(s => s.name);
-        $('lead').textContent = `Sprawdź cenę produktu albo wklej całą listę zakupów — porównamy ${data.deals_count} ofert z gazetek ${names.length} ${plural(names.length, 'sieci', 'sieci', 'sieci')}.`;
+        $('lead').textContent = `Sprawdź cenę produktu albo wklej listę zakupów — podpowiemy, co i gdzie kupić w promocji (${data.deals_count} ofert z gazetek ${names.length} ${plural(names.length, "sieci", "sieci", "sieci")}).`;
         $('footerStores').textContent = names.join(' · ');
 
         const froms = state.stores.map(s => s.valid_from).filter(Boolean).sort();
@@ -754,7 +749,7 @@
         const res = await fetch(`${API_BASE}/api/basket`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q })
+          body: JSON.stringify({ query: q, exclude_app: state.basketNoApp })
         });
         const data = await res.json().catch(() => ({}));
         if (seq !== basketSeq) return;
@@ -763,7 +758,6 @@
           return;
         }
         state.basket = data;
-        state.detailStore = data.best_store;
         drawBasket();
       } catch (err) {
         if (seq !== basketSeq) return;
@@ -792,157 +786,115 @@
     function drawBasket() {
       const data = state.basket;
       const items = data.items_requested || [];
+      const plan = data.plan || [];
+      const trips = data.trips || [];
       const n = items.length;
-      const sums = [...data.store_summaries].sort((a, b) => (b.items_found - a.items_found) || (a.total_cost - b.total_cost));
-      const best = sums.find(s => s.store === data.best_store) || sums[0];
-      if (!best || best.items_found === 0) {
-        setResults('basket', `<div class="card empty"><div class="big">🧺</div><h3>Nie znaleźliśmy tych produktów w gazetkach</h3><p>Spróbuj prostszych nazw, np. „masło”, „mleko”, „kurczak”.</p></div>`);
+      const appToggle = `<label class="toggle"><input type="checkbox" id="basketNoApp" ${state.basketNoApp ? 'checked' : ''}> Bez aplikacji i kart</label>`;
+      const head = `<div class="results-head"><div><h2>Twój plan zakupów</h2><p>${items.map(it => `${qtyLabel(it)} ${esc(it.query)}`.trim()).join(' · ')}</p></div>${appToggle}</div>`;
+
+      if (!trips.length) {
+        setResults('basket', head + `<div class="card empty"><div class="big">🧺</div><h3>Żadnej pozycji nie ma w tym tygodniu w promocji</h3><p>Gazetki zawierają tylko promocje — te produkty kupisz tam, gdzie zwykle. Możesz też spróbować prostszych nazw, np. „masło”, „kurczak”.</p></div>`);
         return;
       }
-      const runner = sums.find(s => s !== best && s.items_found === best.items_found);
-      const complete = best.items_found === n;
 
-      // Najtańsza cena każdego produktu w dowolnym sklepie (koszyk „mieszany”)
+      const onPromo = trips.reduce((a, t) => a + t.item_indexes.length, 0);
+      const appCount = plan.filter(p => p.choice && classifyCondition(p.choice.matched_deal.conditions)?.app).length;
+      const stats = `
+        <section class="card">
+          <div class="plan-top">
+            <div class="stat"><b>${onPromo} z ${n}</b><span>${plural(n, 'pozycji', 'pozycji', 'pozycji')} w promocji</span></div>
+            <div class="stat"><b>${trips.length}</b><span>${plural(trips.length, 'sklep', 'sklepy', 'sklepów')}</span></div>
+            <div class="stat total"><b class="num">${money(data.promo_total)}</b><span>za produkty w promocji</span></div>
+            ${data.savings_vs_regular >= 0.5 ? `<div class="stat"><b class="num">${money(data.savings_vs_regular)}</b><span>taniej niż normalnie</span></div>` : ''}
+          </div>
+          ${(data.skipped_stores || []).map(sk => `
+            <div class="plan-note"><span aria-hidden="true">💡</span><span>Pomijamy sklep <b>${esc(sk.store)}</b>: ${sk.items.map(esc).join(', ')} ${sk.items.length > 1 ? 'były' : 'było'} tam tańsze tylko o <b class="num">${money(sk.extra_cost)}</b> — nie warto iść do dodatkowego sklepu.</span></div>`).join('')}
+          ${appCount ? `<div class="plan-note"><span aria-hidden="true">📱</span><span>${appCount} ${plural(appCount, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} aplikacji lub karty sklepu. Nie masz? Włącz „Bez aplikacji i kart”.</span></div>` : ''}
+        </section>`;
+
+      const row = (p) => {
+        const it = p.item, m = p.choice, d = m.matched_deal;
+        const alts = p.alternatives.slice(0, 3).map(a => `${esc(a.store)} ${money(a.calculated_price)}`).join(' · ');
+        return `
+          <div class="detail-row">
+            <div style="display:flex;gap:12px;align-items:center;min-width:0">
+              ${tile(d)}
+              <div style="min-width:0">
+                <div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div>
+                <div class="pname">${esc(d.name)}</div>
+                ${d.conditions ? `<div class="conds">${condPills(d.conditions)}</div>` : ''}
+                <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'}</div>
+              </div>
+            </div>
+            <div class="price num">
+              <div class="now">${money(m.calculated_price)}</div>
+              ${quantityBreakdown(it, d)}
+              ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price * packsFor(m))}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
+            </div>
+          </div>`;
+      };
+
+      const tripCards = trips.map(t => `
+        <section class="card trip">
+          <div class="trip-head">
+            <span class="name">${storeDot(t.store)}${esc(t.store)}</span>
+            <span class="cnt">${t.item_indexes.length} ${plural(t.item_indexes.length, 'produkt', 'produkty', 'produktów')}</span>
+            <span class="sum num">${money(t.total)}</span>
+          </div>
+          ${t.item_indexes.map(i => row(plan[i])).join('')}
+        </section>`).join('');
+
+      const noPromo = (data.not_on_promo || []).length ? `
+        <section class="block">
+          <h3 class="section-title">Bez promocji w tym tygodniu</h3>
+          <div class="card nopromo">
+            <div class="chips">${data.not_on_promo.map(q => `<span class="chip">${esc(q)}</span>`).join('')}</div>
+            <p>Tego nie ma w gazetkach (albo promocja nie jest warta osobnej wizyty) — kup w którymkolwiek sklepie z planu.</p>
+          </div>
+        </section>` : '';
+
+      // Pełna tabela: każda pozycja w każdym sklepie (dla ciekawych)
+      const sums = data.store_summaries || [];
+      const chosenStore = plan.map(p => p.choice ? p.choice.store : null);
       const rowMin = items.map((_, i) => {
         let min = null;
-        for (const s of sums) {
-          const m = s.matched_deals[i];
-          if (m && m.found && (min === null || m.calculated_price < min.price)) min = { price: m.calculated_price, store: s.store, name: m.matched_deal.name };
-        }
+        for (const s of sums) { const m = s.matched_deals[i]; if (m && m.found && (min === null || m.calculated_price < min)) min = m.calculated_price; }
         return min;
       });
-      const mixedTotal = rowMin.reduce((acc, r) => acc + (r ? r.price : 0), 0);
-      const mixedStores = [...new Set(rowMin.filter(Boolean).map(r => r.store))];
-      const mixedSaves = best.total_cost - mixedTotal;
-      const mixedCovers = rowMin.filter(Boolean).length;
-
-      const appCount = best.matched_deals.filter(m => m.found && classifyCondition(m.matched_deal.conditions)?.app).length;
-      const loyalty = state.stores.find(s => s.name === best.store)?.loyalty_card;
-
-      const facts = [
-        `<b>${best.items_found} z ${n}</b> ${plural(n, 'produktu', 'produktów', 'produktów')} z listy`,
-        runner && runner.total_cost > best.total_cost ? `o <b class="num">${money(runner.total_cost - best.total_cost)}</b> taniej niż ${esc(runner.store)}` : '',
-        best.savings_vs_regular > 0 ? `<b class="num">${money(best.savings_vs_regular)}</b> mniej niż w cenach regularnych` : '',
-        appCount ? `${appCount} ${plural(appCount, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} ${loyalty ? esc(loyalty) : 'aplikacji lub karty'}` : '',
-      ].filter(Boolean);
-
-      const maxTotal = Math.max(...sums.map(s => s.total_cost), 0.01);
-      const ranking = sums.map((s, i) => {
-        const missing = n - s.items_found;
-        const partial = missing > 0;
-        const delta = !partial && s !== best ? `+${money(s.total_cost - best.total_cost)}` : '';
-        return `
-          <div class="rank ${s === best ? 'first' : ''} ${partial ? 'partial' : ''}">
-            ${storeTag(s.store)}
-            <div class="bar" title="${partial ? `Brakuje ${missing} ${plural(missing, 'produktu', 'produktów', 'produktów')}` : ''}"><i style="width:${(s.total_cost / maxTotal * 100).toFixed(1)}%"></i></div>
-            <div class="tot num">${money(s.total_cost)}<small>${partial ? `brak ${missing} z ${n}` : (delta || 'najtaniej')}</small></div>
-          </div>`;
-      }).join('');
-
-      const mixed = (mixedStores.length > 1 && mixedSaves >= 0.5 && mixedCovers >= best.items_found) ? `
-        <div class="mixed">
-          <span aria-hidden="true">💡</span>
-          <span>Kupując każdy produkt tam, gdzie jest najtańszy (${mixedStores.map(esc).join(', ')}), zapłacisz <b class="num">${money(mixedTotal)}</b> — o <b class="num">${money(mixedSaves)}</b> mniej, ale w ${mixedStores.length} ${plural(mixedStores.length, 'sklepie', 'sklepach', 'sklepach')}.</span>
-        </div>` : '';
-
-      const summary = `
-        <div class="results-head"><div><h2>Twój koszyk</h2><p>${items.map(it => `${qtyLabel(it)} ${esc(it.query)}`.trim()).join(' · ')}</p></div></div>
-        <section class="card">
-          <div class="summary">
-            <div class="winner">
-              <div class="eyebrow">${complete ? 'Najtańszy koszyk' : 'Najwięcej produktów najtaniej'}</div>
-              <div class="w-store">${storeDot(best.store)}${esc(best.store)}</div>
-              <div class="w-total num">${money(best.total_cost)}</div>
-              <ul>${facts.map(f => `<li><span>${f}</span></li>`).join('')}</ul>
-            </div>
-            <div class="ranking">
-              <h4>Ten sam koszyk w innych sieciach</h4>
-              ${ranking}
-            </div>
-          </div>
-          ${mixed}
-        </section>`;
-
-      // Tabela: produkty × sklepy
       const matrix = `
         <section class="block">
-          <h3 class="section-title">Ceny produktów w sklepach</h3>
-          <div class="card">
-            <div class="table-wrap">
-              <table class="matrix num">
-                <thead><tr>
-                  <th scope="col">Produkt</th>
-                  ${sums.map(s => `<th scope="col" class="${s.store === state.detailStore ? 'sel' : ''}"><button type="button" data-detail="${esc(s.store)}" title="Pokaż szczegóły">${storeDot(s.store)}${esc(s.store)}</button></th>`).join('')}
-                </tr></thead>
-                <tbody>
-                  ${items.map((it, i) => `
-                    <tr>
-                      <td><span class="q">${esc(qtyLabel(it))}</span>${esc(it.query)}${rowMin[i] ? `<span class="pn">np. ${esc(rowMin[i].name)}</span>` : ''}</td>
-                      ${sums.map(s => {
-                        const m = s.matched_deals[i];
-                        if (!m || !m.found) return `<td class="miss" title="Brak porównywalnego produktu w gazetce">—</td>`;
-                        const c = classifyCondition(m.matched_deal.conditions);
-                        const isBest = rowMin[i] && Math.abs(m.calculated_price - rowMin[i].price) < 0.005;
-                        const tip = `${m.matched_deal.name}${m.matched_deal.conditions ? ' — ' + m.matched_deal.conditions : ''}`;
-                        return `<td class="${isBest ? 'best' : ''}" title="${esc(tip)}">${money(m.calculated_price)}${c && c.app ? '<span class="m" aria-label="wymaga aplikacji lub karty">●</span>' : ''}</td>`;
-                      }).join('')}
-                    </tr>`).join('')}
-                </tbody>
-                <tfoot><tr>
-                  <td>Razem</td>
-                  ${sums.map(s => `<td>${money(s.total_cost)}${s.items_found < n ? '*' : ''}</td>`).join('')}
-                </tr></tfoot>
-              </table>
+          <details class="all-offers">
+            <summary>Wszystkie promocje z listy w każdym sklepie</summary>
+            <div class="card">
+              <div class="table-wrap">
+                <table class="matrix num">
+                  <thead><tr><th scope="col">Produkt</th>${sums.map(s => `<th scope="col">${storeDot(s.store)}${esc(s.store)}</th>`).join('')}</tr></thead>
+                  <tbody>
+                    ${items.map((it, i) => `
+                      <tr>
+                        <td><span class="q">${esc(qtyLabel(it))}</span>${esc(it.query)}</td>
+                        ${sums.map(s => {
+                          const m = s.matched_deals[i];
+                          if (!m || !m.found) return `<td class="miss" title="Brak promocji w gazetce">—</td>`;
+                          const c = classifyCondition(m.matched_deal.conditions);
+                          const cls = chosenStore[i] === s.store ? 'chosen' : (Math.abs(m.calculated_price - rowMin[i]) < 0.005 ? 'best' : '');
+                          const tip = `${m.matched_deal.name}${m.matched_deal.conditions ? ' — ' + m.matched_deal.conditions : ''}`;
+                          return `<td class="${cls}" title="${esc(tip)}">${money(m.calculated_price)}${c && c.app ? '<span class="m" aria-label="wymaga aplikacji lub karty">●</span>' : ''}</td>`;
+                        }).join('')}
+                      </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+              <div class="legend">
+                <span><i></i> wybrane w planie</span>
+                <span><b style="color:var(--info)">●</b> cena z aplikacją lub kartą</span>
+                <span>— brak promocji w gazetce</span>
+              </div>
             </div>
-            <div class="legend">
-              <span><i></i> najniższa cena produktu</span>
-              <span><b style="color:var(--info)">●</b> cena z aplikacją lub kartą</span>
-              <span>— brak w gazetce</span>
-              ${sums.some(s => s.items_found < n) ? '<span>* suma bez brakujących produktów</span>' : ''}
-            </div>
-          </div>
+          </details>
         </section>`;
 
-      // Szczegóły wybranego sklepu
-      const ds = sums.find(s => s.store === state.detailStore) || best;
-      const details = `
-        <section class="block">
-          <div class="detail-head">
-            <h3 class="section-title">Co dokładnie kupisz w ${esc(ds.store)}</h3>
-            <div class="seg" role="group" aria-label="Wybierz sklep">
-              ${sums.map(s => `<button type="button" data-detail="${esc(s.store)}" aria-pressed="${s.store === ds.store}">${esc(s.store)}</button>`).join('')}
-            </div>
-          </div>
-          <div class="card">
-            ${ds.matched_deals.map((m, i) => {
-              const it = items[i] || { query: m.requested_query, quantity: 1 };
-              if (!m.found) return `
-                <div class="detail-row missing">
-                  <div><div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div><div class="pname">${esc(m.note || 'Brak w aktualnej gazetce')}</div></div>
-                  <div class="price num"><div class="now" style="color:var(--ink-3)">—</div></div>
-                </div>`;
-              const d = m.matched_deal;
-              return `
-                <div class="detail-row">
-                  <div style="display:flex;gap:12px;align-items:center;min-width:0">
-                    ${tile(d)}
-                    <div style="min-width:0">
-                      <div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div>
-                      <div class="pname">${esc(d.name)}</div>
-                      <div class="conds">${condPills(d.conditions)}</div>
-                    </div>
-                  </div>
-                  <div class="price num">
-                    <div class="now">${money(m.calculated_price)}</div>
-                    ${quantityBreakdown(it, d)}
-                    ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price * packsFor(m))}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
-                  </div>
-                </div>`;
-            }).join('')}
-          </div>
-        </section>`;
-
-      setResults('basket', summary + matrix + details);
+      setResults('basket', head + stats + tripCards + noPromo + matrix);
     }
 
     // ---------- Delegated result actions ----------
@@ -970,12 +922,12 @@
         t.textContent = '✓ Dodano do listy';
         t.disabled = true;
       }
-      else if (t.dataset.detail) { state.detailStore = t.dataset.detail; drawBasket(); }
       else if (t.dataset.q2) { input.value = t.dataset.q2; runSearch(); }
       else if (t.dataset.retry) { t.dataset.retry === 'basket' ? runBasket({ push: false }) : runSearch({ push: false }); }
     });
     $('resultsInner').addEventListener('change', (e) => {
       if (e.target.id === 'noApp') { state.noApp = e.target.checked; drawSearch(); }
+      if (e.target.id === 'basketNoApp') { state.basketNoApp = e.target.checked; runBasket({ push: false }); }
     });
 
     loadStats();

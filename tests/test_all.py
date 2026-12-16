@@ -115,10 +115,39 @@ class TestDatabaseAndAgent(unittest.TestCase):
     def test_compare_basket(self):
         items = self.agent.parse_customer_query_to_items("masło, mleko, banany")
         comparison = self.agent.compare_basket(items)
-        self.assertIsNotNone(comparison.best_store)
-        self.assertGreater(comparison.lowest_total, 0)
+        self.assertGreater(comparison.promo_total, 0)
         self.assertGreaterEqual(len(comparison.store_summaries), 5)
-        self.assertIn("Najbardziej opłaca się", comparison.recommendation)
+        self.assertIn("Plan zakupów", comparison.recommendation)
+        # Każda pozycja jest albo w planie jakiegoś sklepu, albo na liście "kup gdziekolwiek"
+        planned = sorted(i for t in comparison.trips for i in t.item_indexes)
+        self.assertEqual(len(planned) + len(comparison.not_on_promo), len(items))
+        for t in comparison.trips:
+            for i in t.item_indexes:
+                self.assertEqual(comparison.plan[i].choice.store, t.store)
+
+    def test_plan_picks_cheapest_unless_extra_trip_is_not_worth_it(self):
+        from agent.deal_hunter import EXTRA_TRIP_MIN_SAVING
+        items = self.agent.parse_customer_query_to_items("masło, mleko, banany, kawa, kurczak")
+        comparison = self.agent.compare_basket(items)
+        visited = {t.store for t in comparison.trips}
+        for p in comparison.plan:
+            if not p.choice:
+                continue
+            cheaper = [a for a in p.alternatives if a.calculated_price < p.choice.calculated_price - 0.005]
+            # Droższy wybór tylko dlatego, że tańszy sklep został pominięty jako niewart wizyty
+            for a in cheaper:
+                self.assertNotIn(a.store, visited)
+        for sk in comparison.skipped_stores:
+            self.assertLess(sk.extra_cost, EXTRA_TRIP_MIN_SAVING)
+            self.assertNotIn(sk.store, visited)
+
+    def test_basket_without_app_prices(self):
+        from agent.deal_hunter import needs_app
+        items = self.agent.parse_customer_query_to_items("masło, mleko, kawa, banany")
+        comparison = self.agent.compare_basket(items, exclude_app=True)
+        for p in comparison.plan:
+            if p.choice:
+                self.assertFalse(needs_app(p.choice.matched_deal), p.choice.matched_deal.conditions)
 
     def test_basket_compares_comparable_products(self):
         # 'kawa' nie może oznaczać kawy ziarnistej 1 kg w jednym sklepie i kawy z ekspresu w drugim
@@ -169,9 +198,10 @@ class TestDatabaseAndAgent(unittest.TestCase):
         self.assertGreater(len(res.json()["deals"]), 0)
 
         # Test basket
-        res = client.post("/api/basket", json={"query": "masło, mleko"})
+        res = client.post("/api/basket", json={"query": "masło, mleko", "exclude_app": True})
         self.assertEqual(res.status_code, 200)
-        self.assertIn("best_store", res.json())
+        self.assertIn("trips", res.json())
+        self.assertIn("not_on_promo", res.json())
 
         # Test HTML frontend
         res = client.get("/")
