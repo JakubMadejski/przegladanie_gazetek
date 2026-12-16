@@ -44,6 +44,30 @@ def _has_all_words(normalized_name: str, words: List[str], name: Optional[str] =
     return all(any(_word_matches(t, o, w) for t, o in zip(tokens, originals)) for w in words)
 
 
+# Odmiana w zapytaniu: '500 g karpia' → 'karp', 'filet z kurczaka' → 'kurczak'
+QUERY_SUFFIXES = ("ami", "ach", "ow", "em", "om", "ia", "ie", "a", "u", "y", "i", "e")
+
+
+def word_forms(word: str) -> List[str]:
+    """Słowo z zapytania i jego możliwe formy podstawowe (bez końcówki odmiany)."""
+    forms = [word]
+    if len(word) >= 5:
+        for suf in QUERY_SUFFIXES:
+            if word.endswith(suf) and len(word) - len(suf) >= 4:
+                forms.append(word[:-len(suf)])
+    return forms
+
+
+def _matches_query_word(normalized_name: str, name: str, word: str) -> bool:
+    """Słowo z zapytania w nazwie: forma odmieniona dokładnie ('pomidorów' ≠ 'pomidorowa'),
+    forma podstawowa z końcówkami ('pomidor' → 'pomidory')."""
+    forms = word_forms(word)
+    if len(forms) == 1:
+        return _has_all_words(normalized_name, [word], name)
+    tokens = [strip_accents_simple(t) for t in re.split(r"[^\w]+", (name or normalized_name).lower()) if t]
+    return word in tokens or any(_has_all_words(normalized_name, [f], name) for f in forms[1:])
+
+
 def strip_accents_simple(text: str) -> str:
     return unicodedata.normalize("NFKD", text.replace("ł", "l").replace("Ł", "L")).encode("ascii", "ignore").decode()
 
@@ -123,14 +147,16 @@ class Database:
                     image_url TEXT,
                     raw_text TEXT,
                     is_promo INTEGER DEFAULT 1,
+                    sold_by_weight INTEGER DEFAULT 0,
                     FOREIGN KEY (leaflet_id) REFERENCES leaflets(id) ON DELETE CASCADE
                 )
             """)
 
-            try:
-                cur.execute("ALTER TABLE product_deals ADD COLUMN is_promo INTEGER DEFAULT 1")
-            except Exception:
-                pass
+            for column in ("is_promo INTEGER DEFAULT 1", "sold_by_weight INTEGER DEFAULT 0"):
+                try:
+                    cur.execute(f"ALTER TABLE product_deals ADD COLUMN {column}")
+                except Exception:
+                    pass
 
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_store ON product_deals(store)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_normalized ON product_deals(normalized_name)")
@@ -182,8 +208,8 @@ class Database:
                         id, leaflet_id, store, name, normalized_name, category,
                         brand, promo_price, regular_price, discount_percent,
                         unit, unit_price, conditions, valid_from, valid_to,
-                        page_number, image_url, raw_text, is_promo
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        page_number, image_url, raw_text, is_promo, sold_by_weight
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     deal.id,
                     deal.leaflet_id,
@@ -203,7 +229,8 @@ class Database:
                     deal.page_number,
                     deal.image_url,
                     deal.raw_text,
-                    1 if deal.is_promo else 0
+                    1 if deal.is_promo else 0,
+                    1 if deal.sold_by_weight else 0,
                 ))
 
                 cur.execute("DELETE FROM deals_fts WHERE id = ?", (deal.id,))
@@ -258,12 +285,13 @@ class Database:
         with self._connection() as conn:
             cur = conn.cursor()
             
-            # 1. Dokładne dopasowanie wszystkich słów z zapytania
+            # 1. Dokładne dopasowanie wszystkich słów z zapytania (także w formie podstawowej: 'karpia' → 'karp')
             conditions = []
             params = []
             for w in words:
-                conditions.append(WORD_MATCH_SQL)
-                params.append(word_pattern(w))
+                forms = word_forms(w)
+                conditions.append("(" + " OR ".join([WORD_MATCH_SQL] * len(forms)) + ")")
+                params.extend(word_pattern(f) for f in forms)
 
             where_clause = " AND ".join(conditions)
             if store:
@@ -280,11 +308,15 @@ class Database:
             cur.execute(sql, params)
             rows = cur.fetchall()
 
+            exact = []
             if rows:
                 # Odrzucamy trafienia w środku dłuższego słowa ('kawa' -> 'w kawałku'),
                 # zostawiając polskie końcówki ('kurczak' -> 'kurczaka')
-                exact = [r for r in rows if _has_all_words(r["normalized_name"], words, r["name"])]
-                if exact:
+                exact = [r for r in rows
+                         if all(_matches_query_word(r["normalized_name"], r["name"], w) for w in words)]
+                # Wiele słów: dokładne trafienie wystarczy. Jedno słowo: dokładamy synonimy
+                # ('jajka' to też 'Jaja z wolnego wybiegu', 'kawy' to też 'Kawa mielona')
+                if exact and len(words) > 1:
                     return [self._row_to_deal(r) for r in exact], None
 
             # 2. Szukanie po synonimach i rdzeniach słów (np. energetyki -> monster, red bull)
@@ -304,17 +336,24 @@ class Database:
                 rows = cur.fetchall()
 
             def synonym_hit(r) -> bool:
-                # Synonim (np. 'monster' dla 'energetyki') wystarczy jako początek słowa;
-                # samo słowo z zapytania musi pasować w całości ('mak' nie znajdzie 'makaronu')
-                return any(
-                    _has_all_words(r["normalized_name"], [t], r["name"]) if t in words
-                    else (" " + t) in (" " + r["normalized_name"].replace("-", " ").replace("/", " "))
-                    for t in expanded_terms
-                )
+                # Synonim (np. 'monster' dla 'energetyki') wystarczy jako początek słowa; słowo z zapytania
+                # i jego rdzeń ('ser' dla 'sera') muszą pasować w całości ('ser' nie znajdzie 'serwetek')
+                def hit(t: str) -> bool:
+                    if t in words:
+                        return _matches_query_word(r["normalized_name"], r["name"], t)
+                    if any(w[:3] == t[:3] for w in words):
+                        return _has_all_words(r["normalized_name"], [t], r["name"])
+                    return (" " + t) in (" " + r["normalized_name"].replace("-", " ").replace("/", " "))
+                return any(hit(t) for t in expanded_terms)
 
             rows = [r for r in rows if synonym_hit(r)]
-            if rows:
-                return [self._row_to_deal(r) for r in rows], None
+            if exact or rows:
+                seen, merged = set(), []
+                for r in sorted(exact + rows, key=lambda r: r["promo_price"]):
+                    if r["id"] not in seen:
+                        seen.add(r["id"])
+                        merged.append(r)
+                return [self._row_to_deal(r) for r in merged[:limit]], None
 
             # 3. Jeśli wciąż brak wyników -> automatyczna korekta literówek w słowach zapytania
             #    (nie dla krótkich słów: 'mak' to nie literówka w 'maki')
@@ -464,4 +503,5 @@ class Database:
             image_url=r["image_url"],
             raw_text=r["raw_text"],
             is_promo=bool(r["is_promo"]) if "is_promo" in r.keys() else True,
+            sold_by_weight=bool(r["sold_by_weight"]) if "sold_by_weight" in r.keys() else False,
         )

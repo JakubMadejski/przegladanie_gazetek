@@ -83,13 +83,16 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False)
             p = result.plan[i]
             d = p.choice.matched_deal
             alts = ", ".join(f"{a.store.value} {a.calculated_price:.2f}" for a in p.alternatives[:2])
-            table.add_row(p.item.query, d.name, f"{p.choice.calculated_price:.2f} zł", d.conditions or "", alts)
+            price = f"{p.choice.calculated_price:.2f} zł" + (f"\n[dim]za {p.choice.amount}[/dim]" if p.choice.amount else "")
+            table.add_row(p.item.query, d.name, price, d.conditions or "", alts)
         console.print(table)
 
     if result.not_on_promo:
         console.print(f"\n[yellow]Bez promocji w gazetkach (kup gdziekolwiek):[/yellow] {', '.join(result.not_on_promo)}")
-    for sk in result.skipped_stores:
-        console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – tam taniej tylko o {sk.extra_cost:.2f} zł.[/dim]")
+    for tip in agent._tips_text(result.plan):
+        console.print(f"[bold yellow]💡[/bold yellow] {tip}")
+    for sk in (sk for sk in result.skipped_stores if sk.extra_cost >= 0.005):
+        console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {agent.skip_reason(sk.extra_cost)}.[/dim]")
     summary = f"\n[bold]Razem w promocjach: {result.promo_total:.2f} zł[/bold]"
     if result.savings_vs_regular >= 0.5:
         summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie)"

@@ -1,14 +1,68 @@
+import re
 import uuid
 from datetime import date
 from typing import Dict, List, Optional
 from models import ProductDeal, StoreName
 from .normalizer import (
+    UNIT_PRICE_FRAGMENT_RE,
     strip_accents,
     parse_price,
     extract_unit_and_quantity,
     detect_category,
     detect_conditions
 )
+
+
+PER_100G_RE = re.compile(r"(\d+[,.]\d{2})\s*(?:z[łl1])?\s*/\s*100\s*g", re.I)
+BARE_KG_RE = re.compile(r"(?<![\w/])(?<!\d )(?<!\d)kg\.?\s*$")   # Dino: "Pomidor malinowy kg"
+PER_100G_IN_NAME_RE = re.compile(r"\s*\)?\d*[,.]?\d+\s*z[łl1]\s*/\s*100\s*g.*$", re.I)
+
+
+def _close(a: float, b: float, tol: float) -> bool:
+    return abs(a - b) <= tol * max(a, b)
+
+
+def _pack_size_kg(norm_name: str) -> Optional[float]:
+    """Gramatura opakowania z nazwy (bez cen jednostkowych), w kg; None gdy nie podano."""
+    cleaned = UNIT_PRICE_FRAGMENT_RE.sub(" ", norm_name)
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(kg|g)\b", cleaned)
+    if not m:
+        return None
+    qty = float(m.group(1).replace(",", "."))
+    return qty if m.group(2) == "kg" else qty / 1000
+
+
+def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Optional[float]) -> Optional[float]:
+    """Cena za kg towaru sprzedawanego na wagę, albo None dla towaru pakowanego.
+
+    Gazetki podają takie ceny na dwa sposoby:
+    - cena za kg z dopiskiem "1,70 zł/100 g" / "na wagę" / "luzem" (Biedronka, Lidl) albo samo "kg" (Dino);
+    - cena za 100 g: "/100 g Filet z łososia 49,90 zł/kg" (Biedronka), "karp, płat 100 g ... 6,49/100 g",
+      "Imbir, luzem 100 g" (Lidl).
+    """
+    norm = strip_accents(name)
+    raw_norm = strip_accents(raw_text or "")
+    size = _pack_size_kg(norm)
+    loose = "na wag" in norm or "luzem" in norm or bool(BARE_KG_RE.search(norm))
+
+    if size is not None and _close(size, 0.1, 0.01):
+        per_100g_offer = loose or bool(PER_100G_RE.search(raw_text or ""))
+    else:
+        per_100g_offer = raw_norm.lstrip().startswith("/100 g") or bool(re.search(r"cena\s*za\s*100\s*g", raw_norm))
+    if per_100g_offer:
+        if unit_price and _close(unit_price, promo * 10, 0.05):
+            return round(unit_price, 2)
+        return round(promo * 10, 2)
+
+    if size is not None and not (loose and size == 1.0):
+        return None                                      # towar pakowany: "Margaryna, 1 kg", "Masło 200 g"
+    if loose:
+        return round(promo, 2)
+    for m in PER_100G_RE.finditer(f"{name} {raw_text}"):
+        per100 = float(m.group(1).replace(",", "."))
+        if per100 > 0 and _close(per100 * 10, promo, 0.12):
+            return round(promo, 2)                       # cena za kg z przeliczeniem "1,50 zł/100 g"
+    return None
 
 
 class DealParser:
@@ -48,6 +102,12 @@ class DealParser:
         if unit_price is None and qty > 0 and unit in ["kg", "l"]:
             unit_price = round(promo_price / qty, 2)
 
+        per_kg = sold_by_weight_price(name, raw_text, promo_price, unit_price)
+        if per_kg is not None:
+            unit, unit_price = "kg", per_kg
+        # "Pomidory malinowe na wagę 1,70 zł/100 g" -> cena za 100 g nie jest częścią nazwy
+        name = PER_100G_IN_NAME_RE.sub("", name).strip(" ,") or name
+
         category = raw_data.get("category") or detect_category(name)
         # Tylko prawdziwe zdjęcie ze źródła — bez zgadywania URL-i (frontend pokazuje ikonę kategorii)
         image_url = raw_data.get("image_url")
@@ -72,7 +132,8 @@ class DealParser:
             valid_to=raw_data.get("valid_to") or default_valid_to,
             page_number=raw_data.get("page_number", 1),
             image_url=image_url,
-            raw_text=raw_text
+            raw_text=raw_text,
+            sold_by_weight=per_kg is not None,
         )
 
     @classmethod

@@ -36,12 +36,16 @@ def parse_price(price_str: str) -> Optional[float]:
     return None
 
 
+UNIT_PRICE_FRAGMENT_RE = re.compile(r"\)?\d*[,.]?\d+\s*z[łl1]\s*/\s*(?:\d+\s*)?(?:kg|g|l|ml)\b")
+
+
 def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
     """Wyciąga jednostkę i ilość z nazwy produktu (np. '1kg', '500g', '1.5l', '10 szt')."""
     if not text:
         return ("szt.", 1.0)
     
-    text_lower = text.lower()
+    # Ceny jednostkowe ("1,70 zł/100 g", "12,59 zł/kg") nie są gramaturą opakowania
+    text_lower = UNIT_PRICE_FRAGMENT_RE.sub(" ", text.lower())
 
     # Waga w kg lub g
     kg_match = re.search(r"(\d+(?:[.,]\d+)?)\s*kg", text_lower)
@@ -55,7 +59,8 @@ def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
         return ("kg", qty)
 
     # Objętość w l lub ml
-    l_match = re.search(r"(\d+(?:[.,]\d+)?)\s*l\b", text_lower)
+    # OCR czyta "1l" jako "1I"
+    l_match = re.search(r"(\d+(?:[.,]\d+)?)\s*l\b", text_lower) or re.search(r"(\d+(?:[.,]\d+)?)\s*I\b", text)
     if l_match:
         qty = float(l_match.group(1).replace(",", "."))
         return ("l", qty)
@@ -64,6 +69,10 @@ def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
     if ml_match:
         qty = float(ml_match.group(1)) / 1000.0
         return ("l", qty)
+
+    # Dino: "Filet nacinany z karpia kg" — towar na wagę, cena za 1 kg
+    if re.search(r"(?<![\w/])kg\.?\s*$", text_lower.strip()):
+        return ("kg", 1.0)
 
     # Sztuki / jaja
     szt_match = re.search(r"(\d+)\s*(?:szt|sztuk|jaj|opak)\b", text_lower)

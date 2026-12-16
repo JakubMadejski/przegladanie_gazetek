@@ -24,6 +24,7 @@ class ProductDeal(BaseModel):
     image_url: Optional[str] = None
     raw_text: Optional[str] = None
     is_promo: bool = Field(default=True, description="True = promocja z gazetki, False = stała cena bazowa z półki")
+    sold_by_weight: bool = Field(default=False, description="Towar na wagę: unit_price to cena za kg")
 
 
 class BasketItemRequest(BaseModel):
@@ -39,6 +40,16 @@ class StoreBasketMatch(BaseModel):
     calculated_price: float = 0.0
     found: bool = False
     note: Optional[str] = None
+    amount: Optional[str] = None          # za jaką ilość jest cena, np. "1 kg" dla towaru na wagę
+
+
+class BulkTip(BaseModel):
+    """Promocja, która działa dopiero przy zakupie kilku sztuk ("przy zakupie 3 szt.")."""
+    store: StoreName
+    deal: ProductDeal
+    quantity: int                          # ile trzeba kupić
+    total: float                           # ile to kosztuje razem
+    each: float                            # cena za sztukę w tej promocji
 
 
 class StoreBasketSummary(BaseModel):
@@ -56,6 +67,8 @@ class ItemPlan(BaseModel):
     item: BasketItemRequest
     choice: Optional[StoreBasketMatch] = None       # None = brak promocji w gazetkach
     alternatives: List[StoreBasketMatch] = Field(default_factory=list)  # inne sklepy, od najtańszego
+    bulk_tip: Optional[BulkTip] = None   # wyraźnie taniej, jeśli kupisz więcej sztuk
+    other_products: List[str] = Field(default_factory=list)  # inne pasujące produkty (gdy hasło jest ogólne)
 
 
 class StoreTrip(BaseModel):

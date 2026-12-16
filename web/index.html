@@ -184,6 +184,19 @@
     .trip-head .sum { margin-left: auto; font-weight: 760; font-size: 16px; }
     .detail-row .alts { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
     .nopromo { padding: 14px 16px; }
+    .bulk-tip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #fff7e0; color: #5c4400; font-size: 13px; line-height: 1.4; }
+    .bulk-tip b { color: #3d2d00; }
+    .bulk-tip > span:nth-child(2) { flex: 1 1 220px; }
+    .bulk-tip button { margin-left: auto; border: 1px solid #e2c56b; background: #fff; color: #5c4400; border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+    .bulk-tip button:hover { background: #fff1c2; }
+    .bulk-tip button:focus-visible { outline: 2px solid var(--focus, #2563eb); outline-offset: 2px; }
+    details.others { margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }
+    details.others summary { cursor: pointer; width: fit-content; }
+    details.others summary:hover { color: var(--ink-2); }
+    details.others ul { margin: 6px 0 0; padding-left: 18px; }
+    details.others li { margin: 2px 0; }
+    .nopromo-list { display: grid; gap: 10px; margin-top: 4px; }
+    .nopromo-item .q { font-weight: 650; }
     .nopromo .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .nopromo .chip { background: #f0efea; border-radius: 999px; padding: 4px 11px; font-size: 13.5px; font-weight: 600; }
     .nopromo p { margin: 0; font-size: 13.5px; color: var(--ink-3); }
@@ -772,6 +785,9 @@
     // Ile opakowań/sztuk odpowiada wyliczonej cenie (dla '500 g sera' to np. 1,25 opakowania 400 g)
     const packsFor = (m) => m.matched_deal.promo_price ? m.calculated_price / m.matched_deal.promo_price : 1;
     function quantityBreakdown(it, d) {
+      if (d.sold_by_weight && d.unit_price && !WEIGHT[it.unit]) {
+        return `<div class="unit">${money(d.unit_price)}/kg × ${fmtQty(it.quantity)} kg</div>`;
+      }
       if (WEIGHT[it.unit] && d.unit_price && UNIT_LABEL[d.unit]) {
         return `<div class="unit">${money(d.unit_price)}/${d.unit} × ${fmtQty(it.quantity * WEIGHT[it.unit])} ${d.unit}</div>`;
       }
@@ -783,6 +799,28 @@
       return it.quantity !== 1 ? `${String(it.quantity).replace('.', ',')}×` : '';
     };
 
+    // Lista z powrotem jako tekst ("2x masło, 500 g sera"), z jedną pozycją zmienioną na N sztuk
+    function listWithQuantity(items, idx, n) {
+      return items.map((it, i) => {
+        if (i === idx) return `${n}x ${it.query}`;
+        if (it.unit) return `${fmtQty(it.quantity)} ${it.unit} ${it.query}`;
+        return it.quantity !== 1 ? `${fmtQty(it.quantity)}x ${it.query}` : it.query;
+      }).join(', ');
+    }
+
+    function bulkTipHtml(p, idx) {
+      const t = p.bulk_tip;
+      if (!t) return '';
+      return `<div class="bulk-tip"><span aria-hidden="true">💡</span><span>Kup <b>${t.quantity} szt.</b> w ${esc(t.store)} po <b class="num">${money(t.each)}</b> (razem ${money(t.total)})${t.deal.conditions ? ' — ' + esc(t.deal.conditions) : ''}</span>
+        <button type="button" data-bulk="${idx}" data-n="${t.quantity}">Zmień na ${t.quantity} szt.</button></div>`;
+    }
+
+    function othersHtml(p) {
+      const o = p.other_products || [];
+      if (!o.length) return '';
+      return `<details class="others"><summary>Inne pasujące oferty (${o.length})</summary><ul>${o.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
+    }
+
     function drawBasket() {
       const data = state.basket;
       const items = data.items_requested || [];
@@ -792,8 +830,20 @@
       const appToggle = `<label class="toggle"><input type="checkbox" id="basketNoApp" ${state.basketNoApp ? 'checked' : ''}> Bez aplikacji i kart</label>`;
       const head = `<div class="results-head"><div><h2>Twój plan zakupów</h2><p>${items.map(it => `${qtyLabel(it)} ${esc(it.query)}`.trim()).join(' · ')}</p></div>${appToggle}</div>`;
 
+      const noPromoIdx = plan.map((p, i) => p.choice ? -1 : i).filter(i => i >= 0);
+      const noPromo = noPromoIdx.length ? `
+        <section class="block">
+          <h3 class="section-title">Bez promocji w tym tygodniu</h3>
+          <div class="card nopromo">
+            <div class="nopromo-list">
+              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${esc(plan[i].item.query)}</span>${bulkTipHtml(plan[i], i)}${othersHtml(plan[i])}</div>`).join('')}
+            </div>
+            <p>Tego nie ma w gazetkach w tej ilości (albo promocja nie jest warta osobnej wizyty) — kup w którymkolwiek sklepie z planu.</p>
+          </div>
+        </section>` : '';
+
       if (!trips.length) {
-        setResults('basket', head + `<div class="card empty"><div class="big">🧺</div><h3>Żadnej pozycji nie ma w tym tygodniu w promocji</h3><p>Gazetki zawierają tylko promocje — te produkty kupisz tam, gdzie zwykle. Możesz też spróbować prostszych nazw, np. „masło”, „kurczak”.</p></div>`);
+        setResults('basket', head + `<div class="card empty"><div class="big">🧺</div><h3>Żadnej pozycji nie ma w tym tygodniu w promocji</h3><p>Gazetki zawierają tylko promocje — te produkty kupisz tam, gdzie zwykle. Możesz też spróbować prostszych nazw, np. „masło”, „kurczak”.</p></div>` + noPromo);
         return;
       }
 
@@ -807,12 +857,12 @@
             <div class="stat total"><b class="num">${money(data.promo_total)}</b><span>za produkty w promocji</span></div>
             ${data.savings_vs_regular >= 0.5 ? `<div class="stat"><b class="num">${money(data.savings_vs_regular)}</b><span>taniej niż normalnie</span></div>` : ''}
           </div>
-          ${(data.skipped_stores || []).map(sk => `
-            <div class="plan-note"><span aria-hidden="true">💡</span><span>Pomijamy sklep <b>${esc(sk.store)}</b>: ${sk.items.map(esc).join(', ')} ${sk.items.length > 1 ? 'były' : 'było'} tam tańsze tylko o <b class="num">${money(sk.extra_cost)}</b> — nie warto iść do dodatkowego sklepu.</span></div>`).join('')}
+          ${(data.skipped_stores || []).filter(sk => sk.extra_cost >= 0.005).map(sk => `
+            <div class="plan-note"><span aria-hidden="true">💡</span><span>Pomijamy sklep <b>${esc(sk.store)}</b>: ${sk.items.map(esc).join(', ')} ${sk.extra_cost < 0.005 ? `${sk.items.length > 1 ? 'kosztują' : 'kosztuje'} tyle samo w sklepie z planu` : `${sk.items.length > 1 ? 'były' : 'było'} tam tańsze tylko o <b class="num">${money(sk.extra_cost)}</b>`} — nie warto iść do dodatkowego sklepu.</span></div>`).join('')}
           ${appCount ? `<div class="plan-note"><span aria-hidden="true">📱</span><span>${appCount} ${plural(appCount, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} aplikacji lub karty sklepu. Nie masz? Włącz „Bez aplikacji i kart”.</span></div>` : ''}
         </section>`;
 
-      const row = (p) => {
+      const row = (p, idx) => {
         const it = p.item, m = p.choice, d = m.matched_deal;
         const alts = p.alternatives.slice(0, 3).map(a => `${esc(a.store)} ${money(a.calculated_price)}`).join(' · ');
         return `
@@ -824,6 +874,8 @@
                 <div class="pname">${esc(d.name)}</div>
                 ${d.conditions ? `<div class="conds">${condPills(d.conditions)}</div>` : ''}
                 <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'}</div>
+                ${bulkTipHtml(p, idx)}
+                ${othersHtml(p)}
               </div>
             </div>
             <div class="price num">
@@ -841,17 +893,8 @@
             <span class="cnt">${t.item_indexes.length} ${plural(t.item_indexes.length, 'produkt', 'produkty', 'produktów')}</span>
             <span class="sum num">${money(t.total)}</span>
           </div>
-          ${t.item_indexes.map(i => row(plan[i])).join('')}
+          ${t.item_indexes.map(i => row(plan[i], i)).join('')}
         </section>`).join('');
-
-      const noPromo = (data.not_on_promo || []).length ? `
-        <section class="block">
-          <h3 class="section-title">Bez promocji w tym tygodniu</h3>
-          <div class="card nopromo">
-            <div class="chips">${data.not_on_promo.map(q => `<span class="chip">${esc(q)}</span>`).join('')}</div>
-            <p>Tego nie ma w gazetkach (albo promocja nie jest warta osobnej wizyty) — kup w którymkolwiek sklepie z planu.</p>
-          </div>
-        </section>` : '';
 
       // Pełna tabela: każda pozycja w każdym sklepie (dla ciekawych)
       const sums = data.store_summaries || [];
@@ -875,7 +918,7 @@
                         <td><span class="q">${esc(qtyLabel(it))}</span>${esc(it.query)}</td>
                         ${sums.map(s => {
                           const m = s.matched_deals[i];
-                          if (!m || !m.found) return `<td class="miss" title="Brak promocji w gazetce">—</td>`;
+                          if (!m || !m.found) return `<td class="miss" title="${esc(m && m.note ? m.note : 'Brak promocji w gazetce')}">—</td>`;
                           const c = classifyCondition(m.matched_deal.conditions);
                           const cls = chosenStore[i] === s.store ? 'chosen' : (Math.abs(m.calculated_price - rowMin[i]) < 0.005 ? 'best' : '');
                           const tip = `${m.matched_deal.name}${m.matched_deal.conditions ? ' — ' + m.matched_deal.conditions : ''}`;
@@ -923,6 +966,11 @@
         t.disabled = true;
       }
       else if (t.dataset.q2) { input.value = t.dataset.q2; runSearch(); }
+      else if (t.dataset.bulk) {
+        $('basketInput').value = listWithQuantity(state.basket.items_requested, Number(t.dataset.bulk), t.dataset.n);
+        updateListCount();
+        runBasket();
+      }
       else if (t.dataset.retry) { t.dataset.retry === 'basket' ? runBasket({ push: false }) : runSearch({ push: false }); }
     });
     $('resultsInner').addEventListener('change', (e) => {

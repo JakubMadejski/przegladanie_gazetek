@@ -276,6 +276,92 @@ class TestMatching(unittest.TestCase):
         self.assertTrue(are_comparable(deal("Kawa mielona 500 g"), deal("Kawa mielona Lavazza 400 g")))
 
 
+class TestWeightAndQuantityRules(unittest.TestCase):
+    """Towar na wagę, promocje 'przy zakupie N szt.' i produkty pochodne ('nuggetsy z kurczaka')."""
+
+    @staticmethod
+    def raw(name, promo, raw_text="", unit_price=None, conditions=None, regular=None):
+        from extractor.parser import DealParser
+        return DealParser.parse_raw_deal(
+            {"name": name, "promo_price": promo, "raw_text": raw_text or name, "unit_price": unit_price,
+             "conditions": conditions, "regular_price": regular},
+            leaflet_id="t", store=StoreName.LIDL)
+
+    def test_sold_by_weight_prices(self):
+        # Biedronka: cena za kg, w nazwie przeliczenie na 100 g — nie 169,90 zł/kg
+        d = self.raw("Polskie pomidory malinowe układane na wagę 1,70 zł/100 g", 16.99)
+        self.assertTrue(d.sold_by_weight)
+        self.assertEqual(d.unit_price, 16.99)
+        self.assertEqual(d.name, "Polskie pomidory malinowe układane na wagę")
+        # Lidl: ryba za 100 g
+        d = self.raw("Polski świeży karp, płat ze skórą 100 g", 1.79,
+                     raw_text="Polski świeży karp, płat ze skórą 100 g cena przed obniżką: 6,49/100 g")
+        self.assertTrue(d.sold_by_weight)
+        self.assertEqual(d.unit_price, 17.9)
+        # Biedronka: cena za 100 g z ceną za kg obok
+        d = self.raw("Filet z mintaja bez skóry Marinero", 4.39, raw_text="/100 g Filet z mintaja 43,90 zł/kg", unit_price=43.9)
+        self.assertTrue(d.sold_by_weight)
+        self.assertEqual(d.unit_price, 43.9)
+        # Dino: samo "kg" w nazwie
+        d = self.raw("Filet nacinany z karpia Polski Karp kg", 39.95)
+        self.assertTrue(d.sold_by_weight)
+        self.assertEqual((d.unit, d.unit_price), ("kg", 39.95))
+        # Pakowane: zostają pakowane, nawet z ceną za 100 g na metce
+        self.assertFalse(self.raw("Margaryna Flora, 1 kg", 12.59, raw_text="Margaryna Flora, 1 kg 1,26 zł/100 g").sold_by_weight)
+        self.assertFalse(self.raw("Czekolada gorzka Meltié, 100 g", 4.89, raw_text="Czekolada, 100 g 48,90 zł/kg").sold_by_weight)
+
+    def agent_with(self, deals):
+        from models import Leaflet
+        path = Path("/tmp/test_gazetki_rules.db")
+        if path.exists():
+            path.unlink()
+        self.addCleanup(lambda: path.exists() and path.unlink())
+        db = Database(db_path=path)
+        for store in {d.store for d in deals}:
+            db.replace_store_data(store, [Leaflet(id=f"t_{store.value}", store=store, title="t", source_url="x")],
+                                  [d for d in deals if d.store == store])
+        return DealHunterAgent(db=db)
+
+    def deal(self, store, name, promo, conditions=None, regular=None, raw_text=""):
+        d = self.raw(name, promo, raw_text=raw_text, conditions=conditions, regular=regular)
+        return d.model_copy(update={"store": store, "leaflet_id": f"t_{store.value}", "id": f"{store.value}_{name}_{promo}"})
+
+    def test_multi_buy_price_needs_that_quantity(self):
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "PILOS Masło ekstra 82% 200 g", 1.99, "przy zakupie 3 szt.", regular=4.99),
+            self.deal(StoreName.DINO, "Masło ekstra 82% Polskie 200g", 4.29),
+        ])
+        # Jedno masło: cena 1,99 zł nie obowiązuje — plan bierze Dino, a Lidl to podpowiedź "kup 3 szt."
+        p = agent.compare_basket(agent.parse_customer_query_to_items("masło")).plan[0]
+        self.assertEqual(p.choice.store, StoreName.DINO)
+        self.assertEqual((p.bulk_tip.store, p.bulk_tip.quantity, p.bulk_tip.total), (StoreName.LIDL, 3, 5.97))
+        # Trzy masła: promocja działa
+        p = agent.compare_basket(agent.parse_customer_query_to_items("3x masło")).plan[0]
+        self.assertEqual((p.choice.store, p.choice.calculated_price), (StoreName.LIDL, 5.97))
+        self.assertIsNone(p.bulk_tip)
+
+    def test_weighed_goods_priced_per_kg(self):
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Polski świeży karp, płat ze skórą 100 g", 1.79,
+                      raw_text="Polski świeży karp, płat ze skórą 100 g 6,49/100 g", regular=6.49),
+            self.deal(StoreName.DINO, "Filet nacinany z karpia Polski Karp kg", 39.95),
+        ])
+        p = agent.compare_basket(agent.parse_customer_query_to_items("karp")).plan[0]
+        self.assertEqual((p.choice.store, p.choice.calculated_price, p.choice.amount), (StoreName.LIDL, 17.9, "1 kg"))
+        self.assertEqual([a.store for a in p.alternatives], [StoreName.DINO])   # "filet z karpia" to też karp
+        p = agent.compare_basket(agent.parse_customer_query_to_items("500 g karpia")).plan[0]
+        self.assertAlmostEqual(p.choice.calculated_price, 8.95)
+
+    def test_derived_products_do_not_match(self):
+        agent = self.agent_with([
+            self.deal(StoreName.BIEDRONKA, "Nuggetsy z kurczaka panierowane Yeemy, 300 g", 7.99),
+            self.deal(StoreName.LIDL, "RZEŹNIK Polski kurczak - filety z piersi, XXL 1 kg", 12.99),
+        ])
+        p = agent.compare_basket(agent.parse_customer_query_to_items("kurczak")).plan[0]
+        self.assertEqual(p.choice.store, StoreName.LIDL)
+        self.assertFalse(p.alternatives)
+
+
 class TestSync(unittest.TestCase):
     def test_sync_replaces_store_data_and_keeps_it_on_failure(self):
         from scrapers.base import BaseScraper
