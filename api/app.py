@@ -7,7 +7,6 @@ from pathlib import Path
 from db.database import Database
 from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA
 from agent.deal_hunter import DealHunterAgent
-from scrapers.manager import ScraperManager
 
 app = FastAPI(
     title="GazetkoAgent API",
@@ -26,11 +25,7 @@ app.add_middleware(
 
 db = Database()
 agent = DealHunterAgent(db=db)
-scraper_manager = ScraperManager(db=db)
-
-# Upewniamy się, że baza jest zainicjalizowana danymi
-if db.get_stats()["deals_count"] == 0:
-    scraper_manager.sync_all()
+# Gazetki pobiera się ręcznie: python -m cli.main sync (API nie ściąga niczego samo)
 
 
 class BasketRequest(BaseModel):
@@ -43,7 +38,7 @@ def get_stats():
     """Zwraca statystyki bazy danych i podsumowanie sklepów."""
     stats = db.get_stats()
     stores_info = []
-    for s_name in scraper_manager.scrapers.keys():
+    for s_name in [s for s in StoreName if s.value in stats["store_counts"]]:
         meta = STORE_METADATA.get(s_name)
         count = stats["store_counts"].get(s_name.value, 0)
         validity = stats["store_validity"].get(s_name.value, {})
@@ -108,19 +103,6 @@ def compare_basket(request: BasketRequest):
                     break
 
     return agent.compare_basket(items, stores=target_stores)
-
-
-@app.post("/api/sync")
-def sync_leaflets():
-    """Wymusza odświeżenie bazy gazetek ze scraperów."""
-    results = scraper_manager.sync_all()
-    stats = db.get_stats()
-    return {
-        "status": "success",
-        "synced": results,
-        "total_deals": stats["deals_count"],
-        "total_leaflets": stats["leaflets_count"]
-    }
 
 
 # Wbudowany frontend HTML serwowany bezpośrednio z Maca mini

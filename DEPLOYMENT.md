@@ -1,6 +1,6 @@
 # 🖥️ Wdrożenie: Mac mini M2 (Server) + Domena na home.pl
 
-Twoja konfiguracja sprzętowa (**Mac mini z procesorem M2 i 24 GB RAM**, włączony 24/7) to idealny, potężny i darmowy serwer pod ten projekt. Zamiast płacić 100–300 zł miesięcznie za chmurę AWS czy dedykowany VPS, Mac mini bez trudu obsłuży scraping, indeksowanie bazy, modele AI oraz serwer FastAPI.
+Twoja konfiguracja sprzętowa (**Mac mini z procesorem M2 i 24 GB RAM**, włączony 24/7) to idealny, potężny i darmowy serwer pod ten projekt. Zamiast płacić 100–300 zł miesięcznie za chmurę AWS czy dedykowany VPS, Mac mini bez trudu obsłuży pobieranie gazetek, darmowy OCR (Apple Vision), bazę i serwer FastAPI.
 
 ---
 
@@ -21,9 +21,9 @@ Twoja konfiguracja sprzętowa (**Mac mini z procesorem M2 i 24 GB RAM**, włącz
     │    - Web UI (Single Page App)           │
     │    - REST API (/api/basket, /api/search)│
     │                                         │
-    │  • Scheduler (06:00 rano)               │
+    │  • python -m cli.main sync (ręcznie)    │
     │    - Pobieranie świeżych gazetek        │
-    │    - Ekstrakcja i aktualizacja bazy     │
+    │    - OCR (Apple Vision) i zapis do bazy │
     │                                         │
     │  • Baza danych (SQLite + FTS5)          │
     └─────────────────────────────────────────┘
@@ -33,7 +33,14 @@ Twoja konfiguracja sprzętowa (**Mac mini z procesorem M2 i 24 GB RAM**, włącz
 
 ## 🚀 Krok 1: Uruchomienie usług na Macu mini jako procesy w tle
 
-Przygotowany skrypt `deploy/setup_mac_mini.sh` konfiguruje natywne usługi systemowe macOS (`launchd`). Dzięki temu serwer API i poranny scheduler działają w tle i **uruchamiają się automatycznie nawet po restarcie komputera**.
+Przygotowany skrypt `deploy/setup_mac_mini.sh` konfiguruje natywne usługi systemowe macOS (`launchd`). Dzięki temu serwer API działa w tle i **uruchamia się automatycznie nawet po restarcie komputera**.
+
+Gazetki pobierasz ręcznie, kiedy chcesz (np. w poniedziałek i czwartek, gdy sklepy wypuszczają nowe):
+
+```bash
+.venv/bin/python -m cli.main sync            # wszystkie sklepy
+.venv/bin/python -m cli.main sync lidl dino  # wybrane sklepy
+```
 
 ```bash
 # Wejdź do katalogu projektu
@@ -44,7 +51,6 @@ cd ~/Desktop/Prokjekty_github/przegladanie_gazetek
 
 # Włącz usługi w systemie macOS
 launchctl load ~/Library/LaunchAgents/com.gazetkoagent.api.plist
-launchctl load ~/Library/LaunchAgents/com.gazetkoagent.scheduler.plist
 ```
 
 Sprawdzenie w przeglądarce na Macu: wejdź na [http://localhost:8000](http://localhost:8000) – zobaczysz działającą aplikację!

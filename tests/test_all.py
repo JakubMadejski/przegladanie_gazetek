@@ -11,6 +11,9 @@ from extractor.normalizer import (
 )
 from agent.deal_hunter import DealHunterAgent
 from scrapers.manager import ScraperManager
+from scrapers.snapshot import snapshot_scrapers
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "snapshots"
 
 
 class TestNormalizer(unittest.TestCase):
@@ -49,7 +52,7 @@ class TestDatabaseAndAgent(unittest.TestCase):
         if self.db_path.exists():
             self.db_path.unlink()
         self.db = Database(db_path=self.db_path)
-        ScraperManager(db=self.db).sync_all()
+        ScraperManager(db=self.db, scrapers=snapshot_scrapers(FIXTURES)).sync_all()
         self.agent = DealHunterAgent(db=self.db)
 
     def tearDown(self):
@@ -148,8 +151,11 @@ class TestDatabaseAndAgent(unittest.TestCase):
 
     def test_fastapi_endpoints(self):
         from fastapi.testclient import TestClient
-        from api.app import app
-        client = TestClient(app)
+        import api.app as api_module
+        # API na bazie testowej, nie na prawdziwych danych użytkownika
+        api_module.db = self.db
+        api_module.agent = DealHunterAgent(db=self.db)
+        client = TestClient(api_module.app)
         
         # Test stats
         res = client.get("/api/stats")
@@ -171,6 +177,87 @@ class TestDatabaseAndAgent(unittest.TestCase):
         res = client.get("/")
         self.assertEqual(res.status_code, 200)
         self.assertIn("GazetkoAgent", res.text)
+
+
+class TestLeafletParser(unittest.TestCase):
+    """Parser ofert z OCR — na sztucznej stronie, więc działa bez macOS/Vision."""
+
+    @staticmethod
+    def page(lines):
+        from extractor.ocr import OcrLine, OcrPage
+        return OcrPage(1000, 1400, [OcrLine(x, y, w, h, t, 1.0) for x, y, w, h, t in lines])
+
+    def test_extracts_product_price_and_conditions(self):
+        from extractor.leaflet_parser import extract_offers
+        page = self.page([
+            (60, 100, 300, 30, "PILOS Masło ekstra 82%"),
+            (60, 135, 120, 30, "200 g"),
+            (60, 170, 200, 30, "1 kg = 9,95 zł"),
+            (60, 205, 330, 30, "Cena przed obniżką: 4,99 zł"),
+            (60, 240, 260, 30, "z aplikacją Lidl Plus"),
+            (420, 120, 160, 90, "199"),
+            (60, 700, 280, 30, "Jakiś tekst reklamowy"),
+        ])
+        offers = extract_offers(page, "Lidl")
+        self.assertEqual(len(offers), 1)
+        o = offers[0]
+        self.assertIn("Masło", o["name"])
+        self.assertAlmostEqual(o["promo_price"], 1.99)
+        self.assertAlmostEqual(o["regular_price"], 4.99)
+        self.assertIn("Lidl Plus", o["conditions"])
+
+    def test_fixes_misread_cents_with_unit_price(self):
+        from extractor.leaflet_parser import extract_offers
+        page = self.page([
+            (60, 100, 300, 30, "Makaron Lubella"),
+            (60, 135, 300, 30, "400 g; 17,48 zł/kg"),
+            (420, 100, 160, 90, "622"),
+        ])
+        offers = extract_offers(page, "Żabka")
+        self.assertEqual([o["promo_price"] for o in offers], [6.99])
+
+    def test_page_date_range(self):
+        from datetime import date
+        from extractor.leaflet_parser import page_date_range
+        page = self.page([(10, 10, 400, 30, "ŚRODA - SOBOTA 30.12-02.01")])
+        self.assertEqual(page_date_range(page, ref=date(2026, 12, 28)), (date(2026, 12, 30), date(2027, 1, 2)))
+
+    def test_dino_payload_decoding(self):
+        from scrapers.dino import decode_payload
+        raw = [{"data": 1}, ["ShallowReactive", 2], {"leaflets-list": 3}, {"standard": 4}, [5], {"id": 6, "name": 7}, 383, "Gazetka 51"]
+        self.assertEqual(decode_payload(raw), {"data": {"leaflets-list": {"standard": [{"id": 383, "name": "Gazetka 51"}]}}})
+
+
+class TestSync(unittest.TestCase):
+    def test_sync_replaces_store_data_and_keeps_it_on_failure(self):
+        from scrapers.base import BaseScraper
+        from models import Leaflet
+
+        class FakeScraper(BaseScraper):
+            def __init__(self, names):
+                super().__init__(StoreName.DINO)
+                self.names = names
+
+            def fetch_leaflets(self):
+                return [Leaflet(id="dino_x", store=StoreName.DINO, title="x", source_url="")]
+
+            def fetch_deals_for_leaflet(self, leaflet):
+                return [ProductDeal(id=f"d{i}", leaflet_id=leaflet.id, store=StoreName.DINO, name=n,
+                                    normalized_name=strip_accents(n), promo_price=1.0)
+                        for i, n in enumerate(self.names)]
+
+        db_path = Path("/tmp/test_gazetki_sync.db")
+        db_path.unlink(missing_ok=True)
+        db = Database(db_path=db_path)
+        try:
+            ScraperManager(db=db, scrapers={StoreName.DINO: FakeScraper(["Masło", "Mleko"])}).sync_all()
+            ScraperManager(db=db, scrapers={StoreName.DINO: FakeScraper(["Chleb"])}).sync_all()
+            self.assertEqual([d.name for d in db.get_deals_by_store(StoreName.DINO)], ["Chleb"])
+            res = ScraperManager(db=db, scrapers={StoreName.DINO: FakeScraper([])}).sync_all()
+            self.assertIn("error", res["Dino"])
+            self.assertEqual(len(db.get_deals_by_store(StoreName.DINO)), 1)
+        finally:
+            db_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

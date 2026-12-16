@@ -1,7 +1,7 @@
 import re
 from typing import Dict, List, Optional, Tuple
 from db.database import Database, normalize_polish_text
-from extractor.normalizer import extract_unit_and_quantity
+from extractor.normalizer import extract_unit_and_quantity, strip_accents
 from models import (
     BasketItemRequest,
     CustomerBasketComparison,
@@ -120,6 +120,16 @@ class DealHunterAgent:
                     deals = self.db.search_deals(w, limit=500)
                     if deals:
                         break
+        # Nazwa w gazetce zaczyna się od rodzaju produktu (czasem po marce): "jajka" to "Jaja z chowu...",
+        # a nie "Majonez ... z żółtkami jaj". Jeśli są oferty z tym słowem na początku nazwy — tylko one.
+        stems = [strip_accents(w)[:max(3, len(w) - 2)] for w in item.query.split() if len(w) > 2]
+        if stems:
+            def head_match(d: ProductDeal) -> bool:
+                head = strip_accents(d.normalized_name or d.name).split()[:4]
+                return all(any(t.startswith(s) for t in head) for s in stems)
+            heads = [d for d in deals if head_match(d)]
+            if heads:
+                deals = heads
         return deals
 
     @staticmethod
@@ -185,15 +195,9 @@ class DealHunterAgent:
     def compare_basket(self, items: List[BasketItemRequest], stores: Optional[List[StoreName]] = None) -> CustomerBasketComparison:
         """Porównuje łączny koszt koszyka zakupowego we wszystkich sklepach."""
         if stores is None:
-            stores = [
-                StoreName.BIEDRONKA,
-                StoreName.LIDL,
-                StoreName.AUCHAN,
-                StoreName.ZABKA,
-                StoreName.DINO,
-                StoreName.KAUFLAND,
-                StoreName.CARREFOUR
-            ]
+            # Tylko sklepy, których oferty są w bazie
+            present = self.db.get_stats()["store_counts"]
+            stores = [s for s in StoreName if s.value in present]
 
         store_summaries = []
 
@@ -250,14 +254,26 @@ class DealHunterAgent:
 
         # Generowanie rekomendacji tekstowej
         if best_store_summary and len(store_summaries) > 1:
-            sorted_all = sorted(store_summaries, key=lambda s: s.total_cost)
-            runner_up = sorted_all[1] if len(sorted_all) > 1 else None
+            # Porównujemy tylko ze sklepami, które mają tyle samo pozycji z listy (inaczej to nie "ten sam koszyk")
+            same_coverage = sorted(
+                (s for s in store_summaries
+                 if s is not best_store_summary and s.items_found == best_store_summary.items_found),
+                key=lambda s: s.total_cost,
+            )
+            runner_up = same_coverage[0] if same_coverage else None
             diff = round(runner_up.total_cost - best_store_summary.total_cost, 2) if runner_up else 0.0
             
             rec_parts = [
                 f"**Najbardziej opłaca się zrobić zakupy w sieci {best_store_name.value}!**",
                 f"Łączny koszt Twojego koszyka wyniesie: **{lowest_total:.2f} zł** (oszczędzasz ok. {best_store_summary.savings_vs_regular:.2f} zł w stosunku do cen regularnych)."
             ]
+            if best_store_summary.items_found < best_store_summary.items_total:
+                missing = [m.requested_query for m in best_store_summary.matched_deals if not m.found]
+                rec_parts.append(
+                    f"Żaden sklep nie ma w gazetce wszystkich pozycji — tu znaleziono "
+                    f"{best_store_summary.items_found} z {best_store_summary.items_total}"
+                    + (f" (brakuje: {', '.join(missing)})." if missing else ".")
+                )
             if runner_up and diff > 0:
                 rec_parts.append(f"W sieci {runner_up.store.value} ten sam koszyk kosztowałby **{runner_up.total_cost:.2f} zł** (o {diff:.2f} zł drożej).")
 

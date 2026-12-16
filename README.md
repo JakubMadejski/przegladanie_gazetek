@@ -1,6 +1,6 @@
 # 🛒 GazetkoAgent - Inteligentny Asystent Zakupowy & Analizator Gazetek
 
-Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci handlowych w Polsce (**Biedronka**, **Lidl**, **Auchan** i kolejne). Agent potrafi interpretować zapytania w języku naturalnym, porównywać ceny pojedynczych produktów oraz optymalizować całe koszyki zakupowe, uwzględniając warunki specjalne (np. karty lojalnościowe, wielopaki, limity).
+Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci handlowych w Polsce (**Biedronka**, **Lidl**, **Dino**, **Żabka**). Agent potrafi interpretować zapytania w języku naturalnym, porównywać ceny pojedynczych produktów oraz optymalizować całe koszyki zakupowe, uwzględniając warunki specjalne (np. karty lojalnościowe, wielopaki, limity).
 
 ---
 
@@ -56,10 +56,24 @@ python -m cli.main "Gdzie najtaniej kupię schab, olej i 10 jajek?"
 python -m cli.main chat
 ```
 
-#### 🔄 Synchronizacja danych i gazetek
+#### 🔄 Pobranie aktualnych gazetek (ręcznie, za darmo)
 ```bash
-python -m cli.main sync
+python -m cli.main sync              # wszystkie sklepy
+python -m cli.main sync biedronka    # jeden sklep
 ```
+
+Skąd są dane:
+
+| Sklep | Źródło | Jak czytamy oferty |
+|---|---|---|
+| Lidl | lidl.pl → API gazetek (leaflets.schwarz) | OCR stron (Apple Vision) |
+| Biedronka | biedronka.pl/gazetki → leaflet-api | OCR stron (Apple Vision) |
+| Dino | marketdino.pl (dane strony z produktami i cenami) | gotowe dane, OCR tylko dla warunków promocji |
+| Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR stron (Apple Vision) |
+
+Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), a Auchan nie udostępnia gazetek w formie do odczytu — tych sklepów nie ma.
+
+OCR działa lokalnie na macOS (framework Vision przez `pyobjc`), bez kluczy API i opłat. Strony gazetek i wyniki OCR są zapisywane w `data/leaflets/`, więc ponowny sync tej samej gazetki nie pobiera ich drugi raz. OCR nie jest nieomylny: ceny są sprawdzane rachunkiem gramatura × cena za kg/l, ale pojedyncze pomyłki w nazwach i cenach się zdarzają.
 
 ---
 
@@ -83,6 +97,8 @@ python -m unittest tests/test_all.py -v
 │   └── database.py        # FTS5, indeksy, normalizacja tekstu polskiego
 ├── extractor/             # Silnik parsowania i normalizacji ofert
 │   ├── normalizer.py      # Wykrywanie cen, gramatur, kategorii, warunków
+│   ├── ocr.py             # Darmowy OCR stron (Apple Vision, macOS)
+│   ├── leaflet_parser.py  # Z tekstu OCR → produkty, ceny, warunki promocji
 │   └── parser.py          # Konwersja surowych danych do ProductDeal
 ├── models/                # Modele domenowe Pydantic
 │   ├── store.py           # Sieci sklepów i metadane
@@ -90,12 +106,15 @@ python -m unittest tests/test_all.py -v
 │   └── product.py         # Oferty, koszyk, dopasowania
 ├── scrapers/              # Moduły pobierające gazetki
 │   ├── base.py            # Interfejs BaseScraper
-│   ├── biedronka.py       # Scraper Biedronki
-│   ├── lidl.py            # Scraper Lidla
-│   ├── auchan.py          # Scraper Auchan
-│   └── manager.py         # Koordynator synchronizacji
-├── data/                  # Magazyn danych (baza sqlite, snapshoty JSON)
-└── tests/                 # Automatyczne testy integracyjne
+│   ├── common.py          # HTTP, pobieranie stron, OCR → oferty
+│   ├── biedronka.py       # Biedronka
+│   ├── lidl.py            # Lidl
+│   ├── dino.py            # Dino
+│   ├── zabka.py           # Żabka
+│   ├── snapshot.py        # Dane z pliku JSON (testy)
+│   └── manager.py         # Synchronizacja: podmiana ofert sklepu w bazie
+├── data/                  # Baza SQLite i pobrane strony gazetek (poza gitem)
+└── tests/                 # Testy (dane przykładowe w tests/fixtures/snapshots)
 ```
 
 ---

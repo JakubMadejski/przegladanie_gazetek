@@ -1,14 +1,14 @@
-import json
+"""Lidl: lista gazetek z lidl.pl, strony z API leaflets.schwarz, oferty z OCR stron."""
+import re
 from datetime import date
-from pathlib import Path
 from typing import List
-import httpx
-from bs4 import BeautifulSoup
-from models import Leaflet, ProductDeal, StoreName
-from extractor.parser import DealParser
-from .base import BaseScraper
 
-SNAPSHOT_PATH = Path(__file__).resolve().parent.parent / "data" / "snapshots" / "lidl.json"
+from models import Leaflet, ProductDeal, StoreName
+from .base import BaseScraper
+from .common import get_json, get_text, http_client, is_current, ocr_leaflet
+
+LIST_URL = "https://www.lidl.pl/c/nasze-gazetki/s10008614"
+FLYER_API = "https://endpoints.leaflets.schwarz/v4/flyer?flyer_identifier={slug}&region_id=0&region_code=0"
 
 
 class LidlScraper(BaseScraper):
@@ -16,64 +16,38 @@ class LidlScraper(BaseScraper):
         super().__init__(store=StoreName.LIDL)
 
     def fetch_leaflets(self) -> List[Leaflet]:
-        """Próbuje pobrać gazetki online z Lidla, z fallbackiem do lokalnego snapshotu."""
-        try:
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-                "Accept-Language": "pl-PL,pl;q=0.9",
-            }
-            with httpx.Client(headers=headers, timeout=5.0) as client:
-                r = client.get("https://www.lidl.pl")
-                if r.status_code == 200:
-                    soup = BeautifulSoup(r.text, "html.parser")
-                    leaflets = []
-                    for idx, a in enumerate(soup.find_all("a", href=True)):
-                        href = a["href"]
-                        if "gazetk" in href.lower():
-                            title = a.get_text(" ", strip=True) or f"Lidl Gazetka {idx+1}"
-                            leaflets.append(
-                                Leaflet(
-                                    id=f"lidl_web_{idx+1}",
-                                    store=self.store,
-                                    title=title,
-                                    source_url="https://www.lidl.pl" + href if href.startswith("/") else href,
-                                    valid_from=date.today(),
-                                    pages_count=30
-                                )
-                            )
-                    if leaflets:
-                        return leaflets[:3]
-        except Exception:
-            pass
-
-        return self._load_snapshot_leaflets()
+        leaflets = []
+        with http_client() as client:
+            html = get_text(client, LIST_URL)
+            # Tylko gazetki spożywcze — katalogi (zabawki, alkohole, przemysłówka) pomijamy
+            slugs = sorted({s for s in re.findall(r"/gazetki/([a-z0-9-]+)/", html) if "katalog" not in s})
+            for slug in slugs:
+                flyer = get_json(client, FLYER_API.format(slug=slug)).get("flyer") or {}
+                if flyer.get("name") != "Gazetka":
+                    continue
+                valid_from = _date(flyer.get("offerStartDate") or flyer.get("startDate"))
+                valid_to = _date(flyer.get("offerEndDate") or flyer.get("endDate"))
+                if not is_current(valid_to):
+                    continue
+                pages = flyer.get("pages") or []
+                leaflets.append(Leaflet(
+                    id=f"lidl_{slug}",
+                    store=self.store,
+                    title=f"Lidl gazetka od {valid_from:%d.%m}" if valid_from else "Lidl gazetka",
+                    valid_from=valid_from,
+                    valid_to=valid_to,
+                    cover_image_url=flyer.get("thumbnailUrl"),
+                    source_url=flyer.get("flyerUrlAbsolute") or LIST_URL,
+                    pdf_url=flyer.get("pdfUrl"),
+                    page_urls=[p.get("zoom") or p.get("image") for p in pages],
+                    pages_count=len(pages),
+                ))
+        return leaflets
 
     def fetch_deals_for_leaflet(self, leaflet: Leaflet) -> List[ProductDeal]:
-        return self._load_snapshot_deals(leaflet.id)
+        with http_client() as client:
+            return ocr_leaflet(client, leaflet, [(i, u) for i, u in enumerate(leaflet.page_urls, 1) if u])
 
-    def _load_snapshot_leaflets(self) -> List[Leaflet]:
-        if not SNAPSHOT_PATH.exists():
-            return []
-        with open(SNAPSHOT_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        ld = data.get("leaflet", {})
-        return [
-            Leaflet(
-                id=ld["id"],
-                store=self.store,
-                title=ld["title"],
-                valid_from=date.fromisoformat(ld["valid_from"]) if ld.get("valid_from") else None,
-                valid_to=date.fromisoformat(ld["valid_to"]) if ld.get("valid_to") else None,
-                source_url=ld["source_url"],
-                pages_count=ld.get("pages_count", 0)
-            )
-        ]
 
-    def _load_snapshot_deals(self, leaflet_id: str) -> List[ProductDeal]:
-        if not SNAPSHOT_PATH.exists():
-            return []
-        with open(SNAPSHOT_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        raw_deals = data.get("deals", [])
-        return DealParser.parse_deal_list(raw_deals, leaflet_id=leaflet_id, store=self.store)
-
+def _date(s):
+    return date.fromisoformat(s[:10]) if s else None

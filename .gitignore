@@ -48,8 +48,6 @@ secrets.json
 
 # Data / Caches
 data/*
-!data/snapshots/
-!data/snapshots/*.json
 cache/
 downloads/
 temp/

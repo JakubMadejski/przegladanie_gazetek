@@ -8,13 +8,14 @@ from agent.deal_hunter import DealHunterAgent
 from db.database import Database
 from scrapers.manager import ScraperManager
 from models import STORE_METADATA
+from extractor.normalizer import strip_accents
 
 console = Console()
 
 
 def print_banner():
     banner = Text("🛒 GazetkoAgent - Inteligentny Asystent Zakupowy AI 🛒", style="bold green on black")
-    console.print(Panel(banner, subtitle="Biedronka • Lidl • Auchan • Dino • Carrefour", border_style="cyan"))
+    console.print(Panel(banner, subtitle="Biedronka • Lidl • Dino • Żabka", border_style="cyan"))
 
 
 def handle_search(query: str, agent: DealHunterAgent):
@@ -89,14 +90,26 @@ def handle_basket(query: str, agent: DealHunterAgent):
     console.print(Panel(comparison.recommendation, title="Rekomendacja Agenta", border_style="green"))
 
 
-def handle_sync():
-    console.print("[bold yellow]🔄 Pobieranie i synchronizacja najświeższych gazetek...[/bold yellow]")
+def handle_sync(store_names=None):
+    console.print("[bold yellow]🔄 Pobieram aktualne gazetki (strony + OCR, może potrwać kilka minut)...[/bold yellow]")
     sm = ScraperManager()
-    results = sm.sync_all()
-    for store, res in results.items():
-        console.print(f"  ✅ [cyan]{store}[/cyan]: zaktualizowano {res['leaflets']} gazetek, {res['deals']} ofert promocyjnych")
+    stores = None
+    if store_names:
+        by_name = {strip_accents(s.value): s for s in sm.scrapers}
+        stores = [by_name[strip_accents(n)] for n in store_names if strip_accents(n) in by_name]
+        if not stores:
+            console.print(f"[red]Nieznany sklep. Dostępne: {', '.join(s.value for s in sm.scrapers)}[/red]")
+            return
+
+    def report(store, res):
+        if "error" in res:
+            console.print(f"  ❌ [cyan]{store.value}[/cyan]: {res['error']}")
+        else:
+            console.print(f"  ✅ [cyan]{store.value}[/cyan]: {res['leaflets']} gazetek, {res['deals']} ofert")
+
+    sm.sync_all(stores, on_result=report)
     stats = sm.db.get_stats()
-    console.print(f"\n[bold green]Sukces![/bold green] Łącznie w bazie: {stats['deals_count']} promocji z {stats['leaflets_count']} gazetek.")
+    console.print(f"\n[bold green]Gotowe.[/bold green] W bazie: {stats['deals_count']} ofert z {stats['leaflets_count']} gazetek.")
 
 
 def interactive_chat(agent: DealHunterAgent):
@@ -121,19 +134,20 @@ def main():
     db = Database()
     agent = DealHunterAgent(db=db)
 
-    # Upewniamy się, że baza nie jest pusta przy pierwszym uruchomieniu
+    command = sys.argv[1].lower() if len(sys.argv) > 1 else ""
+    if command == "sync":
+        handle_sync(sys.argv[2:])
+        return
+
     if db.get_stats()["deals_count"] == 0:
-        ScraperManager(db=db).sync_all()
+        console.print("[yellow]Baza jest pusta. Najpierw pobierz gazetki:[/yellow] python -m cli.main sync")
+        return
 
     if len(sys.argv) < 2:
         interactive_chat(agent)
         return
 
-    command = sys.argv[1].lower()
-
-    if command == "sync":
-        handle_sync()
-    elif command == "search":
+    if command == "search":
         if len(sys.argv) < 3:
             console.print("[red]Użycie: python -m cli.main search \"nazwa_produktu\"[/red]")
             return

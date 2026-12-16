@@ -1,47 +1,89 @@
-from typing import Dict, List, Optional
+import logging
+import shutil
+from typing import Callable, Dict, Iterable, List, Optional
+
 from db.database import Database
-from models import Leaflet, ProductDeal, StoreName
+from models import Leaflet, StoreName
 from .base import BaseScraper
-from .biedronka import BiedronkaScraper
-from .lidl import LidlScraper
-from .auchan import AuchanScraper
-from .generic_store import GenericStoreScraper
+from .common import dedupe
+
+log = logging.getLogger(__name__)
+
+
+def live_scrapers() -> Dict[StoreName, BaseScraper]:
+    """Sklepy, których gazetki da się pobrać za darmo i bez obchodzenia zabezpieczeń.
+
+    Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), Auchan nie publikuje
+    gazetek w formie możliwej do odczytania bez przeglądarki — dlatego ich tu nie ma.
+    """
+    from .biedronka import BiedronkaScraper
+    from .dino import DinoScraper
+    from .lidl import LidlScraper
+    from .zabka import ZabkaScraper
+
+    return {
+        StoreName.BIEDRONKA: BiedronkaScraper(),
+        StoreName.LIDL: LidlScraper(),
+        StoreName.DINO: DinoScraper(),
+        StoreName.ZABKA: ZabkaScraper(),
+    }
+
+
+def prune_leaflet_files(store: StoreName, current: List[Leaflet]) -> None:
+    """Usuwa z data/leaflets strony gazetek, których sklep już nie publikuje."""
+    from .common import LEAFLETS_DIR, leaflet_dir
+
+    keep = {leaflet_dir(l) for l in current}
+    store_dir = leaflet_dir(Leaflet(id="x", store=store, title="", source_url="")).parent
+    if not store_dir.is_dir() or store_dir.parent != LEAFLETS_DIR:
+        return
+    for d in store_dir.iterdir():
+        if d.is_dir() and d not in keep:
+            shutil.rmtree(d)
 
 
 class ScraperManager:
-    """Zarządza pobieraniem gazetek i synchronizacją bazy danych ze wszystkich sklepów."""
+    """Pobiera gazetki ze sklepów i podmienia ich oferty w bazie."""
 
-    def __init__(self, db: Optional[Database] = None):
+    def __init__(self, db: Optional[Database] = None, scrapers: Optional[Dict[StoreName, BaseScraper]] = None):
         self.db = db or Database()
-        self.scrapers: Dict[StoreName, BaseScraper] = {
-            StoreName.BIEDRONKA: BiedronkaScraper(),
-            StoreName.LIDL: LidlScraper(),
-            StoreName.AUCHAN: AuchanScraper(),
-            StoreName.ZABKA: GenericStoreScraper(StoreName.ZABKA, "zabka.json", "https://www.zabka.pl"),
-            StoreName.DINO: GenericStoreScraper(StoreName.DINO, "dino.json", "https://marketdino.pl"),
-            StoreName.KAUFLAND: GenericStoreScraper(StoreName.KAUFLAND, "kaufland.json", "https://www.kaufland.pl"),
-            StoreName.CARREFOUR: GenericStoreScraper(StoreName.CARREFOUR, "carrefour.json", "https://www.carrefour.pl"),
-        }
+        # Sprzątamy pobrane strony tylko przy prawdziwych scraperach (nie w testach)
+        self.prune_files = scrapers is None
+        self.scrapers = scrapers if scrapers is not None else live_scrapers()
 
     def sync_store(self, store: StoreName) -> Dict[str, int]:
         scraper = self.scrapers.get(store)
         if not scraper:
-            raise ValueError(f"Brak scrapera dla sklepu {store}")
-
+            raise ValueError(f"Brak scrapera dla sklepu {store.value}")
         leaflets, deals = scraper.sync_all()
+        deals = dedupe(deals)  # ta sama oferta w dwóch gazetkach sklepu (np. poniedziałkowej i czwartkowej)
+        if not deals:
+            # Nie kasujemy działających danych, gdy źródło chwilowo nic nie zwróciło
+            raise RuntimeError("nie znaleziono żadnych ofert — zostawiam poprzednie dane")
+        self.db.replace_store_data(store, leaflets, deals)
+        if self.prune_files:
+            prune_leaflet_files(store, leaflets)
+        return {"leaflets": len(leaflets), "deals": len(deals)}
 
-        for l in leaflets:
-            self.db.save_leaflet(l)
-
-        self.db.save_deals(deals)
-
-        return {
-            "leaflets": len(leaflets),
-            "deals": len(deals)
-        }
-
-    def sync_all(self) -> Dict[str, Dict[str, int]]:
+    def sync_all(
+        self,
+        stores: Optional[Iterable[StoreName]] = None,
+        on_result: Optional[Callable[[StoreName, Dict], None]] = None,
+    ) -> Dict[str, Dict]:
+        """Synchronizuje sklepy po kolei; błąd jednego sklepu nie zatrzymuje pozostałych."""
         results = {}
-        for store in self.scrapers.keys():
-            results[store.value] = self.sync_store(store)
+        if stores is None:
+            # Sklepy bez scrapera (np. stare dane przykładowe) nie mogą udawać aktualnych ofert
+            for store in StoreName:
+                if store not in self.scrapers:
+                    self.db.replace_store_data(store, [], [])
+        for store in stores or list(self.scrapers):
+            try:
+                res = self.sync_store(store)
+            except Exception as e:
+                log.warning("Synchronizacja %s nieudana: %s", store.value, e, exc_info=log.isEnabledFor(logging.DEBUG))
+                res = {"error": str(e)}
+            results[store.value] = res
+            if on_result:
+                on_result(store, res)
         return results

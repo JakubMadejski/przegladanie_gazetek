@@ -199,6 +199,17 @@ class Database:
                     deal.conditions or ""
                 ))
 
+    def replace_store_data(self, store: StoreName, leaflets: List[Leaflet], deals: List[ProductDeal]):
+        """Zastępuje wszystkie gazetki i oferty sklepu nowymi (stare gazetki znikają z bazy)."""
+        with self._connection() as conn:
+            cur = conn.cursor()
+            cur.execute("DELETE FROM deals_fts WHERE store = ?", (store.value,))
+            cur.execute("DELETE FROM product_deals WHERE store = ?", (store.value,))
+            cur.execute("DELETE FROM leaflets WHERE store = ?", (store.value,))
+        for leaflet in leaflets:
+            self.save_leaflet(leaflet)
+        self.save_deals(deals)
+
     def _get_vocabulary(self) -> Set[str]:
         """Zwraca unikalne słowa z bazy danych do korekty literówek."""
         with self._connection() as conn:
