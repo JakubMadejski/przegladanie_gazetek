@@ -85,7 +85,9 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False)
             d = p.choice.matched_deal
             alts = ", ".join(f"{a.store.value} {a.calculated_price:.2f}" for a in p.alternatives[:2])
             price = f"{p.choice.calculated_price:.2f} zł" + (f"\n[dim]za {p.choice.amount}[/dim]" if p.choice.amount else "")
-            table.add_row(p.item.query, d.name, price, d.conditions or "", alts)
+            qty = p.item.quantity
+            label = (f"{qty:g} {p.item.unit} " if p.item.unit else (f"{qty:g}× " if qty != 1 else "")).replace(".", ",")
+            table.add_row(label + p.item.query, d.name, price, d.conditions or "", alts)
         console.print(table)
 
     if result.not_on_promo:

@@ -164,14 +164,18 @@ class TestDatabaseAndAgent(unittest.TestCase):
         # 'kurczak' nie może zwracać schabu (wspólna marka sklepowa w synonimach)
         self.assertTrue(all("kurczak" in d.name.lower() for d in self.db.search_deals("kruczak", limit=100)))
 
-    def test_basket_weight_quantity_uses_unit_price(self):
-        # '500 g sera' to pół kilograma po cenie za kg, nie 500 opakowań
+    def test_basket_weight_quantity_uses_whole_packs(self):
+        # '500 g sera' to tyle opakowań, ile najbliżej daje pół kilo — nie 500 opakowań i nie 1,25 opakowania
+        from agent.deal_hunter import deal_size
         items = self.agent.parse_customer_query_to_items("500 g sera")
         comparison = self.agent.compare_basket(items)
         for s in comparison.store_summaries:
             m = s.matched_deals[0]
-            if m.found:
-                self.assertAlmostEqual(m.calculated_price, round(m.matched_deal.unit_price * 0.5, 2), places=2)
+            if m.found and not m.matched_deal.sold_by_weight:
+                size = deal_size(m.matched_deal)[1]
+                packs = max(1, int(0.5 / size + 0.5)) if size else 1
+                self.assertEqual(m.packs, packs)
+                self.assertAlmostEqual(m.calculated_price, round(m.matched_deal.promo_price * packs, 2), places=2)
 
     def test_agent_single_item_prompt(self):
         response = self.agent.answer_customer_prompt("Ile kosztuje masło?")
@@ -377,6 +381,52 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         self.assertTrue(agent.db.remove_watch("karp"))
         self.assertEqual(agent.watchlist(), [])
 
+    def test_whole_packs(self):
+        agent = self.agent_with([
+            self.deal(StoreName.BIEDRONKA, "Szynka lub schab wędzone Kraina Wędlin Select", 4.49),
+            self.deal(StoreName.DINO, "Jaja świeże L wolny wybieg Farmio 10szt", 9.99),
+            self.deal(StoreName.DINO, "Mleko UHT 3,2% Wypasione 1l", 2.45),
+        ])
+        plan = agent.compare_basket(agent.parse_customer_query_to_items("20 dkg szynki, 10 jajek, 1,5 l mleka")).plan
+        szynka, jajka, mleko = (p.choice for p in plan)
+        self.assertEqual((szynka.packs, szynka.calculated_price), (1, 4.49))    # nie 200 × 4,49 zł
+        self.assertEqual((jajka.packs, jajka.calculated_price), (1, 9.99))      # 10 jajek to jedno opakowanie
+        self.assertEqual((mleko.packs, mleko.calculated_price), (2, 4.90))      # pół kartonu się nie kupi
+
+    def test_product_is_the_first_noun(self):
+        agent = self.agent_with([
+            self.deal(StoreName.DINO, "Czekolada mleczna z całymi orzechami 220g", 9.49),
+            self.deal(StoreName.LIDL, "BELBAKE Orzechy laskowe siekane 200 g", 12.99),
+        ])
+        p = agent.compare_basket(agent.parse_customer_query_to_items("orzechy")).plan[0]
+        self.assertIn("Orzechy laskowe", p.choice.matched_deal.name)
+        same, others = agent.same_kind("orzechy", agent.db.search_deals("orzechy"))
+        self.assertEqual([d.name[:7] for d in same], ["BELBAKE"])
+        self.assertEqual([d.name[:9] for d in others], ["Czekolada"])
+        # Nic tego rodzaju: wyszukiwarka dostaje wszystko jako "inne produkty ze słowem"
+        same, others = agent.same_kind("mozzarella", [self.deal(StoreName.LIDL, "Minipizza z mozzarellą 160 g", 5.99)])
+        self.assertEqual((len(same), len(others)), (0, 1))
+
+    def test_junk_and_implausible_offers_are_dropped(self):
+        for name in ["WTOREK - CZWARTEK 15.12-17.12", "64% COCOA", "i ZWROCIE 6 szt", "Dwusztuk 2 x 5,99 zł za butelkę", "super mocny"]:
+            self.assertIsNone(self.raw(name, 2.99), name)
+        self.assertIsNone(self.raw("SILVERCREST Mop parowy 2 w 1, 1500 W", 1.29))   # błąd OCR ceny
+        self.assertIsNotNone(self.raw("SILVERCREST Mop parowy 2 w 1, 1500 W", 129.0))
+        self.assertIsNotNone(self.raw("DAWTONA Passata 690 g", 4.99))
+        # Dopiski z gazetki nie są częścią nazwy
+        self.assertEqual(self.raw("Szukaj na standzie LAVAZZA Qualità Oro, kawa mielona 250 g", 28.99).name,
+                         "LAVAZZA Qualità Oro, kawa mielona 250 g")
+
+    def test_counter_prices(self):
+        # Świeża ryba "100 g" to cena z lady za 100 g; limit w kg ma tylko towar na wagę
+        d = self.raw("Polski świeży karp, filet nacinany ze skórą 100 g", 6.99, raw_text="filet 100 g 1 kg = 69,90", unit_price=69.9)
+        self.assertTrue(d.sold_by_weight)
+        self.assertEqual(d.unit_price, 69.9)
+        d = self.raw("Szynka wieprzowa bez kości pakowana próżniowo", 7.99, raw_text="Szynka Limit dzienny 5 kg na kartę MB.")
+        self.assertTrue(d.sold_by_weight)
+        self.assertEqual(d.unit_price, 7.99)
+        self.assertFalse(self.raw("PIKOK Szynka konserwowa 100 g", 4.99, unit_price=49.9).sold_by_weight)
+
     def test_multi_buy_price_needs_that_quantity(self):
         agent = self.agent_with([
             self.deal(StoreName.LIDL, "PILOS Masło ekstra 82% 200 g", 1.99, "przy zakupie 3 szt.", regular=4.99),
@@ -462,8 +512,30 @@ class TestAmountParsing(unittest.TestCase):
             self.assertEqual(parse_amount(text), expected, text)
 
 
+class TestListParsing(unittest.TestCase):
+    def test_commas_and_sizes(self):
+        items = DealHunterAgent(db=None).parse_customer_query_to_items("1,5 l mleka, pampersy 4, mozzarella,chleb")
+        self.assertEqual([(i.quantity, i.unit, i.query) for i in items],
+                         [(1.5, "l", "mleka"), (1.0, None, "pampersy 4"), (1.0, None, "mozzarella"), (1.0, None, "chleb")])
+
+
 class TestTaxonomy(unittest.TestCase):
     """Rodzaj produktu po głównym rzeczowniku nazwy — rozróżnia rzeczy o podobnych nazwach."""
+
+    def test_tricky_names(self):
+        from extractor.taxonomy import classify
+        from extractor.synonyms import expand_search_terms
+        cases = {
+            "Woda Zywiec Zdrój różne rodzaje": "napoje", "Piwo Żywiec 0,5l": "alkohol",
+            "Woda toaletowa Lucca Cipriano, 100 ml": "kosmetyki", "Napój gaz. tonic Jurajski 1,5l": "napoje",
+            "Herbatka grzaniec malinowy Loyd 10x3g": "kawa_herbata", "Grzaniec Galicyjski 0,75l": "alkohol",
+            "Jajko Kinder niespodzianka zawieszka 20g": "slodycze", "Zawieszka do WC Domestos": "chemia",
+            "Orzechy ziemne Felix prażone": "slodycze", "Filety śledziowe w oleju": "ryby_przetw",
+            "Kurczak w sos kurko z kasz bulg Voila!": "dania",
+        }
+        for name, kind in cases.items():
+            self.assertEqual(classify(name), kind, name)
+        self.assertNotIn("woda", expand_search_terms("wodka"))       # wódka i woda mają wspólny rdzeń 'wod'
 
     def test_kinds(self):
         from extractor.taxonomy import classify

@@ -45,7 +45,7 @@ NON_FOOD = {"chemia", "kosmetyki", "dziecko", "zwierzeta", "dom"}
 OVERRIDES: List[Tuple[str, str]] = [
     ("zwierzeta", r"dla (psa|psow|kota|kotow|ptakow|gryzoni)|\bkarma\b|zwirek|whiskas|pedigree|sheba|gourmet gold|friskies"),
     ("alkohol", r"\b(lech|tyskie|zywiec(?!\s+zdr)|desperados|budweiser|budvar|kasztelan|tatra|perla|zlaty|warka|harnas|okocim|"
-                r"heineken|carlsberg|lomza|kozel|porter|aperitivo|martini|grzaniec|spirytus|shot|miod pitny|"
+                r"heineken|carlsberg|lomza|kozel|porter|aperitivo|martini|(?<!herbatka )grzaniec|spirytus|shot|miod pitny|"
                 r"zestaw piw)\b"),
     ("dom", r"\b\d+\s*w\b|silvercrest|parkside|livarno|ernesto|crivit|\bmop\b|odkurzacz|ekspres do kawy|czajnik|toster|blender|"
             r"patelni|garnk|garnek|\blamp|lampki|swiec|znicz|bombk|choinka sztuczn|zabawk|klock|ksiazk|kredki|puzzle|"
@@ -56,12 +56,12 @@ OVERRIDES: List[Tuple[str, str]] = [
             r"torba|uchwyt|mlynek|pierogownic|rekaw do pieczenia|woreczki|wklad olejowy|linek|led\b|rozdzk"),
     ("dziecko", r"pieluszk|pieluch|pantsy|chusteczki nawilzane dla dzieci|bebiko|bebilon|mleko modyfikowane"),
     ("kosmetyki", r"szampon|zel pod prysznic|\bzel do\b|mydl|dezodorant|antyperspirant|krem (do|na)|balsam|pasta do zebow|"
-                  r"szczoteczk|perfum|wody? perfumowan|toaletow(a|e) wod|maszynk|golenia|kosmetyk|odzywka do wlosow|"
+                  r"szczoteczk|perfum|wody? perfumowan|toaletow(a|e) wod|wod(a|y) toaletow|maszynk|golenia|kosmetyk|odzywka do wlosow|"
                   r"lakier do|farba do wlosow|plyn do higieny|podpaski|tampon|patyczki higien|oral-b|colgate|elmex|nivea|"
                   r"rexona|old spice|elseve|gliss|schauma|ziaja|higieny intymnej|wkladki hig|serum|suplement|witamin|"
-                  r"tabletki|tonic"),
-    ("chemia", r"proszek|kapsulki do prania|\bzel do prania|plyn do (naczyn|prania|plukania|mycia|szyb|wc)|plyn uniwersal|"
-               r"papier toaletow|reczniki? papierow|chusteczk|worki na smieci|zawieszk|odswiezacz|tabletki do zmywar|"
+                  r"tabletki|\btonik\b"),
+    ("chemia", r"proszek(?! do pieczenia)(?!.*gellwe)|kapsulki do prania|\bzel do prania|plyn do (naczyn|prania|plukania|mycia|szyb|wc)|plyn uniwersal|"
+               r"papier toaletow|reczniki? papierow|chusteczk|worki na smieci|zawieszk\w* (do wc|wc|toalet)|odswiezacz|tabletki do zmywar|"
                r"finish|domestos|ariel|persil|lenor|vizir|perwoll|coccolino|vanish|ludwik|fairy|glade|bref|cillit|"
                r"sidolux|\bzmywak|gabk|scierk|folia (spoz|aluminiow)|papier do pieczenia|kostka do wc|ocet"),
     ("slodycze", r"\bkinder\b|milka|wedel|lindt|raffaello|ferrero|rocher|haribo|prince polo|m&m|snickers|twix|bounty|"
@@ -151,7 +151,7 @@ CUTS = r"filet(y|a)?|plat(y)?|porcj(a|e)|pier(s|si)|polędwic(a|y)|poledwic(a|y)
 
 # 3. Modyfikatory: (rodzaj wyjściowy, wzorzec w nazwie, nowy rodzaj)
 MODIFIERS: List[Tuple[str, str, str]] = [
-    ("mieso", r"faszerowan|nadziewan|panierowan|w sosie|teriyaki|do piekarnika|nuggets|w panierce|gotowe do pieczenia|"
+    ("mieso", r"faszerowan|nadziewan|panierowan|w sosie|w sos\b|z kasz|voila|teriyaki|do piekarnika|nuggets|w panierce|gotowe do pieczenia|"
               r"po mysliwsku|w marynacie|z boczkiem", "dania"),
     ("mieso", r"wedzon|pieczon|gotowan|w plastrach|plastry|krojon|konserwow|dojrzewaj|od krajana|pikok|kraina wedlin|"
               r"krakus|tarczynski|sokolow|morliny|berlinki|z wedzarni|szynkow", "wedliny"),

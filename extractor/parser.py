@@ -37,6 +37,35 @@ NAME_NOISE_RE = re.compile(
     r"|tylko\s+na\s+lidl\.pl|produkt\s+polski)[\s:,.\-]*)+", re.I)
 
 
+# Nagłówki i strzępki z OCR, które nie są produktami: "WTOREK - CZWARTEK 15.12-17.12", "64% COCOA", "i ZWROCIE 6 szt"
+_DAYS_RE = re.compile(r"\b(poniedzia\w*|wtor\w*|środ\w*|sroda|czwart\w*|piąt\w*|piat\w*|sobot\w*|niedziel\w*)\b.*\d{1,2}\.\d{2}", re.I)
+_SIZE_IN_NAME_RE = re.compile(r"\d+\s*(g|ml|l|kg|szt)\b", re.I)
+# Sprzęt elektryczny za kilka złotych to błąd OCR ceny ("Mop parowy 1500 W" za 1,29 zł)
+_APPLIANCE_RE = re.compile(r"\b\d{2,4}\s*W\b|odkurzacz|mop parowy|ekspres do kawy|frytkownic|czajnik elektr|blender|robot kuchen")
+
+
+def looks_like_junk(name: str) -> bool:
+    from extractor.taxonomy import classify
+    n = name.strip()
+    if _DAYS_RE.search(n) or re.match(r"^(i|oraz|lub|albo|a|z|w|na|do|po)\s", n):
+        return True
+    if re.search(r"\d+[,.]\d{2}\s*z[łl]\s*za\b", n):            # "Dwusztuk 2 x 5,99 zł za butelkę"
+        return True
+    if classify(n) is not None:
+        return False
+    letters = [c for c in n if c.isalpha()]
+    has_size = bool(_SIZE_IN_NAME_RE.search(n))
+    if letters and not any(c.islower() for c in letters) and not has_size:
+        return True                                                    # "64% COCOA", "DAWTONA"
+    if len(n.split()) <= 2 and n == n.lower() and not has_size:
+        return True                                                    # "super mocny"
+    return n.lower() in ("gotowe do pieczenia",)
+
+
+def implausible_price(name: str, price: float) -> bool:
+    return price < 15 and bool(_APPLIANCE_RE.search(name))
+
+
 def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Optional[float]) -> Optional[float]:
     """Cena za kg towaru sprzedawanego na wagę, albo None dla towaru pakowanego.
 
@@ -67,6 +96,9 @@ def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Opt
         return None                                      # towar pakowany: "Margaryna, 1 kg", "Masło 200 g"
     if loose:
         return round(promo, 2)
+    # "Limit dzienny 5 kg na kartę" — limit w kilogramach mają tylko towary na wagę
+    if re.search(r"limit\w*\s+(?:dzienny\s+)?\d+(?:[,.]\d+)?\s*kg", raw_norm):
+        return round(promo, 2)
     for m in PER_100G_RE.finditer(f"{name} {raw_text}"):
         per100 = float(m.group(1).replace(",", "."))
         if per100 > 0 and _close(per100 * 10, promo, 0.12):
@@ -94,6 +126,8 @@ class DealParser:
         if isinstance(promo_price, str):
             promo_price = parse_price(promo_price)
         if promo_price is None or promo_price <= 0:
+            return None
+        if looks_like_junk(name) or implausible_price(name, promo_price):
             return None
 
         regular_price = raw_data.get("regular_price")

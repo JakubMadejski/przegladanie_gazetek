@@ -40,6 +40,8 @@ SYNONYM_GROUPS = {
     "pranie": ["proszek", "kapsulki", "ariel", "persil"],
     "kapsulki": ["kapsulki", "ariel", "persil", "pranie"],
     "cola": ["coca cola", "cola", "pepsi"],
+    "pieluchy": ["pieluchy", "pieluszki", "pieluchomajtki", "pampers", "huggies", "dada", "pantsy"],
+    "pampersy": ["pampers", "pieluchy", "pieluszki", "pantsy"],
     "woda": ["woda", "zywiec zdroj", "saguaro", "cisowianka"],
     "pomidory": ["pomidor", "pomidory"],
     "pomidor": ["pomidor", "pomidory"],
