@@ -110,3 +110,20 @@ class CustomerBasketComparison(BaseModel):
     savings_vs_regular: float = 0.0
     store_summaries: List[StoreBasketSummary]                # pełna tabela: każda pozycja w każdym sklepie
     recommendation: str
+
+
+class WatchItem(BaseModel):
+    """Obserwowany produkt: 'daj znać, kiedy kawa Lavazza będzie w promocji (najlepiej poniżej 40 zł)'."""
+    id: int
+    query: str
+    max_price: Optional[float] = None       # cena za sztukę/opakowanie, a dla towaru na wagę za kg
+    created_at: Optional[str] = None
+
+
+class WatchStatus(BaseModel):
+    """Co teraz jest w promocji dla obserwowanego produktu."""
+    item: WatchItem
+    deals: List[ProductDeal] = Field(default_factory=list)          # od najtańszej
+    new_ids: List[str] = Field(default_factory=list)                # oferty, które doszły przy ostatnim sync
+    group_offers: List[GroupOffer] = Field(default_factory=list)
+    above_max: int = 0                                              # ile promocji jest, ale powyżej max_price

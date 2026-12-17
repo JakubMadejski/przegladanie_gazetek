@@ -6,7 +6,7 @@ from typing import List, Optional
 from pathlib import Path
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
-from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA
+from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, WatchStatus
 from agent.deal_hunter import DealHunterAgent
 
 app = FastAPI(
@@ -115,6 +115,34 @@ def compare_basket(request: BasketRequest):
                     break
 
     return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app)
+
+
+class WatchRequest(BaseModel):
+    query: str
+    max_price: Optional[float] = None
+
+
+@app.get("/api/watchlist", response_model=List[WatchStatus])
+def get_watchlist():
+    """Obserwowane produkty z tym, co teraz jest dla nich w promocji (i co doszło przy ostatnim sync)."""
+    return agent.watchlist()
+
+
+@app.post("/api/watchlist", response_model=WatchStatus)
+def add_watch(request: WatchRequest):
+    query = " ".join(request.query.split())
+    if len(query) < 2:
+        raise HTTPException(status_code=400, detail="Wpisz nazwę produktu.")
+    if request.max_price is not None and request.max_price <= 0:
+        raise HTTPException(status_code=400, detail="Limit ceny musi być większy od zera.")
+    return agent.add_watch(query, request.max_price)
+
+
+@app.delete("/api/watchlist/{watch_id}")
+def remove_watch(watch_id: int):
+    if not db.remove_watch(str(watch_id)):
+        raise HTTPException(status_code=404, detail="Nie ma takiego obserwowanego produktu.")
+    return {"ok": True}
 
 
 # Wbudowany frontend HTML serwowany bezpośrednio z Maca mini

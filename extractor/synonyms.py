@@ -106,9 +106,12 @@ def expand_search_terms(query: str) -> List[str]:
                 for syn in SYNONYM_GROUPS[tok_typo]:
                     expanded.add(syn)
 
-        # Sprawdzamy po rdzeniu słowa
+        # Sprawdzamy po rdzeniu słowa — tylko dla słów spoza słownika: 'wódka' i 'woda' mają ten sam
+        # rdzeń 'wod', ale to różne produkty
         stem = stem_polish_word(matched_tok)
         expanded.add(stem)
+        if matched_tok in SYNONYM_GROUPS:
+            continue
         for key, syns in SYNONYM_GROUPS.items():
             if stem == stem_polish_word(key):
                 for syn in syns:

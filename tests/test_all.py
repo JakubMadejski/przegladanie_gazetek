@@ -351,6 +351,32 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         d = self.raw(name, promo, raw_text=raw_text, conditions=conditions, regular=regular)
         return d.model_copy(update={"store": store, "leaflet_id": f"t_{store.value}", "id": f"{store.value}_{name}_{promo}"})
 
+    def test_watchlist_marks_new_offers_after_sync(self):
+        from models import Leaflet
+        karp = self.deal(StoreName.LIDL, "Polski świeży karp, płat ze skórą 100 g", 1.79)
+        filet = self.deal(StoreName.LIDL, "Polski świeży karp, filet nacinany ze skórą 100 g", 6.99)
+        agent = self.agent_with([karp, self.deal(StoreName.DINO, "Masło ekstra 82% Polskie 200g", 4.29)])
+        self.assertTrue(karp.sold_by_weight and filet.sold_by_weight)  # cena z lady za 100 g
+
+        st = agent.add_watch("karp", max_price=20)
+        self.assertEqual([d.id for d in st.deals], [karp.id])
+        self.assertEqual(st.new_ids, [])                     # to, co już było, nie jest "nowe"
+        self.assertEqual(agent.add_watch("Karp").item.max_price, 20)  # ponowne dodanie nie kasuje limitu
+
+        # Nowa gazetka: dochodzi tańszy karp w Dino i drogi filet (69,90 zł/kg) w Lidlu
+        dino_karp = self.deal(StoreName.DINO, "Karp świeży kg", 15.99)
+        agent.db.replace_store_data(StoreName.DINO, [Leaflet(id="t_Dino", store=StoreName.DINO, title="t", source_url="x")], [dino_karp])
+        agent.db.replace_store_data(StoreName.LIDL, [Leaflet(id="t_Lidl", store=StoreName.LIDL, title="t", source_url="x")], [karp, filet])
+        st = agent.refresh_watchlist()[0]
+        self.assertEqual([d.id for d in st.deals], [dino_karp.id, karp.id])
+        self.assertEqual(st.new_ids, [dino_karp.id])
+        self.assertEqual(st.above_max, 1)                    # filet jest, ale powyżej limitu
+        # Kolejny sync bez zmian: nic nowego
+        self.assertEqual(agent.refresh_watchlist()[0].new_ids, [])
+
+        self.assertTrue(agent.db.remove_watch("karp"))
+        self.assertEqual(agent.watchlist(), [])
+
     def test_multi_buy_price_needs_that_quantity(self):
         agent = self.agent_with([
             self.deal(StoreName.LIDL, "PILOS Masło ekstra 82% 200 g", 1.99, "przy zakupie 3 szt.", regular=4.99),

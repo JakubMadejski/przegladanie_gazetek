@@ -1,3 +1,4 @@
+import re
 import sys
 from rich.console import Console
 from rich.table import Table
@@ -120,6 +121,71 @@ def handle_sync(store_names=None):
     stats = sm.db.get_stats()
     console.print(f"\n[bold green]Gotowe.[/bold green] W bazie: {stats['deals_count']} ofert z {stats['leaflets_count']} gazetek.")
 
+    agent = DealHunterAgent(db=sm.db)
+    statuses = agent.refresh_watchlist()
+    if statuses:
+        console.print()
+        print_watchlist(statuses, title="👀 Obserwowane produkty po aktualizacji")
+
+
+def _price_label(d) -> str:
+    if d.sold_by_weight and d.unit_price:
+        return f"{d.unit_price:.2f} zł/kg"
+    return f"{d.promo_price:.2f} zł"
+
+
+def print_watchlist(statuses, title="👀 Obserwowane produkty"):
+    if not statuses:
+        console.print('[dim]Nic nie obserwujesz. Dodaj produkt:[/dim] python -m cli.main obserwuj "kawa lavazza" --max 40')
+        return
+    console.print(f"[bold cyan]{title}[/bold cyan]")
+    for st in statuses:
+        w = st.item
+        limit = f" [dim](do {w.max_price:.2f} zł)[/dim]" if w.max_price is not None else ""
+        new = set(st.new_ids)
+        if not st.deals and not st.group_offers:
+            extra = f" — {st.above_max} {'promocja' if st.above_max == 1 else 'promocje'} powyżej limitu" if st.above_max else ""
+            console.print(f"  [dim]#{w.id}[/dim] [bold]{w.query}[/bold]{limit}: [dim]brak promocji{extra}[/dim]")
+            continue
+        badge = f" [bold black on yellow] {len(new)} NOWE [/bold black on yellow]" if new else ""
+        console.print(f"  [dim]#{w.id}[/dim] [bold]{w.query}[/bold]{limit}{badge}")
+        for d in st.deals[:5]:
+            mark = "[yellow]★[/yellow] " if d.id in new else "  "
+            cond = f" [italic blue]{d.conditions}[/italic blue]" if d.conditions else ""
+            console.print(f"     {mark}[cyan]{d.store.value:<10}[/cyan] [bold green]{_price_label(d):>13}[/bold green]  {d.name}{cond}")
+        if len(st.deals) > 5:
+            console.print(f"       [dim]…i {len(st.deals) - 5} więcej[/dim]")
+        for g in st.group_offers:
+            mark = "[yellow]★[/yellow] " if g.id in new else "  "
+            console.print(f"     {mark}[cyan]{g.store.value:<10}[/cyan] [bold red]{g.mechanic:>13}[/bold red]  {g.title}")
+
+
+def handle_watch(args, agent: DealHunterAgent):
+    max_price = None
+    rest = []
+    i = 0
+    while i < len(args):
+        if args[i] in ("--max", "--do") and i + 1 < len(args):
+            max_price = float(args[i + 1].replace(",", ".").replace("zł", ""))
+            i += 2
+            continue
+        rest.append(args[i])
+        i += 1
+    query = " ".join(rest).strip()
+    # 'kawa lavazza do 40 zł' też działa
+    m = re.search(r"\s+(?:do|max|poniżej|ponizej)\s+(\d+(?:[.,]\d+)?)\s*(?:zł|zl)?$", query)
+    if m and max_price is None:
+        max_price = float(m.group(1).replace(",", "."))
+        query = query[:m.start()].strip()
+    if not query:
+        console.print('[red]Użycie: python -m cli.main obserwuj "kawa lavazza" [--max 40][/red]')
+        return
+    st = agent.add_watch(query, max_price)
+    console.print(f"[green]✓ Obserwujesz:[/green] [bold]{st.item.query}[/bold]" +
+                  (f" do {max_price:.2f} zł" if max_price is not None else "") +
+                  ". Po każdym [bold]sync[/bold] zobaczysz, co doszło.\n")
+    print_watchlist([st], title="Teraz w promocji")
+
 
 def interactive_chat(agent: DealHunterAgent):
     print_banner()
@@ -146,6 +212,19 @@ def main():
     command = sys.argv[1].lower() if len(sys.argv) > 1 else ""
     if command == "sync":
         handle_sync(sys.argv[2:])
+        return
+    if command in ("obserwuj", "watch"):
+        handle_watch(sys.argv[2:], agent)
+        return
+    if command in ("obserwowane", "watchlist"):
+        print_watchlist(agent.watchlist())
+        return
+    if command in ("nie-obserwuj", "unwatch"):
+        key = " ".join(sys.argv[2:]).strip().lstrip("#")
+        if key and db.remove_watch(key):
+            console.print(f"[green]✓ Usunięto z obserwowanych:[/green] {key}")
+        else:
+            console.print("[red]Nie ma takiego obserwowanego produktu.[/red] Lista: python -m cli.main obserwowane")
         return
 
     if db.get_stats()["deals_count"] == 0:

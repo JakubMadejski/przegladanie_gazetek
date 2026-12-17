@@ -32,6 +32,11 @@ def _pack_size_kg(norm_name: str) -> Optional[float]:
     return qty if m.group(2) == "kg" else qty / 1000
 
 
+NAME_NOISE_RE = re.compile(
+    r"^(?:(?:szukaj\s+(?:na\s+standzie|przy\s+kasie|w\s+lod[óo]wce|w\s+zamra[żz]arce)|tak[żzźž]e\s+na\s+lidl\.pl"
+    r"|tylko\s+na\s+lidl\.pl|produkt\s+polski)[\s:,.\-]*)+", re.I)
+
+
 def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Optional[float]) -> Optional[float]:
     """Cena za kg towaru sprzedawanego na wagę, albo None dla towaru pakowanego.
 
@@ -46,7 +51,11 @@ def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Opt
     loose = "na wag" in norm or "luzem" in norm or bool(BARE_KG_RE.search(norm))
 
     if size is not None and _close(size, 0.1, 0.01):
-        per_100g_offer = loose or bool(PER_100G_RE.search(raw_text or ""))
+        # Świeże mięso i ryby nie bywają w paczkach po 100 g: "Sandacz, filet 100 g 6,49" to cena z lady
+        from extractor.taxonomy import classify
+        per_100g_offer = (loose or bool(PER_100G_RE.search(raw_text or ""))
+                          or bool(re.search(r"cena\s*za\s*100\s*g", norm))
+                          or classify(name) in ("mieso", "ryby"))
     else:
         per_100g_offer = raw_norm.lstrip().startswith("/100 g") or bool(re.search(r"cena\s*za\s*100\s*g", raw_norm))
     if per_100g_offer:
@@ -76,7 +85,8 @@ class DealParser:
         default_valid_from: Optional[date] = None,
         default_valid_to: Optional[date] = None
     ) -> Optional[ProductDeal]:
-        name = raw_data.get("name", "").strip()
+        # "Szukaj na standzie LAVAZZA …", "także na lidl.pl SILVERCREST Mop…" — dopiski z gazetki, nie nazwa
+        name = NAME_NOISE_RE.sub("", raw_data.get("name", "").strip()).strip() or raw_data.get("name", "").strip()
         if not name:
             return None
 

@@ -22,6 +22,7 @@ Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci 
    - Promocje na całe grupy produktów bez jednej ceny („Wszystkie parówki Tarczyński — 2+2 gratis”, „Wszystkie kawy Lavazza — drugi 60% taniej”) są czytane z OCR stron i pokazywane w wyszukiwarce oraz przy pasujących pozycjach planu.
    - Każda oferta ma rozpoznany rodzaj produktu (mięso, wędliny, nabiał, chemia, dom…) — `extractor/taxonomy.py`. Dzięki temu „schab” nie podpowiada schabu wędzonego ani nadziewanego, „jajka” nie dają Kinder Niespodzianki, a „parówki” mopa parowego. Produkty innego rodzaju z tym samym słowem są pokazywane osobno („Inne produkty ze słowem…”).
    - Lista zakupów rozumie ilości pisane słowami: „pół kg karpia”, „półtora litra mleka”, „dwa masła”, „20 dkg szynki”, „masło x2”.
+   - Obserwowane produkty: zapisujesz, na co czekasz („kawa lavazza”, „karp do 20 zł”), a po każdym `sync` widać, gdzie jest promocja i które oferty są nowe. Lista jest w tabeli `watchlist` w bazie i przetrwa kolejne synchronizacje.
 4. **Interaktywny interfejs CLI (`rich`)**:
    - Tryb konwersacyjny, wyszukiwarka tabelaryczna i plan zakupów dla listy.
 
@@ -61,6 +62,15 @@ python -m cli.main "Gdzie najtaniej kupię schab, olej i 10 jajek?"
 ```bash
 python -m cli.main chat
 ```
+
+#### 🔔 Obserwowane produkty
+```bash
+python -m cli.main obserwuj "kawa lavazza"           # dodaj
+python -m cli.main obserwuj "karp" --max 20          # z limitem ceny (towar na wagę: za kg)
+python -m cli.main obserwowane                       # co teraz jest w promocji
+python -m cli.main nie-obserwuj "karp"               # usuń (nazwa albo numer)
+```
+To samo jest w zakładce „Obserwowane” na stronie. Po każdym `sync` raport pokazuje obserwowane produkty, a nowe oferty są oznaczone ★.
 
 #### 🔄 Pobranie aktualnych gazetek (ręcznie, za darmo)
 ```bash

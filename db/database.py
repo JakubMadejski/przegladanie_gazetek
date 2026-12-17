@@ -1,11 +1,12 @@
+import json
 import re
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
-from typing import Generator, List, Optional, Tuple
-from models import GroupOffer, Leaflet, ProductDeal, StoreName
+from typing import Generator, List, Optional, Set, Tuple
+from models import GroupOffer, Leaflet, ProductDeal, StoreName, WatchItem
 
 from extractor.synonyms import expand_search_terms, stem_polish_word
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
@@ -187,6 +188,18 @@ class Database:
                     valid_from TEXT,
                     valid_to TEXT,
                     page_number INTEGER
+                )
+            """)
+            # Obserwowane produkty użytkownika — sync ich nie kasuje
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS watchlist (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    query TEXT NOT NULL,
+                    norm_query TEXT NOT NULL UNIQUE,
+                    max_price REAL,
+                    created_at TEXT,
+                    seen_ids TEXT NOT NULL DEFAULT '[]',
+                    new_ids TEXT NOT NULL DEFAULT '[]'
                 )
             """)
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_store ON product_deals(store)")
@@ -519,6 +532,46 @@ class Database:
             cur = conn.cursor()
             cur.execute("SELECT * FROM product_deals ORDER BY store, promo_price ASC LIMIT ?", (limit,))
             return [self._row_to_deal(r) for r in cur.fetchall()]
+
+    # ---------- Obserwowane produkty ----------
+
+    def add_watch(self, query: str, max_price: Optional[float] = None) -> WatchItem:
+        """Dodaje produkt do obserwowanych (albo zmienia limit ceny, jeśli już jest)."""
+        query = " ".join(query.split())
+        norm = normalize_polish_text(query)
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO watchlist (query, norm_query, max_price, created_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(norm_query) DO UPDATE SET max_price = COALESCE(excluded.max_price, watchlist.max_price), query = excluded.query",
+                (query, norm, max_price, datetime.now().isoformat(timespec="seconds")))
+        return next(w for w in self.list_watches() if normalize_polish_text(w.query) == norm)
+
+    def list_watches(self) -> List[WatchItem]:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT id, query, max_price, created_at FROM watchlist ORDER BY id").fetchall()
+        return [WatchItem(id=r["id"], query=r["query"], max_price=r["max_price"], created_at=r["created_at"]) for r in rows]
+
+    def remove_watch(self, key: str) -> bool:
+        """Usuwa po numerze albo po nazwie."""
+        with self._connection() as conn:
+            if str(key).isdigit():
+                cur = conn.execute("DELETE FROM watchlist WHERE id = ?", (int(key),))
+            else:
+                cur = conn.execute("DELETE FROM watchlist WHERE norm_query = ?", (normalize_polish_text(key),))
+            return cur.rowcount > 0
+
+    def get_watch_seen(self, watch_id: int) -> Tuple[Set[str], Set[str]]:
+        """(oferty widziane przy ostatnim sync, oferty nowe w ostatnim sync)."""
+        with self._connection() as conn:
+            r = conn.execute("SELECT seen_ids, new_ids FROM watchlist WHERE id = ?", (watch_id,)).fetchone()
+        if not r:
+            return set(), set()
+        return set(json.loads(r["seen_ids"] or "[]")), set(json.loads(r["new_ids"] or "[]"))
+
+    def set_watch_seen(self, watch_id: int, seen: Set[str], new: Set[str]):
+        with self._connection() as conn:
+            conn.execute("UPDATE watchlist SET seen_ids = ?, new_ids = ? WHERE id = ?",
+                         (json.dumps(sorted(seen)), json.dumps(sorted(new)), watch_id))
 
     def get_stats(self) -> dict:
         with self._connection() as conn:

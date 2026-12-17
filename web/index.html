@@ -74,6 +74,7 @@
     .tab[aria-selected="true"] { color: var(--ink); background: var(--bg); }
     .tab .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 11.5px; display: inline-grid; place-items: center; }
     .tab .count:empty { display: none; }
+    .tab .count.fresh { background: #f2b705; color: #3d2c00; }
 
     .field { position: relative; display: flex; gap: 8px; }
     .input-wrap { position: relative; flex: 1; }
@@ -213,6 +214,26 @@
     details.other-kinds { display: block; margin-top: 18px; }
     details.other-kinds > .card { margin-top: 10px; }
     details.all-offers > .card { margin-top: 10px; }
+    /* obserwowane */
+    .watch-form { display: grid; grid-template-columns: 1fr 150px auto; gap: 8px; }
+    .watch-form .input { padding-left: 16px; }
+    .watch-list { display: grid; gap: 12px; }
+    .watch .w-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; }
+    .watch .w-head h3 { margin: 0; font-size: 16px; }
+    .watch .w-head .sub { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
+    .watch .w-head .sub b { color: var(--ink); }
+    .watch .w-title { flex: 1; min-width: 0; }
+    .watch.off .w-head h3 { color: var(--ink-2); }
+    .watch .w-empty { padding: 0 16px 14px; font-size: 13.5px; color: var(--ink-3); margin: 0; }
+    .watch .group-offers { padding: 0 16px 14px; margin: 0; }
+    .watch .rows + .group-offers, .watch .w-empty + .group-offers { border-top: 1px solid var(--line-2); padding-top: 12px; }
+    .pill.new { background: #fff3c4; color: #7a5600; font-weight: 720; }
+    .icon-btn { border: 1px solid var(--line); background: var(--surface); width: 32px; height: 32px; border-radius: 999px; display: inline-grid; place-items: center; color: var(--ink-3); flex-shrink: 0; }
+    .icon-btn:hover { color: #9a1c1c; border-color: #e8b4b4; background: #fdeaea; }
+    .watch-btn { margin-top: 6px; border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--brand-ink); cursor: pointer; }
+    .watch-btn:hover { text-decoration: underline; }
+    .watch-btn[disabled] { color: var(--ink-3); text-decoration: none; cursor: default; }
+    @media (max-width: 640px) { .watch-form { grid-template-columns: 1fr 110px; } .watch-form .btn { grid-column: 1 / -1; } }
     .matrix td.chosen { color: var(--brand-ink); font-weight: 720; background: var(--brand-soft); }
 
     .block { margin-top: 22px; }
@@ -275,6 +296,10 @@
       .row .price { grid-area: price; }
       .row .conds:empty { display: none; }
       .g-from { display: none; }
+      .tabs { gap: 2px; }
+      .tab { flex: 1 1 0; justify-content: center; padding: 9px 4px; font-size: 13px; gap: 5px; white-space: nowrap; min-width: 0; }
+      .tab svg { display: none; }
+      .tab .count .long { display: none; }
     }
   </style>
 </head>
@@ -307,6 +332,10 @@
             <button class="tab" role="tab" id="tab-basket" aria-controls="view-basket" aria-selected="false" data-mode="basket">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-2 12H5L3 6Z"/><path d="M8 6l2-3M16 6l-2-3"/></svg>
               Lista zakupów <span class="count num" id="listCount"></span>
+            </button>
+            <button class="tab" role="tab" id="tab-watch" aria-controls="view-watch" aria-selected="false" data-mode="watch">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              Obserwowane <span class="count num" id="watchCount"></span>
             </button>
           </div>
 
@@ -348,6 +377,19 @@
               <button class="chip" type="button" data-list="2x masło, mleko, jaja, banany, kawa ziarnista">Śniadanie</button>
               <button class="chip" type="button" data-list="filet z kurczaka, schab, olej, pomidory">Obiad</button>
               <button class="chip" type="button" data-list="piwo, chipsy, czekolada, cola">Impreza</button>
+            </div>
+          </div>
+
+          <div id="view-watch" role="tabpanel" aria-labelledby="tab-watch" hidden>
+            <form class="watch-form" id="watchForm" autocomplete="off">
+              <label for="watchInput" class="visually-hidden">Produkt do obserwowania</label>
+              <input id="watchInput" class="input" type="text" placeholder="np. kawa Lavazza, karp, Pepsi" enterkeyhint="done">
+              <label for="watchMax" class="visually-hidden">Maksymalna cena</label>
+              <input id="watchMax" class="input" type="text" inputmode="decimal" placeholder="do … zł">
+              <button class="btn" type="submit">Obserwuj</button>
+            </form>
+            <div class="examples">
+              <span class="hint">Pokażemy, gdzie produkt jest teraz w promocji, a po każdej aktualizacji gazetek oznaczymy nowe oferty. Limit ceny jest opcjonalny (dla towaru na wagę — za kg).</span>
             </div>
           </div>
         </div>
@@ -455,7 +497,8 @@
       onlyStores: null,    // Set nazw sklepów lub null (=wszystkie)
       noApp: false,
       basketNoApp: false,
-      html: { search: '', basket: '' },
+      html: { search: '', basket: '', watch: '' },
+      watches: [],         // /api/watchlist
     };
 
     // ---------- Init: stats & freshness ----------
@@ -496,11 +539,16 @@
       for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.mode === mode));
       $('view-search').hidden = mode !== 'search';
       $('view-basket').hidden = mode !== 'basket';
+      $('view-watch').hidden = mode !== 'watch';
       hideSuggest();
       $('resultsInner').innerHTML = state.html[mode] || '';
-      if (focus) (mode === 'search' ? $('searchInput') : $('basketInput')).focus();
+      if (mode === 'watch') drawWatch();
+      if (focus) ({ search: $('searchInput'), basket: $('basketInput'), watch: $('watchInput') })[mode].focus();
     }
-    document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode, { focus: true })));
+    document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+      setMode(t.dataset.mode, { focus: true });
+      if (t.dataset.mode === 'watch') pushUrl({ obserwowane: '1' });
+    }));
 
     function setResults(mode, html) {
       state.html[mode] = html;
@@ -527,6 +575,8 @@
         updateListCount();
         setMode('basket');
         runBasket({ push: false });
+      } else if (p.get('obserwowane') !== null) {
+        setMode('watch');
       } else if (p.get('q')) {
         $('searchInput').value = p.get('q');
         setMode('search');
@@ -728,7 +778,10 @@
             <h2>„${esc(term)}”</h2>
             <p>${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')} w ${new Set(deals.map(d => d.store)).size} ${plural(new Set(deals.map(d => d.store)).size, 'sklepie', 'sklepach', 'sklepach')}${cheapest ? ` · najniższa cena <b class="num">${money(cheapest.promo_price)}</b> w ${esc(cheapest.store)}` : ''}</p>
           </div>
-          <button class="btn btn-ghost" type="button" data-add="${esc(term)}">+ Dodaj do listy zakupów</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${watchButton(term, 'btn btn-ghost')}
+            <button class="btn btn-ghost" type="button" data-add="${esc(term)}">+ Dodaj do listy zakupów</button>
+          </div>
         </div>
         <div class="toolbar">
           <div class="seg" role="group" aria-label="Sortowanie">
@@ -887,7 +940,7 @@
           <h3 class="section-title">Bez promocji w tym tygodniu</h3>
           <div class="card nopromo">
             <div class="nopromo-list">
-              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${esc(plan[i].item.query)}</span>${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}</div>`).join('')}
+              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${esc(plan[i].item.query)}</span>${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}<div>${watchButton(plan[i].item.query, 'watch-btn', '🔔 Daj znać, gdy będzie w promocji')}</div></div>`).join('')}
             </div>
             <p>Tego nie ma w gazetkach w tej ilości (albo promocja nie jest warta osobnej wizyty) — kup w którymkolwiek sklepie z planu.</p>
           </div>
@@ -992,6 +1045,140 @@
       setResults('basket', head + stats + tripCards + noPromo + matrix);
     }
 
+    // ---------- Obserwowane ----------
+    const normQ = (q) => q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
+    const isWatched = (q) => state.watches.some(w => normQ(w.item.query) === normQ(q));
+
+    function watchButton(query, cls, label = '🔔 Obserwuj') {
+      return isWatched(query)
+        ? `<button class="${cls}" type="button" disabled>✓ Obserwujesz</button>`
+        : `<button class="${cls}" type="button" data-watch="${esc(query)}">${label}</button>`;
+    }
+
+    function updateWatchCount() {
+      const n = state.watches.length;
+      const fresh = state.watches.filter(w => w.new_ids.length).length;
+      $('watchCount').innerHTML = fresh ? `${fresh}<span class="long">&nbsp;${plural(fresh, 'nowy', 'nowe', 'nowych')}</span>` : (n || '');
+      $('watchCount').classList.toggle('fresh', fresh > 0);
+      $('watchCount').title = fresh ? `${fresh} ${plural(fresh, 'produkt ma', 'produkty mają', 'produktów ma')} nowe promocje` : '';
+    }
+
+    async function loadWatches() {
+      try {
+        const res = await fetch(`${API_BASE}/api/watchlist`);
+        if (!res.ok) throw new Error(`Serwer zwrócił błąd ${res.status}`);
+        state.watches = await res.json();
+        state.watchError = null;
+      } catch (err) {
+        state.watchError = err.message;
+      }
+      updateWatchCount();
+      if (state.mode === 'watch') drawWatch();
+      else if (state.mode === 'search' && state.search) drawSearch();
+      else if (state.mode === 'basket' && state.basket) drawBasket();
+    }
+
+    async function addWatch(query, maxPrice, btn) {
+      if (btn) { btn.disabled = true; btn.textContent = '…'; }
+      try {
+        const res = await fetch(`${API_BASE}/api/watchlist`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, max_price: maxPrice })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Serwer zwrócił błąd ${res.status}`);
+        state.watches = state.watches.filter(w => w.item.id !== data.item.id).concat([data]);
+        updateWatchCount();
+        if (btn) btn.textContent = '✓ Obserwujesz';
+        if (state.mode === 'watch') drawWatch();
+        return true;
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = '🔔 Obserwuj'; }
+        alert(`Nie udało się dodać: ${err.message}`);
+        return false;
+      }
+    }
+
+    async function removeWatch(id) {
+      const res = await fetch(`${API_BASE}/api/watchlist/${id}`, { method: 'DELETE' }).catch(() => null);
+      if (res && (res.ok || res.status === 404)) {
+        state.watches = state.watches.filter(w => w.item.id !== id);
+        updateWatchCount();
+        drawWatch();
+      }
+    }
+
+    $('watchForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const q = $('watchInput').value.trim();
+      const rawMax = $('watchMax').value.replace(',', '.').replace(/[^\d.]/g, '');
+      if (q.length < 2) { $('watchInput').focus(); return; }
+      const max = rawMax ? Number(rawMax) : null;
+      if (await addWatch(q, max && max > 0 ? max : null)) { $('watchInput').value = ''; $('watchMax').value = ''; $('watchInput').focus(); }
+    });
+
+    const watchPrice = (d) => d.sold_by_weight && d.unit_price ? `${money(d.unit_price)}/kg` : money(d.promo_price);
+
+    function drawWatch() {
+      if (state.watchError && !state.watches.length) {
+        state.html.watch = errorBox(`Nie udało się wczytać obserwowanych (${state.watchError}).`, 'watch');
+      } else if (!state.watches.length) {
+        state.html.watch = `
+          <div class="card empty">
+            <div class="big">🔔</div>
+            <h3>Nic jeszcze nie obserwujesz</h3>
+            <p>Dodaj produkty, które kupujesz regularnie albo na które czekasz — zobaczysz od razu, gdzie są w promocji.</p>
+            <div class="examples">${['kawa ziarnista', 'masło', 'karp', 'pampersy', 'piwo'].map(x => `<button class="chip" type="button" data-watch="${x}">+ ${x}</button>`).join('')}</div>
+          </div>`;
+      } else {
+        const order = (w) => w.new_ids.length ? 0 : (w.deals.length || w.group_offers.length) ? 1 : 2;
+        const list = [...state.watches].sort((a, b) => order(a) - order(b) || a.item.id - b.item.id);
+        const onPromo = list.filter(w => w.deals.length || w.group_offers.length).length;
+        const head = `<div class="results-head"><div><h2>Obserwowane produkty</h2><p>${onPromo} z ${list.length} ${plural(list.length, 'produktu', 'produktów', 'produktów')} jest teraz w promocji. Nowe oferty oznaczamy po każdej aktualizacji gazetek.</p></div></div>`;
+        const cards = list.map(w => {
+          const it = w.item, fresh = new Set(w.new_ids);
+          const deals = w.deals;
+          const limit = it.max_price != null ? `do <b class="num">${money(it.max_price)}</b>` : '';
+          let sub;
+          if (deals.length) {
+            const stores = new Set(deals.map(d => d.store)).size;
+            sub = `${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')} w ${stores} ${plural(stores, 'sklepie', 'sklepach', 'sklepach')} · najtaniej <b class="num">${watchPrice(deals[0])}</b> w ${esc(deals[0].store)}`;
+          } else if (w.group_offers.length) {
+            sub = 'Promocja na całą grupę produktów';
+          } else {
+            sub = 'Brak promocji w tym tygodniu';
+          }
+          const rows = deals.slice(0, 6).map(d => `
+            <div class="row">
+              ${storeTag(d.store)}
+              <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d.conditions)}</div>
+              <div class="price num">
+                <div class="now">${watchPrice(d)}</div>
+                ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : (!d.sold_by_weight && unitPrice(d) ? `<div class="unit">${unitPrice(d)}</div>` : '')}
+              </div>
+            </div>`).join('');
+          const more = deals.length > 6 ? `<p class="w-empty">…i ${deals.length - 6} więcej — <button class="watch-btn" type="button" data-q2="${esc(it.query)}">pokaż wszystkie</button></p>` : '';
+          const above = !deals.length && w.above_max ? `<p class="w-empty">Są ${w.above_max} ${plural(w.above_max, 'promocja', 'promocje', 'promocji')}, ale drożej niż Twój limit.</p>` : '';
+          const empty = !deals.length && !w.group_offers.length && !above ? `<p class="w-empty">Sprawdzimy znowu po następnej aktualizacji gazetek.</p>` : '';
+          return `
+            <article class="card watch ${deals.length || w.group_offers.length ? '' : 'off'}">
+              <div class="w-head">
+                <div class="w-title">
+                  <h3>${esc(it.query)} ${fresh.size ? `<span class="pill new">${fresh.size} ${plural(fresh.size, 'nowa', 'nowe', 'nowych')}</span>` : ''}</h3>
+                  <div class="sub">${limit ? limit + ' · ' : ''}${sub}</div>
+                </div>
+                <button class="icon-btn" type="button" data-unwatch="${it.id}" aria-label="Przestań obserwować: ${esc(it.query)}" title="Przestań obserwować">✕</button>
+              </div>
+              ${rows ? `<div class="rows">${rows}</div>` : ''}
+              ${more}${above}${empty}
+              ${groupOffersHtml(w.group_offers.map(g => fresh.has(g.id) ? Object.assign({}, g, { mechanic: g.mechanic + ' · nowe' }) : g))}
+            </article>`;
+        }).join('');
+        state.html.watch = head + `<div class="watch-list">${cards}</div>`;
+      }
+      if (state.mode === 'watch') $('resultsInner').innerHTML = state.html.watch;
+    }
+
     // ---------- Delegated result actions ----------
     $('resultsInner').addEventListener('click', (e) => {
       const t = e.target.closest('button');
@@ -1017,13 +1204,15 @@
         t.textContent = '✓ Dodano do listy';
         t.disabled = true;
       }
-      else if (t.dataset.q2) { input.value = t.dataset.q2; runSearch(); }
+      else if (t.dataset.q2) { input.value = t.dataset.q2; setMode('search'); runSearch(); }
       else if (t.dataset.bulk) {
         $('basketInput').value = listWithQuantity(state.basket.items_requested, Number(t.dataset.bulk), t.dataset.n);
         updateListCount();
         runBasket();
       }
-      else if (t.dataset.retry) { t.dataset.retry === 'basket' ? runBasket({ push: false }) : runSearch({ push: false }); }
+      else if (t.dataset.watch) { addWatch(t.dataset.watch, null, t); }
+      else if (t.dataset.unwatch) { removeWatch(Number(t.dataset.unwatch)); }
+      else if (t.dataset.retry) { t.dataset.retry === 'basket' ? runBasket({ push: false }) : t.dataset.retry === 'watch' ? loadWatches() : runSearch({ push: false }); }
     });
     $('resultsInner').addEventListener('change', (e) => {
       if (e.target.id === 'noApp') { state.noApp = e.target.checked; drawSearch(); }
@@ -1031,6 +1220,7 @@
     });
 
     loadStats();
+    loadWatches();
     runFromUrl();
   </script>
 </body>

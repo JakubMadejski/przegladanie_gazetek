@@ -43,8 +43,8 @@ NON_FOOD = {"chemia", "kosmetyki", "dziecko", "zwierzeta", "dom"}
 
 # 1. Reguły nadrzędne — sprawdzane na całej nazwie, przed rzeczownikiem
 OVERRIDES: List[Tuple[str, str]] = [
-    ("zwierzeta", r"dla (psa|psow|kota|kotow|ptakow|gryzoni)|\bkarma\b|zwirek|whiskas|pedigree|felix|sheba|gourmet gold|friskies"),
-    ("alkohol", r"\b(lech|tyskie|zywiec|desperados|budweiser|budvar|kasztelan|tatra|perla|zlaty|warka|harnas|okocim|"
+    ("zwierzeta", r"dla (psa|psow|kota|kotow|ptakow|gryzoni)|\bkarma\b|zwirek|whiskas|pedigree|sheba|gourmet gold|friskies"),
+    ("alkohol", r"\b(lech|tyskie|zywiec(?!\s+zdr)|desperados|budweiser|budvar|kasztelan|tatra|perla|zlaty|warka|harnas|okocim|"
                 r"heineken|carlsberg|lomza|kozel|porter|aperitivo|martini|grzaniec|spirytus|shot|miod pitny|"
                 r"zestaw piw)\b"),
     ("dom", r"\b\d+\s*w\b|silvercrest|parkside|livarno|ernesto|crivit|\bmop\b|odkurzacz|ekspres do kawy|czajnik|toster|blender|"
@@ -84,9 +84,12 @@ NOUNS: Dict[str, List[str]] = {
                 r"leberka", r"frankfurter(ki)?", r"polędwica|poledwica", r"bekon", r"pastrami", r"kindziuk", r"mortadel(a|i)",
                 r"chorizo", r"ligaw(ka|ki)", r"pasztetow(a|y)|pasztetow", r"metk(a|i)", r"serdel(ki|ek)", r"winerki",
                 r"wedlink(a|i)", r"kielbaski", r"zestaw konesera"],
-    "ryby": [r"karp(ia|ie)?", r"loso(s|sia|sie)", r"tosos", r"dorsz(a)?", r"sledz(ie|ia)?", r"mintaj(a)?", r"pstrag(a)?",
+    "ryby": [r"karp(ia|ie)?", r"loso(s|sia|sie)", r"tosos", r"dorsz(a)?", r"mintaj(a)?", r"pstrag(a)?",
              r"makrel[ai]", r"tunczyk(a)?", r"pang[ai]", r"halibut(a)?", r"krewetk[ia]", r"ryb(a|y|na|ne|ny)", r"sandacz(a)?",
              r"szczupak(a)?", r"tilapi[ai]", r"morszczuk(a)?", r"sielaw[ay]", r"dorad(a|y)?", r"kalmar(y|ow)?", r"owoce morza"],
+    # Śledź w sklepie to prawie zawsze filety w oleju, w śmietanie, matjasy — nie świeża ryba
+    "ryby_przetw": [r"sled(z|zie|zia|zik|ziki)", r"sledziow(e|y|a)", r"matjas(y|a)?", r"szprot(y|ki)?", r"sardynk[ia]",
+                    r"rolmops(y)?"],
     "nabial": [r"mlek[oa]", r"ser(a|em|y|ow|ek|ki|ka|kiem)?", r"twarog|twarozek|twarozki", r"jogurt(y|u)?",
                r"smietan(a|ka|y)", r"masl(o|a)", r"kefir(y)?", r"maslank[ai]", r"mozzarell[ai]", r"gorgonzol[ai]", r"brie",
                r"camembert", r"mascarpone", r"feta", r"gouda", r"edamer", r"parmezan", r"ricott[ai]", r"halloumi", r"skyr",
@@ -184,6 +187,22 @@ def _noun_kind(token: str) -> Optional[str]:
 
 
 @lru_cache(maxsize=8192)
+def head_noun(name: str) -> Optional[str]:
+    """Pierwszy rozpoznany rzeczownik nazwy: 'Czekolada mleczna z orzechami' → 'czekolada'.
+
+    To on mówi, czym produkt jest — orzechy w czekoladzie są dodatkiem, nie produktem.
+    """
+    tokens = _tokens(_PREFIX_RE.sub("", strip_accents(name or "").replace("ł", "l")))
+    for i, t in enumerate(tokens[:8]):
+        if _CUTS_RE.match(t):
+            # "Filet z karpia" to karp, "Płat ze skórą" to po prostu płat
+            return next((t2 for t2 in tokens[i + 1:i + 6] if _noun_kind(t2)), t)
+        if _noun_kind(t):
+            return t
+    return None
+
+
+@lru_cache(maxsize=8192)
 def classify(name: str) -> Optional[str]:
     """Rodzaj produktu ('mieso', 'wedliny', 'jaja', ...) albo None, gdy nie wiadomo."""
     norm = _PREFIX_RE.sub("", strip_accents(name or "").replace("ł", "l"))
@@ -200,7 +219,7 @@ def classify(name: str) -> Optional[str]:
             # "Filet z mintaja" -> ryby; "Płat ze skórą" bez dalszego rzeczownika -> mięso
             for t2 in tokens[i + 1:i + 6]:
                 k = _noun_kind(t2)
-                if k in ("mieso", "ryby"):
+                if k in ("mieso", "ryby", "ryby_przetw", "wedliny"):
                     head_kind, head_index = k, i
                     break
             if head_kind is None:

@@ -2,11 +2,12 @@ import re
 from typing import Dict, List, Optional, Tuple
 from db.database import Database, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, strip_accents
-from extractor.taxonomy import classify
+from extractor.taxonomy import classify, head_noun
 from models import (
     BasketItemRequest,
     BulkTip,
     CustomerBasketComparison,
+    GroupOffer,
     ItemPlan,
     ProductDeal,
     SkippedStore,
@@ -14,7 +15,9 @@ from models import (
     StoreBasketSummary,
     StoreName,
     StoreTrip,
-    STORE_METADATA
+    STORE_METADATA,
+    WatchItem,
+    WatchStatus,
 )
 
 # Dodatkowy sklep w planie musi oszczędzać więcej niż tyle — inaczej kupujemy w sklepie, który i tak odwiedzamy
@@ -279,18 +282,25 @@ class DealHunterAgent:
         if stems:
             def head_match(d: ProductDeal) -> bool:
                 words = [re.sub(r"[^\w]+", "", w) for w in strip_accents(d.normalized_name or d.name).split()]
-                head = [w for w in words if w][:5]
+                head = [w for w in words if w][:6]
 
                 def ok(i: int) -> bool:
                     if allow_prep or i == 0 or head[i - 1] not in PREPOSITIONS:
                         return True
                     return any(w.startswith(CUTS) for w in head[:i - 1])
 
-                return all(any(t.startswith(s) and ok(i) for i, t in enumerate(head[:5]))
+                return all(any(t.startswith(s) and ok(i) for i, t in enumerate(head))
                            for s in stems)
             heads = [d for d in deals if head_match(d)]
             if heads:
                 deals = heads
+            # Produktem jest pierwszy rzeczownik nazwy: dla 'orzechy' 'Czekolada z orzechami' to czekolada.
+            # Odrzucamy oferty z innym rzeczownikiem na czele, jeśli są takie z właściwym.
+            def head_is_query(d: ProductDeal) -> Optional[bool]:
+                h = head_noun(d.name)
+                return None if h is None else any(h.startswith(s) or s.startswith(h) for s in stems)
+            if any(head_is_query(d) for d in deals):
+                deals = [d for d in deals if head_is_query(d) is not False]
         return deals, related
 
     @staticmethod
@@ -379,6 +389,56 @@ class DealHunterAgent:
         candidates = self.find_candidates(item)
         return self.match_in_store(item, store, candidates, self.pick_reference(candidates))
 
+    def matching_group_offers(self, query: str) -> List[GroupOffer]:
+        """Promocje na grupy produktów pasujące do hasła ('Wszystkie jajka Kinder' to słodycze, nie jajka)."""
+        query_kind = classify(query)
+        return [g for g in self.db.search_group_offers(query)
+                if not (query_kind and classify(g.title) not in (None, query_kind))]
+
+    # ---------- Obserwowane produkty ----------
+
+    @staticmethod
+    def watch_price(deal: ProductDeal) -> float:
+        """Cena porównywana z limitem: za kg dla towaru na wagę, inaczej za sztukę/opakowanie."""
+        return deal.unit_price if deal.sold_by_weight and deal.unit_price else deal.promo_price
+
+    def _watch_matches(self, watch: WatchItem) -> Tuple[List[ProductDeal], List[GroupOffer], int]:
+        deals, _ = self.find_candidates_and_related(BasketItemRequest(query=watch.query))
+        deals = sorted(deals, key=lambda d: (self.watch_price(d), d.store.value))
+        above = 0
+        if watch.max_price is not None:
+            within = [d for d in deals if self.watch_price(d) <= watch.max_price + 1e-9]
+            above = len(deals) - len(within)
+            deals = within
+        return deals, self.matching_group_offers(watch.query), above
+
+    def watch_status(self, watch: WatchItem) -> WatchStatus:
+        deals, groups, above = self._watch_matches(watch)
+        _, new = self.db.get_watch_seen(watch.id)
+        return WatchStatus(item=watch, deals=deals, group_offers=groups, above_max=above,
+                           new_ids=[x for x in [d.id for d in deals] + [g.id for g in groups] if x in new])
+
+    def watchlist(self) -> List[WatchStatus]:
+        return [self.watch_status(w) for w in self.db.list_watches()]
+
+    def add_watch(self, query: str, max_price: Optional[float] = None) -> WatchStatus:
+        """Dodaje obserwowany produkt; obecne promocje to punkt odniesienia (nie są 'nowe')."""
+        watch = self.db.add_watch(query, max_price)
+        deals, groups, _ = self._watch_matches(watch)
+        self.db.set_watch_seen(watch.id, {d.id for d in deals} | {g.id for g in groups}, set())
+        return self.watch_status(watch)
+
+    def refresh_watchlist(self) -> List[WatchStatus]:
+        """Po pobraniu gazetek: zapamiętuje, które promocje obserwowanych produktów są nowe."""
+        statuses = []
+        for watch in self.db.list_watches():
+            deals, groups, _ = self._watch_matches(watch)
+            current = {d.id for d in deals} | {g.id for g in groups}
+            seen, _ = self.db.get_watch_seen(watch.id)
+            self.db.set_watch_seen(watch.id, current, current - seen)
+            statuses.append(self.watch_status(watch))
+        return statuses
+
     def compare_basket(self, items: List[BasketItemRequest], stores: Optional[List[StoreName]] = None,
                        exclude_app: bool = False) -> CustomerBasketComparison:
         """Plan zakupów: gdzie kupić każdą pozycję w promocji, a co kupić gdziekolwiek.
@@ -457,11 +517,8 @@ class DealHunterAgent:
             alternatives = sorted((m for st, m in row.items() if m.found and m is not choice),
                                   key=lambda m: m.calculated_price)
             candidates, reference = prepared[idx]
-            query_kind = classify(item.query)
-            groups = [g for g in self.db.search_group_offers(item.query)
-                      if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))
-                      # "Wszystkie jajka Kinder" to słodycze, nie jajka
-                      and not (query_kind and classify(g.title) not in (None, query_kind))]
+            groups = [g for g in self.matching_group_offers(item.query)
+                      if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))]
             plan.append(ItemPlan(
                 item=item, choice=choice, alternatives=alternatives,
                 bulk_tip=self._bulk_tip(item, choice, candidates, reference, stores),
