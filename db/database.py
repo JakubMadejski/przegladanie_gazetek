@@ -68,6 +68,16 @@ def _matches_query_word(normalized_name: str, name: str, word: str) -> bool:
     return word in tokens or any(_has_all_words(normalized_name, [f], name) for f in forms[1:])
 
 
+def _close_forms(a: str, b: str) -> bool:
+    """Czy dwa słowa to odmiany tego samego ('jaja'/'jajka', 'kawa'/'kawy'), a nie różne słowa ('mięso'/'mielone')."""
+    cp = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        cp += 1
+    return cp >= 4 or (cp >= 3 and min(len(a), len(b)) <= 4)
+
+
 def _stem(word: str) -> str:
     """Rdzeń do luźnego porównania liczby mnogiej i pojedynczej: 'kawy'/'kawa' → 'kaw', 'parówki' → 'parówk'."""
     for suf in sorted(QUERY_SUFFIXES + ("o",), key=len, reverse=True):
@@ -398,25 +408,31 @@ class Database:
                 cur.execute(f"SELECT * FROM product_deals WHERE {syn_where} ORDER BY promo_price ASC LIMIT ?", syn_params)
                 rows = cur.fetchall()
 
-            def synonym_hit(r) -> bool:
-                # Synonim (np. 'monster' dla 'energetyki') wystarczy jako początek słowa; słowo z zapytania
-                # i jego rdzeń ('ser' dla 'sera') muszą pasować w całości ('ser' nie znajdzie 'serwetek')
-                def hit(t: str) -> bool:
-                    if t in words:
-                        return _matches_query_word(r["normalized_name"], r["name"], t)
-                    if any(w[:3] == t[:3] for w in words):
-                        return _has_all_words(r["normalized_name"], [t], r["name"])
-                    return (" " + t) in (" " + r["normalized_name"].replace("-", " ").replace("/", " "))
-                return any(hit(t) for t in expanded_terms)
+            def hit(r, t: str) -> bool:
+                # Słowo z zapytania i jego odmiany ('ser' dla 'sera') muszą pasować w całości
+                # ('ser' nie znajdzie 'serwetek'); marka-synonim ('monster') wystarczy jako początek słowa
+                if t in words:
+                    return _matches_query_word(r["normalized_name"], r["name"], t)
+                if any(_close_forms(w, t) for w in words):
+                    return _has_all_words(r["normalized_name"], [t], r["name"])
+                return (" " + t) in (" " + r["normalized_name"].replace("-", " ").replace("/", " "))
 
-            rows = [r for r in rows if synonym_hit(r)]
-            if exact or rows:
+            # 2a. Odmiany i bliskie formy ('jajka' → 'jaja', 'kawy' → 'kawa') — każde słowo zapytania musi trafić
+            close_by_word = [[t for t in expanded_terms if t == w or _close_forms(t, w)] or [w] for w in words]
+            close = [r for r in rows if all(any(hit(r, t) for t in terms) for terms in close_by_word)]
+            if exact or close:
                 seen, merged = set(), []
-                for r in sorted(exact + rows, key=lambda r: r["promo_price"]):
+                for r in sorted(exact + close, key=lambda r: r["promo_price"]):
                     if r["id"] not in seen:
                         seen.add(r["id"])
                         merged.append(r)
                 return [self._row_to_deal(r) for r in merged[:limit]], None
+
+            # 2b. Skojarzenia i marki ('energetyki' → Monster, Red Bull) — tylko gdy nic innego nie ma
+            #     i tylko dla jednego słowa (dla 'mięso mielone' dałyby 'kawę mieloną')
+            loose = [r for r in rows if any(hit(r, t) for t in expanded_terms)] if len(words) == 1 else []
+            if loose:
+                return [self._row_to_deal(r) for r in loose[:limit]], None
 
             # 3. Jeśli wciąż brak wyników -> automatyczna korekta literówek w słowach zapytania
             #    (nie dla krótkich słów: 'mak' to nie literówka w 'maki')
@@ -426,19 +442,11 @@ class Database:
             corrected_query, has_corrections = correct_query_typos(norm_query, vocab)
 
             if has_corrections and corrected_query != norm_query:
-                corrected_expanded = expand_search_terms(corrected_query)
-                corr_conditions = [WORD_MATCH_SQL for _ in corrected_expanded]
-                corr_params = [word_pattern(t) for t in corrected_expanded]
-                
-                corr_where = " OR ".join(corr_conditions)
-                if store:
-                    corr_where = f"({corr_where}) AND store = ?"
-                    corr_params.append(store.value)
-                corr_params.append(limit)
-                cur.execute(f"SELECT * FROM product_deals WHERE {corr_where} ORDER BY promo_price ASC LIMIT ?", corr_params)
-                rows = cur.fetchall()
-                if rows:
-                    return [self._row_to_deal(r) for r in rows], corrected_query
+                # Poprawione zapytanie przechodzi przez te same, ścisłe etapy co oryginał
+                # (a nie luźne OR, które dla 'męso mielone' dawało kawę mieloną)
+                deals, _ = self.search_deals_with_info(corrected_query, store=store, limit=limit)
+                if deals:
+                    return deals, corrected_query
 
             return [], None
 

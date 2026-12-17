@@ -210,6 +210,8 @@
     details.all-offers > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; color: var(--ink-2); text-transform: uppercase; letter-spacing: .07em; }
     details.all-offers > summary::before { content: "▸"; transition: transform .15s; }
     details.all-offers[open] > summary::before { transform: rotate(90deg); }
+    details.other-kinds { display: block; margin-top: 18px; }
+    details.other-kinds > .card { margin-top: 10px; }
     details.all-offers > .card { margin-top: 10px; }
     .matrix td.chosen { color: var(--brand-ink); font-weight: 720; background: var(--brand-soft); }
 
@@ -401,10 +403,16 @@
       [/papier/, '🧻'], [/prosz|kapsu|ariel|persil|p[łl]yn/, '🧺']
     ];
     const CAT_ICONS = {
-      'Alkohole': '🍷', 'Chemia i kosmetyki': '🧴', 'Mięso i wędliny': '🥩', 'Nabiał i jaja': '🧀',
-      'Napoje i kawa': '🥤', 'Owoce i warzywa': '🥕', 'Podstawowe produkty': '🛒', 'Słodycze i przekąski': '🍬'
+      'Mięso': '🥩', 'Wędliny': '🥓', 'Ryby': '🐟', 'Ryby wędzone i konserwy': '🐟', 'Nabiał': '🧀', 'Jaja': '🥚',
+      'Pieczywo': '🍞', 'Owoce i warzywa': '🥕', 'Przetwory i sosy': '🥫', 'Mąka, kasze, makarony': '🌾',
+      'Oleje i tłuszcze': '🫒', 'Dania gotowe i mrożonki': '🍲', 'Słodycze i przekąski': '🍫', 'Kawa i herbata': '☕',
+      'Napoje': '🥤', 'Alkohole': '🍷', 'Chemia domowa': '🧽', 'Kosmetyki i zdrowie': '🧴', 'Dla dziecka': '🍼',
+      'Dla zwierząt': '🐾', 'Dom i inne': '🏠'
     };
+    const NON_FOOD = new Set(['Chemia domowa', 'Kosmetyki i zdrowie', 'Dla dziecka', 'Dla zwierząt', 'Dom i inne']);
     const iconFor = (name, cat) => {
+      // Rzeczy niespożywcze: ikona kategorii ("Mop parowy" to nie parówki)
+      if (NON_FOOD.has(cat)) return CAT_ICONS[cat];
       const n = (name || '').toLowerCase() + ' ';
       for (const [re, ic] of ICONS) if (re.test(n)) return ic;
       return CAT_ICONS[cat] || '🛒';
@@ -666,6 +674,11 @@
           ${groupOffersHtml(groupList)}
         </section>` : '';
 
+      if (!all.length && (data.other_deals || []).length) {
+        // Nic tego rodzaju — pokazujemy to, co jest (np. tylko 'Bułka z serem' dla 'ser')
+        state.search.data = Object.assign({}, data, { deals: data.other_deals, other_deals: [] });
+        return drawSearch();
+      }
       if (!all.length && groupList.length) {
         setResults('search', `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Brak konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div></div>` + groupsCard);
         return;
@@ -756,7 +769,19 @@
           </article>`;
       }).join('')}</div>` : `<div class="card empty"><h3>Brak ofert spełniających filtry</h3><p>Zmień wybrane sklepy lub wyłącz filtr „Bez aplikacji i kart”.</p></div>`;
 
-      setResults('search', head + groupsCard + body);
+      const others = (data.other_deals || []);
+      const othersBlock = others.length ? `
+        <details class="all-offers other-kinds">
+          <summary>Inne produkty ze słowem „${esc(term)}” (${others.length})</summary>
+          <div class="card"><div class="rows">${others.map(d => `
+            <div class="row">
+              ${storeTag(d.store)}
+              <div class="conds"><span class="variant">${esc(d.name)}</span><span class="pill label">${esc(d.category || 'Inne')}</span></div>
+              <div class="price num"><div class="now">${money(d.promo_price)}</div></div>
+            </div>`).join('')}</div></div>
+        </details>` : '';
+
+      setResults('search', head + groupsCard + body + othersBlock);
     }
 
     // ---------- Basket ----------
@@ -844,7 +869,7 @@
     function othersHtml(p) {
       const o = p.other_products || [];
       if (!o.length) return '';
-      return `<details class="others"><summary>Inne pasujące oferty (${o.length})</summary><ul>${o.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
+      return `<details class="others"><summary>${p.choice ? 'Inne pasujące oferty' : 'Podobne produkty w promocji'} (${o.length})</summary><ul>${o.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
     }
 
     function drawBasket() {

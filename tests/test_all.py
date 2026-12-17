@@ -9,7 +9,7 @@ from extractor.normalizer import (
     detect_category,
     detect_conditions
 )
-from agent.deal_hunter import DealHunterAgent
+from agent.deal_hunter import DealHunterAgent, parse_amount
 from scrapers.manager import ScraperManager
 from scrapers.snapshot import snapshot_scrapers
 
@@ -34,10 +34,10 @@ class TestNormalizer(unittest.TestCase):
         self.assertEqual(extract_unit_and_quantity("Jaja 10 sztuk"), ("szt.", 10.0))
 
     def test_detect_category(self):
-        self.assertEqual(detect_category("Masło Ekstra 82%"), "Nabiał i jaja")
-        self.assertEqual(detect_category("Filet z piersi kurczaka"), "Mięso i wędliny")
-        self.assertEqual(detect_category("Banany luz"), "Owoce i warzywa")
-        self.assertEqual(detect_category("Kawa ziarnista Lavazza"), "Napoje i kawa")
+        self.assertEqual(detect_category("Masło Ekstra 82%"), "Nabiał")
+        self.assertEqual(detect_category("Filet z piersi kurczaka"), "Mięso")
+        self.assertEqual(detect_category("Banany luzem"), "Owoce i warzywa")
+        self.assertEqual(detect_category("Kawa ziarnista Lavazza"), "Kawa i herbata")
 
     def test_detect_conditions(self):
         text = "Cena 4.99 zł z aplikacją Moja Biedronka przy zakupie 2 sztuk"
@@ -396,6 +396,18 @@ class TestWeightAndQuantityRules(unittest.TestCase):
                                  stores=[StoreName.LIDL, StoreName.BIEDRONKA]).plan[0]
         self.assertEqual([g.id for g in p.group_offers], ["g1"])
 
+    def test_other_kind_is_not_the_product(self):
+        agent = self.agent_with([
+            self.deal(StoreName.BIEDRONKA, "Schab wędzony na wiśniowo w plastrach, 100 g", 4.49),
+            self.deal(StoreName.LIDL, "Jajko Kinder niespodzianka 20 g", 3.99),
+            self.deal(StoreName.DINO, "Jaja świeże L wolny wybieg 10 szt", 9.99),
+        ])
+        plan = agent.compare_basket(agent.parse_customer_query_to_items("schab, jajka")).plan
+        # Surowego schabu nie ma w promocji — wędzony schab to inny produkt: tylko jako podpowiedź
+        self.assertIsNone(plan[0].choice)
+        self.assertTrue(any("Schab wędzony" in o for o in plan[0].other_products))
+        self.assertEqual(plan[1].choice.store, StoreName.DINO)
+
     def test_derived_products_do_not_match(self):
         agent = self.agent_with([
             self.deal(StoreName.BIEDRONKA, "Nuggetsy z kurczaka panierowane Yeemy, 300 g", 7.99),
@@ -404,6 +416,54 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         p = agent.compare_basket(agent.parse_customer_query_to_items("kurczak")).plan[0]
         self.assertEqual(p.choice.store, StoreName.LIDL)
         self.assertFalse(p.alternatives)
+
+
+class TestAmountParsing(unittest.TestCase):
+    def test_amounts_in_words(self):
+        cases = {
+            "pół kg karpia": (0.5, "kg", "karpia"),
+            "półtora litra mleka": (1.5, "l", "mleka"),
+            "dwa masła": (2.0, None, "masła"),
+            "kilo jabłek": (1.0, "kg", "jabłek"),
+            "masło x2": (2.0, None, "masło"),
+            "mleko 2 l": (2.0, "l", "mleko"),
+            "20 dkg szynki": (200.0, "g", "szynki"),
+            "pół chleba": (1.0, None, "chleba"),
+            "mleko 3,2%": (1.0, None, "mleko 3,2%"),
+            "kawa 3w1": (1.0, None, "kawa 3w1"),
+        }
+        for text, expected in cases.items():
+            self.assertEqual(parse_amount(text), expected, text)
+
+
+class TestTaxonomy(unittest.TestCase):
+    """Rodzaj produktu po głównym rzeczowniku nazwy — rozróżnia rzeczy o podobnych nazwach."""
+
+    def test_kinds(self):
+        from extractor.taxonomy import classify
+        cases = {
+            "schab": "mieso",
+            "RZEŹNIK Schab wieprzowy bez kości 1 kg": "mieso",
+            "Schab lub szynka wędzone Kraina Wędlin": "wedliny",
+            "Wieprzowina SKIBA Schab nadziewany śliwkami 1 kg": "dania",
+            "jajka": "jaja",
+            "Jajko Kinder niespodzianka": "slodycze",
+            "Makaron 2 jaj. łazanki Abak 500g": "sypkie",
+            "Majonez klasyczny z żółtkami jaj": "przetwory",
+            "parówki": "wedliny",
+            "SILVERCREST Mop parowy 2 w 1, 1500 W": "dom",
+            "Nuggetsy z kurczaka panierowane": "dania",
+            "Filet z mintaja bez skóry": "ryby",
+            "Łosoś wędzony na zimno": "ryby_przetw",
+            "MUTTI Pomidory polpa lub pelati 400 g": "przetwory",
+            "Bułka z żółtym serem, 70 g": "pieczywo",
+            "Ekspres do kawy Delta Q": "dom",
+            "Karma dla kota mokra z królikiem": "zwierzeta",
+            "Masło klarowane Mleczna Dolina": "tluszcze",
+            "Żywiec Jasne Pełne, 12 x 500 ml": "alkohol",
+        }
+        for name, kind in cases.items():
+            self.assertEqual(classify(name), kind, name)
 
 
 class TestSync(unittest.TestCase):

@@ -108,7 +108,10 @@ class DealParser:
         # "Pomidory malinowe na wagę 1,70 zł/100 g" -> cena za 100 g nie jest częścią nazwy
         name = PER_100G_IN_NAME_RE.sub("", name).strip(" ,") or name
 
-        category = raw_data.get("category") or detect_category(name)
+        # Jedna spójna taksonomia dla wszystkich sklepów; kategoria ze źródła tylko, gdy nie rozpoznamy rodzaju
+        category = detect_category(name)
+        if category == "Inne" and raw_data.get("category"):
+            category = raw_data["category"]
         # Tylko prawdziwe zdjęcie ze źródła — bez zgadywania URL-i (frontend pokazuje ikonę kategorii)
         image_url = raw_data.get("image_url")
 

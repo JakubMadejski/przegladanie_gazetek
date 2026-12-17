@@ -74,8 +74,9 @@ def correct_query_typos(query: str, vocabulary: Iterable[str]) -> Tuple[str, boo
             corrected_words.append(w)
             continue
 
-        # Jeśli słowo już idealnie pasuje
-        if w in cand_list:
+        # Jeśli słowo już idealnie pasuje albo w słowniku jest jego odmiana ('mielone' przy 'mielona')
+        # — to nie literówka, tylko brak promocji ('mielone' nie może stać się 'zielone')
+        if w in cand_list or (len(w) >= 5 and any(c.startswith(w[:-1]) and abs(len(c) - len(w)) <= 2 for c in cand_list)):
             corrected_words.append(w)
             continue
 

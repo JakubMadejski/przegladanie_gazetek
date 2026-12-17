@@ -2,6 +2,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 from db.database import Database, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, strip_accents
+from extractor.taxonomy import classify
 from models import (
     BasketItemRequest,
     BulkTip,
@@ -107,6 +108,74 @@ def price_per_unit(deal: ProductDeal) -> float:
     return deal.promo_price / size if size else deal.promo_price
 
 
+# Ilości pisane słowami: 'pół kg karpia', 'półtora litra mleka', 'dwa masła', 'kilo jabłek'
+NUMBER_WORDS = {
+    "półtora": 1.5, "poltora": 1.5, "pół": 0.5, "pol": 0.5, "ćwierć": 0.25, "cwierc": 0.25,
+    "jeden": 1, "jedna": 1, "jedno": 1, "dwa": 2, "dwie": 2, "trzy": 3, "cztery": 4, "pięć": 5,
+    "piec": 5, "sześć": 6, "szesc": 6, "siedem": 7, "osiem": 8, "dziewięć": 9, "dziewiec": 9,
+    "dziesięć": 10, "dziesiec": 10,
+}
+UNIT_WORDS = [
+    (r"kg|kilo(?:gram(?:a|y|ów|ow)?)?", "kg", 1.0),
+    (r"dkg|dag|deko|dekagram(?:a|y|ów|ow)?", "g", 10.0),
+    (r"g|gr|gram(?:a|y|ów|ow)?", "g", 1.0),
+    (r"ml|mililitr(?:a|y|ów|ow)?", "ml", 1.0),
+    (r"l|litr(?:a|y|ów|ow)?", "l", 1.0),
+    (r"szt|sztuk[ia]?|opak(?:owani[ea]|owań)?|paczk[ia]|paczek", "szt", 1.0),
+]
+_NUM = r"\d+(?:[.,]\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
+_UNIT = "|".join(f"(?:{u})" for u, _, _ in UNIT_WORDS)
+AMOUNT_HEAD_RE = re.compile(rf"^(?P<num>{_NUM})?\s*(?:x\s*)?(?P<unit>{_UNIT})?\.?\s+(?:z\s+)?(?P<rest>.+)$")
+AMOUNT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s*[-:,]?\s+(?:x\s*)?(?P<num>{_NUM})\s*(?:x\b)?\s*(?P<unit>{_UNIT})?\.?$")
+COUNT_X_RE = re.compile(r"^(?P<num>\d+(?:[.,]\d+)?)\s*x\s*(?P<rest>.+)$|^(?P<rest2>.+?)\s*x\s*(?P<num2>\d+(?:[.,]\d+)?)$")
+
+
+def _number(tok: Optional[str]) -> Optional[float]:
+    if not tok:
+        return None
+    if tok in NUMBER_WORDS:
+        return float(NUMBER_WORDS[tok])
+    return float(tok.replace(",", "."))
+
+
+def _unit(tok: Optional[str]) -> Tuple[Optional[str], float]:
+    if not tok:
+        return None, 1.0
+    for pattern, unit, factor in UNIT_WORDS:
+        if re.fullmatch(pattern, tok):
+            return unit, factor
+    return None, 1.0
+
+
+def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
+    """Rozdziela ilość i nazwę: '2x masło', 'pół kg karpia', 'mleko 2 l', 'kilo jabłek', 'masło x2'."""
+    part = part.strip()
+    m = COUNT_X_RE.match(part)
+    if m:
+        num, rest = (m.group("num"), m.group("rest")) if m.group("num") else (m.group("num2"), m.group("rest2"))
+        return float(num.replace(",", ".")), None, rest.strip()
+
+    for regex in (AMOUNT_HEAD_RE, AMOUNT_TAIL_RE):
+        m = regex.match(part)
+        if not m or not (m.group("num") or m.group("unit")):
+            continue
+        unit, factor = _unit(m.group("unit"))
+        if m.group("num") is None and unit is None:
+            continue
+        qty = _number(m.group("num"))
+        if qty is None:
+            qty = 1.0  # 'kilo jabłek', 'litr mleka'
+        if unit == "szt":
+            unit = None
+        if unit is None:
+            qty = max(1.0, float(round(qty)))  # 'pół chleba' to i tak jeden bochenek
+        rest = m.group("rest").strip()
+        if not rest:
+            continue
+        return qty * factor, unit, rest
+    return 1.0, None, part
+
+
 class DealHunterAgent:
     """Inteligentny agent zakupowy analizujący oferty promocyjne i optymalizujący koszyk klienta."""
 
@@ -144,27 +213,7 @@ class DealHunterAgent:
             if not part:
                 continue
 
-            qty = 1.0
-            unit = None
-
-            # Wzorce: 2x, 2 x
-            match_x = re.match(r"^(\d+(?:[.,]\d+)?)\s*x\s*(.+)$", part)
-            if match_x:
-                qty = float(match_x.group(1).replace(",", "."))
-                part = match_x.group(2).strip()
-
-            # Wzorce: 2 kg, 500 g, 2 l
-            match_unit = re.match(r"^(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|szt|sztuk|opak)\s+(?:z\s+)?(.+)$", part)
-            if match_unit:
-                qty = float(match_unit.group(1).replace(",", "."))
-                unit = match_unit.group(2)
-                part = match_unit.group(3).strip()
-
-            # Wzorce: 2 masła
-            match_num = re.match(r"^(\d+)\s+(.+)$", part)
-            if match_num and not unit:
-                qty = float(match_num.group(1))
-                part = match_num.group(2).strip()
+            qty, unit, part = parse_amount(part)
 
             part = part.strip(" :-\t?!.")
             if part:
@@ -176,16 +225,51 @@ class DealHunterAgent:
         """Szuka ofert dla pojedynczego produktu w jednym lub wszystkich sklepach."""
         return self.db.search_deals(product_query, store=store, limit=10)
 
+    @staticmethod
+    def same_kind(query: str, deals: List[ProductDeal]) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+        """Dzieli oferty na te tego samego rodzaju co zapytanie i resztę.
+
+        'schab' to mięso, więc wędlina 'Schab wędzony' i 'Schab nadziewany' (danie) idą do reszty;
+        'jajka' to jaja, nie 'Jajko Kinder'; 'parówki' to wędliny, nie 'Mop parowy'.
+        Gdy rodzaju zapytania nie znamy albo nic nie pasuje — wszystko zostaje.
+        """
+        kind = classify(query)
+        if not kind:
+            return deals, []
+        same = [d for d in deals if classify(d.name) == kind]
+        if not same:
+            return deals, []
+        return same, [d for d in deals if classify(d.name) != kind]
+
     def find_candidates(self, item: BasketItemRequest) -> List[ProductDeal]:
-        """Wszystkie oferty pasujące do pozycji z listy, ze wszystkich sklepów."""
+        """Oferty, które naprawdę są tym, o co chodzi w pozycji listy (ze wszystkich sklepów)."""
+        return self.find_candidates_and_related(item)[0]
+
+    def find_candidates_and_related(self, item: BasketItemRequest) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+        """(pasujące oferty, oferty tylko podobne).
+
+        Podobne to inny rodzaj produktu ze słowem z listy ('schab wędzony' dla 'schab', gdy surowego
+        schabu nie ma w promocji) albo trafienia po jednym słowie ('mięso cielęce' dla 'mięso mielone').
+        Nie trafiają do planu — pokazujemy je tylko jako "inne pasujące oferty".
+        """
         deals = self.db.search_deals(item.query, limit=500)
         if not deals:
-            # Próba wyszukiwania po pojedynczych słowach kluczowych
+            related: List[ProductDeal] = []
             for w in item.query.split():
                 if len(w) > 3:
-                    deals = self.db.search_deals(w, limit=500)
-                    if deals:
-                        break
+                    related += self.db.search_deals(w, limit=100)
+            return [], related
+        kind = classify(item.query)
+        if kind:
+            same = [d for d in deals if classify(d.name) == kind]
+            # Rodzaj zapytania znany: inne rodzaje nie są tym produktem, nawet gdy nic innego nie ma
+            related = [d for d in deals if classify(d.name) not in (kind, None)]
+            # Gdy taksonomia nie rozpoznała nazwy (OCR, rzadki produkt), dopuszczamy ją tylko bez lepszych trafień
+            deals = same or [d for d in deals if classify(d.name) is None]
+            if not deals:
+                return [], related
+        else:
+            related = []
         # Nazwa w gazetce zaczyna się od rodzaju produktu (czasem po marce): "jajka" to "Jaja z chowu...",
         # a nie "Majonez ... z żółtkami jaj". Jeśli są oferty z tym słowem na początku nazwy — tylko one.
         query_words = strip_accents(item.query).split()
@@ -202,12 +286,12 @@ class DealHunterAgent:
                         return True
                     return any(w.startswith(CUTS) for w in head[:i - 1])
 
-                return all(any(t.startswith(s) and ok(i) for i, t in enumerate(head[:4]))
+                return all(any(t.startswith(s) and ok(i) for i, t in enumerate(head[:5]))
                            for s in stems)
             heads = [d for d in deals if head_match(d)]
             if heads:
                 deals = heads
-        return deals
+        return deals, related
 
     @staticmethod
     def pick_reference(candidates: List[ProductDeal]) -> Optional[ProductDeal]:
@@ -309,11 +393,14 @@ class DealHunterAgent:
 
         # Kandydaci i wzorzec liczone raz na pozycję, wspólnie dla wszystkich sklepów
         prepared = []
+        related_by_item = []
         for item in items:
-            candidates = self.find_candidates(item)
+            candidates, related = self.find_candidates_and_related(item)
             if exclude_app:
                 candidates = [d for d in candidates if not needs_app(d)]
+                related = [d for d in related if not needs_app(d)]
             prepared.append((candidates, self.pick_reference(candidates)))
+            related_by_item.append(related)
 
         # Tabela: każda pozycja w każdym sklepie
         grid: List[Dict[StoreName, StoreBasketMatch]] = []
@@ -370,12 +457,15 @@ class DealHunterAgent:
             alternatives = sorted((m for st, m in row.items() if m.found and m is not choice),
                                   key=lambda m: m.calculated_price)
             candidates, reference = prepared[idx]
+            query_kind = classify(item.query)
             groups = [g for g in self.db.search_group_offers(item.query)
-                      if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))]
+                      if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))
+                      # "Wszystkie jajka Kinder" to słodycze, nie jajka
+                      and not (query_kind and classify(g.title) not in (None, query_kind))]
             plan.append(ItemPlan(
                 item=item, choice=choice, alternatives=alternatives,
                 bulk_tip=self._bulk_tip(item, choice, candidates, reference, stores),
-                other_products=self._other_products(candidates, choice, reference),
+                other_products=self._other_products(candidates + related_by_item[idx], choice, reference),
                 group_offers=groups,
             ))
 
@@ -444,11 +534,10 @@ class DealHunterAgent:
 
         Najpierw produkty tej samej klasy co wybrany (porównywalne), potem reszta.
         """
-        if reference is None:
-            return []
         chosen = choice.matched_deal.name if choice else None
         seen, out = {chosen}, []
-        ordered = sorted(candidates, key=lambda d: (not are_comparable(reference, d), price_per_unit(d)))
+        ordered = sorted(candidates, key=lambda d: (reference is None or not are_comparable(reference, d),
+                                                    price_per_unit(d)))
         for d in ordered:
             key = d.name
             if key in seen:

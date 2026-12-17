@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 from pathlib import Path
 from db.database import Database
+from extractor.taxonomy import classify, kind_label
 from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA
 from agent.deal_hunter import DealHunterAgent
 
@@ -78,13 +79,21 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None)
                 target_store = s
                 break
 
-    deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=30)
-    groups = db.search_group_offers(corrected_query or q, store=target_store)
+    term = q
+    deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=60)
+    term = corrected_query or q
+    # Najpierw produkty tego rodzaju, o który chodzi ('parówki' → wędliny); reszta osobno
+    deals, others = agent.same_kind(term, deals)
+    kind = classify(term)
+    groups = [g for g in db.search_group_offers(term, store=target_store)
+              if not (kind and classify(g.title) not in (None, kind))]
     return {
         "query": q,
         "corrected_query": corrected_query,
+        "kind": kind_label(kind) if kind else None,
         "results_count": len(deals),
-        "deals": [d.model_dump() for d in deals],
+        "deals": [d.model_dump() for d in deals[:30]],
+        "other_deals": [d.model_dump() for d in others[:30]],
         "group_offers": [g.model_dump() for g in groups],
     }
 

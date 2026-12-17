@@ -84,26 +84,9 @@ def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
 
 
 def detect_category(name: str) -> str:
-    """Automatyczne przypisanie kategorii produktu na podstawie słów kluczowych."""
-    norm = strip_accents(name)
-
-    categories = {
-        "Nabiał i jaja": ["maslo", "mleko", "ser", "twarog", "jogurt", "smietana", "jaja", "jajka", "kefir", "maslanka"],
-        "Mięso i wędliny": ["kurczak", "filet", "schab", "szynka", "kielbasa", "mieso", "parowki", "boczek", "karkowka", "mielone", "indyka", "wolowina"],
-        "Owoce i warzywa": ["jablka", "banany", "cytryny", "pomidory", "ogorki", "ziemniaki", "cebula", "marchew", "papryka", "pomarancze", "winogrona", "mandarynki"],
-        "Napoje i kawa": ["kawa", "herbata", "sok", "woda", "pepsi", "coca-cola", "cola", "napoj", "energetyk"],
-        "Alkohole": ["wodka", "piwo", "wino", "whisky", "soplica", "zubrowka", "bocian", "wyborowa", "finlandia", "krupnik", "gin", "rum", "browar"],
-        "Słodycze i przekąski": ["czekolada", "baton", "ciastka", "chipsy", "chrupki", "orzechy", "zelki", "wafel"],
-        "Pieczywo": ["chleb", "bulka", "kajzerka", "bagietka", "rogal"],
-        "Chemia i kosmetyki": ["proszek", "plyn", "kapsulki", "szampon", "mydlo", "papier", "zel", "pasta", "persil", "ariel"],
-        "Podstawowe produkty": ["olej", "maka", "cukier", "ryz", "makaron", "kasza", "sol", "przecier"]
-    }
-
-    for cat, keywords in categories.items():
-        if any(kw in norm for kw in keywords):
-            return cat
-
-    return "Inne"
+    """Kategoria produktu do wyświetlenia (z taksonomii: rodzaj po głównym rzeczowniku nazwy)."""
+    from extractor.taxonomy import classify, kind_label
+    return kind_label(classify(name))
 
 
 def detect_conditions(text: str) -> Optional[str]:

@@ -20,6 +20,8 @@ Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci 
    - Cena „przy zakupie 3 szt.” / „drugi 50% taniej” liczy się tylko, gdy na liście jest tyle sztuk (`3x masło`); dla jednej sztuki plan pokazuje podpowiedź „kup 3 szt. po 1,99 zł” z przyciskiem, który zmienia ilość.
    - Towar na wagę (luzem, „na wagę”, ryby i mięso „za 100 g”) jest liczony za kilogram: „karp” to 1 kg, „500 g karpia” to pół kilo.
    - Promocje na całe grupy produktów bez jednej ceny („Wszystkie parówki Tarczyński — 2+2 gratis”, „Wszystkie kawy Lavazza — drugi 60% taniej”) są czytane z OCR stron i pokazywane w wyszukiwarce oraz przy pasujących pozycjach planu.
+   - Każda oferta ma rozpoznany rodzaj produktu (mięso, wędliny, nabiał, chemia, dom…) — `extractor/taxonomy.py`. Dzięki temu „schab” nie podpowiada schabu wędzonego ani nadziewanego, „jajka” nie dają Kinder Niespodzianki, a „parówki” mopa parowego. Produkty innego rodzaju z tym samym słowem są pokazywane osobno („Inne produkty ze słowem…”).
+   - Lista zakupów rozumie ilości pisane słowami: „pół kg karpia”, „półtora litra mleka”, „dwa masła”, „20 dkg szynki”, „masło x2”.
 4. **Interaktywny interfejs CLI (`rich`)**:
    - Tryb konwersacyjny, wyszukiwarka tabelaryczna i plan zakupów dla listy.
 
