@@ -1,0 +1,136 @@
+"""Poprawki błędów OCR, których nie da się wyłapać na pojedynczej ofercie.
+
+- cyfry w środku słów: "N1pój", "Tw1rog", "Szynk1" → "Napój", "Twarog", "Szynka" (OCR myli 'a'/'o' z '1');
+  poprawiamy tylko wtedy, gdy wynik jest słowem, które występuje w innych nazwach z gazetek;
+- ta sama oferta kilka razy z różnymi błędami OCR: "pakowana próżniowo Kraina Mięs" / "pkowana prózniowo
+  Kraino Mies" — zostawiamy jedną, z najczystszą nazwą.
+"""
+import itertools
+import re
+from collections import Counter
+from difflib import SequenceMatcher
+from typing import Dict, Iterable, List
+
+from extractor.normalizer import strip_accents
+from models import ProductDeal
+
+# Co OCR czyta jako cyfrę: '1' to zwykle 'a', 'o', 'ł', 'l' albo 'i'; '0' to 'o'
+DIGIT_LETTERS = {"1": "aolił", "0": "o"}
+LETTER = r"[^\W\d_]"
+# Gramatury i liczby sztuk to nie błędy: "10szt", "4x100g", "1opak", "28x37cm", "2szklanki"
+SIZE_TOKEN_RE = re.compile(r"\d+(?:[.,]\d+)?(?:x\d+(?:[.,]\d+)?)*[^\W\d_]*(?:x\d+[^\W\d_]*)*", re.I)
+TOKEN_RE = re.compile(r"[^\W_]+")
+
+
+def _norm(word: str) -> str:
+    return strip_accents(word).replace("ł", "l")
+
+
+# Częste słowa z gazetek, które nie zawsze trafiają się poprawnie w innych nazwach
+COMMON_WORDS = (
+    "napoj napoje opak opakowanie dodatku dodatkiem cappuccino latte kakao czekolada czekoladowy waniliowy "
+    "truskawkowy owocowy naturalny homogenizowany pikantny pikantnym lagodny swiezy mrozony wedzony gotowany "
+    "pieczony mielona ziarnista rozpuszczalna gazowany niegazowany rodzaje rozne smaki wybrane kawa herbata "
+    "szynka kielbasa parowki twarog serek jogurt mleko maslo smietana chleb bulka ciastka cukierki baton"
+).split()
+
+
+def word_counts(names: Iterable[str]) -> Counter:
+    """Ile razy każde słowo (bez polskich znaków) występuje w nazwach — słownik do poprawek."""
+    counts: Counter = Counter({w: 1 for w in COMMON_WORDS})
+    for name in names:
+        for tok in TOKEN_RE.findall(name):
+            if not re.search(r"\d", tok) and len(tok) >= 3:
+                counts[_norm(tok)] += 1
+    return counts
+
+
+def fix_token(token: str, vocab: Counter) -> str:
+    """'N1pój' → 'Napój', jeśli 'napoj' jest w słowniku; inaczej bez zmian."""
+    if not re.search(r"[01]", token) or not re.search(LETTER, token) or SIZE_TOKEN_RE.fullmatch(token):
+        return token
+    # Tylko cyfry sklejone z literami po obu stronach albo na końcu słowa ("Szynk1")
+    spots = [m.start() for m in re.finditer(r"(?<=[^\W\d_])[01](?=[^\W\d_]|$)", token)]
+    if not spots or len(spots) > 2 or re.search(r"[2-9]", token):
+        return token
+    best, best_count = token, 0
+    for letters in itertools.product(*(DIGIT_LETTERS[token[i]] for i in spots)):
+        chars = list(token)
+        for i, ch in zip(spots, letters):
+            nxt = token[i + 1] if i + 1 < len(token) else ""
+            upper = nxt.isupper() or (not nxt and i >= 2 and token[:i].isupper())   # "SZYNK1" → "SZYNKA"
+            chars[i] = ch.upper() if upper else ch
+        cand = "".join(chars)
+        count = vocab.get(_norm(cand), 0)
+        if count > best_count:
+            best, best_count = cand, count
+    return best
+
+
+def fix_name(name: str, vocab: Counter) -> str:
+    return TOKEN_RE.sub(lambda m: fix_token(m.group(0), vocab), name)
+
+
+def fix_ocr_digits(deals: List[ProductDeal], vocab: Counter) -> List[ProductDeal]:
+    from db.database import normalize_polish_text
+    from extractor.normalizer import detect_category
+    out = []
+    for d in deals:
+        name = fix_name(d.name, vocab)
+        if name != d.name:
+            update = {"name": name, "normalized_name": normalize_polish_text(name)}
+            if not d.category or d.category == "Inne":
+                update["category"] = detect_category(name)
+            d = d.model_copy(update=update)
+        out.append(d)
+    return out
+
+
+def _tokens(name: str) -> List[str]:
+    return [_norm(t.lower()) for t in TOKEN_RE.findall(name)]
+
+
+def same_offer(a: ProductDeal, b: ProductDeal) -> bool:
+    """Ta sama oferta różniąca się tylko błędami OCR (nie innym wariantem ani gramaturą)."""
+    if a.store != b.store or abs(a.promo_price - b.promo_price) > 0.001:
+        return False
+    ta, tb = _tokens(a.name), _tokens(b.name)
+    if len(ta) != len(tb) or ta == tb:
+        return ta == tb
+    for x, y in zip(ta, tb):
+        if x == y:
+            continue
+        if re.search(r"\d", x) or re.search(r"\d", y):
+            return False                       # inna gramatura / liczba sztuk
+        if min(len(x), len(y)) < 4 or SequenceMatcher(None, x, y).ratio() < 0.75:
+            return False                       # inne słowo: "Oro" ≠ "Rossa"
+    return True
+
+
+def name_quality(name: str, vocab: Counter) -> float:
+    """Jaka część słów nazwy to słowa znane z innych ofert — wyżej = mniej błędów OCR."""
+    toks = [t for t in _tokens(name) if not re.search(r"\d", t) and len(t) >= 3]
+    if not toks:
+        return 0.0
+    return sum(1 for t in toks if vocab.get(t, 0) >= 2) / len(toks)
+
+
+def merge_ocr_duplicates(deals: List[ProductDeal], vocab: Counter) -> List[ProductDeal]:
+    """Scala oferty, które są tą samą promocją odczytaną kilka razy z różnymi błędami OCR."""
+    by_price: Dict[tuple, List[ProductDeal]] = {}
+    for d in deals:
+        by_price.setdefault((d.store, round(d.promo_price, 2)), []).append(d)
+    out = []
+    for group in by_price.values():
+        clusters: List[List[ProductDeal]] = []
+        for d in group:
+            for c in clusters:
+                if same_offer(c[0], d):
+                    c.append(d)
+                    break
+            else:
+                clusters.append([d])
+        for c in clusters:
+            out.append(max(c, key=lambda d: (name_quality(d.name, vocab), len(d.conditions or ""),
+                                             d.unit_price is not None)))
+    return out

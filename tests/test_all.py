@@ -164,6 +164,13 @@ class TestDatabaseAndAgent(unittest.TestCase):
         # 'kurczak' nie może zwracać schabu (wspólna marka sklepowa w synonimach)
         self.assertTrue(all("kurczak" in d.name.lower() for d in self.db.search_deals("kruczak", limit=100)))
 
+    def test_amount_note_when_packs_differ(self):
+        items = self.agent.parse_customer_query_to_items("300 g masła")
+        for s in self.agent.compare_basket(items).store_summaries:
+            m = s.matched_deals[0]
+            if m.found and m.packs and m.amount_note:
+                self.assertRegex(m.amount_note, r"zamiast 300 g$")
+
     def test_basket_weight_quantity_uses_whole_packs(self):
         # '500 g sera' to tyle opakowań, ile najbliżej daje pół kilo — nie 500 opakowań i nie 1,25 opakowania
         from agent.deal_hunter import deal_size
@@ -427,6 +434,39 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         self.assertEqual(d.unit_price, 7.99)
         self.assertFalse(self.raw("PIKOK Szynka konserwowa 100 g", 4.99, unit_price=49.9).sold_by_weight)
 
+    def test_hidden_offer_stays_hidden_after_sync(self):
+        from models import Leaflet
+        mop = self.deal(StoreName.LIDL, "SILVERCREST Mop parowy 2 w 1, 1500 W", 129.0)
+        maslo = self.deal(StoreName.LIDL, "PILOS Masło ekstra 82% 200 g", 4.99)
+        agent = self.agent_with([mop, maslo])
+        self.assertIsNotNone(agent.db.hide_deal(mop.id, "zła cena"))
+        self.assertEqual(agent.db.search_deals("mop"), [])
+        self.assertEqual([h["name"] for h in agent.db.list_hidden()], [mop.name])
+        # Kolejny sync z tą samą gazetką nie przywraca ukrytej oferty
+        leaflet = Leaflet(id="t_Lidl", store=StoreName.LIDL, title="t", source_url="x")
+        agent.db.replace_store_data(StoreName.LIDL, [leaflet], [mop, maslo])
+        self.assertEqual(agent.db.search_deals("mop"), [])
+        self.assertEqual(len(agent.db.search_deals("masło")), 1)
+        # Przywrócenie działa od razu, bo gazetka nadal jest w bazie
+        self.assertTrue(agent.db.unhide_deal(mop.id))
+        self.assertEqual(len(agent.db.search_deals("mop")), 1)
+        self.assertIsNone(agent.db.hide_deal("nie-ma-takiej"))
+
+    def test_ocr_digits_and_duplicates(self):
+        from extractor.ocr_fix import fix_name, merge_ocr_duplicates, word_counts
+        vocab = word_counts(["Napój gazowany", "Szynka konserwowa", "Twarog sernikowy", "Kawa Café", "Napój", "Szynka"])
+        self.assertEqual(fix_name("N1pój energetyczny Tiger, 250 ml", vocab), "Napój energetyczny Tiger, 250 ml")
+        self.assertEqual(fix_name("Szynk1 konserwowa, 200 g", vocab), "Szynka konserwowa, 200 g")
+        self.assertEqual(fix_name("Jaja 10szt, 4x100g, 1opak", vocab), "Jaja 10szt, 4x100g, 1opak")   # gramatury zostają
+        a = self.deal(StoreName.BIEDRONKA, "Szynka wieprzowa bez kości pakowana próżniowo Kraina Mięs", 7.99)
+        b = self.deal(StoreName.BIEDRONKA, "Szynka wieprzowa bez kości pkowana prózniowo Kraino Mies", 7.99)
+        oro = self.deal(StoreName.LIDL, "LAVAZZA Qualità Oro 250 g", 28.99)
+        rossa = self.deal(StoreName.LIDL, "LAVAZZA Qualità Rossa 250 g", 28.99)
+        big = self.deal(StoreName.LIDL, "LAVAZZA Qualità Oro 500 g", 28.99)
+        vocab = word_counts([a.name, "pakowana", "Kraina Mięs", "próżniowo"])
+        merged = merge_ocr_duplicates([a, b, oro, rossa, big], vocab)
+        self.assertEqual(sorted(d.name for d in merged), sorted([a.name, oro.name, rossa.name, big.name]))
+
     def test_multi_buy_price_needs_that_quantity(self):
         agent = self.agent_with([
             self.deal(StoreName.LIDL, "PILOS Masło ekstra 82% 200 g", 1.99, "przy zakupie 3 szt.", regular=4.99),
@@ -517,6 +557,31 @@ class TestListParsing(unittest.TestCase):
         items = DealHunterAgent(db=None).parse_customer_query_to_items("1,5 l mleka, pampersy 4, mozzarella,chleb")
         self.assertEqual([(i.quantity, i.unit, i.query) for i in items],
                          [(1.5, "l", "mleka"), (1.0, None, "pampersy 4"), (1.0, None, "mozzarella"), (1.0, None, "chleb")])
+
+
+class TestAutomation(unittest.TestCase):
+    def test_daily_sync_and_notification(self):
+        from cli.automation import build_plist, watch_notification, LABEL
+        from models import WatchItem, WatchStatus, GroupOffer
+        plist = build_plist(7, 30, python="/x/python")
+        self.assertEqual(plist["Label"], LABEL)
+        self.assertEqual(plist["ProgramArguments"], ["/x/python", "-m", "cli.main", "sync", "--powiadom"])
+        self.assertEqual(plist["StartCalendarInterval"], {"Hour": 7, "Minute": 30})
+
+        kawa = ProductDeal(id="k1", leaflet_id="l", store=StoreName.LIDL, name="LAVAZZA Oro 250 g", promo_price=28.99)
+        karp = ProductDeal(id="c1", leaflet_id="l", store=StoreName.LIDL, name="Karp płat 100 g", promo_price=1.79,
+                           unit="kg", unit_price=17.9, sold_by_weight=True)
+        grupa = GroupOffer(id="g1", leaflet_id="l", store=StoreName.BIEDRONKA, title="Wszystkie parówki", mechanic="2+2 gratis")
+        statuses = [
+            WatchStatus(item=WatchItem(id=1, query="kawa lavazza"), deals=[kawa], new_ids=["k1"]),
+            WatchStatus(item=WatchItem(id=2, query="karp"), deals=[karp], new_ids=["c1"]),
+            WatchStatus(item=WatchItem(id=3, query="parówki"), group_offers=[grupa], new_ids=["g1"]),
+            WatchStatus(item=WatchItem(id=4, query="masło"), deals=[kawa], new_ids=[]),   # nic nowego
+        ]
+        msg = watch_notification(statuses)
+        self.assertEqual(msg.split("\n"), ["3 obserwowane produkty w nowej promocji", "kawa lavazza: Lidl 28,99 zł",
+                                           "karp: Lidl 17,90 zł/kg", "parówki: Biedronka 2+2 gratis"])
+        self.assertIsNone(watch_notification(statuses[3:]))
 
 
 class TestTaxonomy(unittest.TestCase):

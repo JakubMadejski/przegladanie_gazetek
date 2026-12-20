@@ -202,6 +202,17 @@ class Database:
                     new_ids TEXT NOT NULL DEFAULT '[]'
                 )
             """)
+            # Oferty ukryte przez użytkownika (zła cena z OCR itp.) — sync ich nie przywraca
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS hidden_deals (
+                    deal_id TEXT PRIMARY KEY,
+                    store TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    reason TEXT,
+                    hidden_at TEXT,
+                    deal_json TEXT NOT NULL
+                )
+            """)
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_store ON product_deals(store)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_normalized ON product_deals(normalized_name)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_promo_price ON product_deals(promo_price)")
@@ -240,6 +251,8 @@ class Database:
             ))
 
     def save_deals(self, deals: List[ProductDeal]):
+        hidden = self.hidden_ids()
+        deals = [d for d in deals if d.id not in hidden]
         if not deals:
             return
 
@@ -532,6 +545,55 @@ class Database:
             cur = conn.cursor()
             cur.execute("SELECT * FROM product_deals ORDER BY store, promo_price ASC LIMIT ?", (limit,))
             return [self._row_to_deal(r) for r in cur.fetchall()]
+
+    # ---------- Ukryte oferty ----------
+
+    def hidden_ids(self) -> Set[str]:
+        with self._connection() as conn:
+            return {r[0] for r in conn.execute("SELECT deal_id FROM hidden_deals")}
+
+    def get_deal(self, deal_id: str) -> Optional[ProductDeal]:
+        with self._connection() as conn:
+            r = conn.execute("SELECT * FROM product_deals WHERE id = ?", (deal_id,)).fetchone()
+        return self._row_to_deal(r) if r else None
+
+    def hide_deal(self, deal_id: str, reason: Optional[str] = None) -> Optional[ProductDeal]:
+        """Ukrywa ofertę (np. źle odczytaną cenę) teraz i przy kolejnych synchronizacjach."""
+        deal = self.get_deal(deal_id)
+        if deal is None:
+            return None
+        with self._connection() as conn:
+            conn.execute("INSERT OR REPLACE INTO hidden_deals (deal_id, store, name, reason, hidden_at, deal_json) "
+                         "VALUES (?, ?, ?, ?, ?, ?)",
+                         (deal.id, deal.store.value, deal.name, reason, datetime.now().isoformat(timespec="seconds"),
+                          deal.model_dump_json()))
+            conn.execute("DELETE FROM product_deals WHERE id = ?", (deal_id,))
+            conn.execute("DELETE FROM deals_fts WHERE id = ?", (deal_id,))
+        return deal
+
+    def list_hidden(self) -> List[dict]:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT deal_id, store, name, reason, hidden_at, deal_json FROM hidden_deals "
+                                "ORDER BY hidden_at DESC").fetchall()
+        out = []
+        for r in rows:
+            deal = json.loads(r["deal_json"])
+            out.append({"id": r["deal_id"], "store": r["store"], "name": r["name"], "reason": r["reason"],
+                        "hidden_at": r["hidden_at"], "promo_price": deal.get("promo_price")})
+        return out
+
+    def unhide_deal(self, deal_id: str) -> bool:
+        """Przywraca ukrytą ofertę (od razu, jeśli jej gazetka nadal jest w bazie)."""
+        with self._connection() as conn:
+            r = conn.execute("SELECT deal_json FROM hidden_deals WHERE deal_id = ?", (deal_id,)).fetchone()
+            if not r:
+                return False
+            conn.execute("DELETE FROM hidden_deals WHERE deal_id = ?", (deal_id,))
+            deal = ProductDeal.model_validate_json(r["deal_json"])
+            still_current = conn.execute("SELECT 1 FROM leaflets WHERE id = ?", (deal.leaflet_id,)).fetchone()
+        if still_current:
+            self.save_deals([deal])
+        return True
 
     # ---------- Obserwowane produkty ----------
 

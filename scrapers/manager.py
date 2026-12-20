@@ -5,6 +5,7 @@ from typing import Callable, Dict, Iterable, List, Optional
 from db.database import Database
 from models import Leaflet, StoreName
 from .base import BaseScraper
+from extractor.ocr_fix import fix_ocr_digits, merge_ocr_duplicates, word_counts
 from .common import dedupe, group_offers_for_leaflets
 
 log = logging.getLogger(__name__)
@@ -57,6 +58,9 @@ class ScraperManager:
             raise ValueError(f"Brak scrapera dla sklepu {store.value}")
         leaflets, deals = scraper.sync_all()
         deals = dedupe(deals)  # ta sama oferta w dwóch gazetkach sklepu (np. poniedziałkowej i czwartkowej)
+        # Błędy OCR: "N1pój" → "Napój" i ta sama oferta odczytana kilka razy z różnymi literówkami
+        vocab = word_counts([d.name for d in deals] + [d.name for d in self.db.get_all_deals(100000)])
+        deals = merge_ocr_duplicates(fix_ocr_digits(deals, vocab), vocab)
         if not deals:
             # Nie kasujemy działających danych, gdy źródło chwilowo nic nie zwróciło
             raise RuntimeError("nie znaleziono żadnych ofert — zostawiam poprzednie dane")

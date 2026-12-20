@@ -72,6 +72,18 @@ python -m cli.main nie-obserwuj "karp"               # usuń (nazwa albo numer)
 ```
 To samo jest w zakładce „Obserwowane” na stronie. Po każdym `sync` raport pokazuje obserwowane produkty, a nowe oferty są oznaczone ★.
 
+#### ⏰ Codzienne pobieranie w tle + powiadomienia (macOS, za darmo)
+```bash
+python -m cli.main automat wlacz 7:30   # codziennie o 7:30 (jeśli Mac śpi — po wybudzeniu)
+python -m cli.main automat              # status
+python -m cli.main automat test         # testowe powiadomienie
+python -m cli.main automat wylacz
+```
+Działa przez `launchd` (plik `~/Library/LaunchAgents/pl.gazetkoagent.sync.plist`). Po pobraniu gazetek pokazuje powiadomienie, gdy obserwowany produkt wejdzie w nową promocję. Log: `data/sync.log`.
+
+#### 🚫 Źle odczytane oferty
+OCR czasem pomyli cenę albo nazwę. Przy każdej ofercie na stronie jest „Zła oferta?” — ukryta oferta znika z wyszukiwarki, planu i obserwowanych, także po kolejnych synchronizacjach. Lista ukrytych (z przyciskiem „Przywróć”) jest w zakładce „Obserwowane”.
+
 #### 🔄 Pobranie aktualnych gazetek (ręcznie, za darmo)
 ```bash
 python -m cli.main sync              # wszystkie sklepy
@@ -88,6 +100,8 @@ Skąd są dane:
 | Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR stron (Apple Vision) |
 
 Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), a Auchan nie udostępnia gazetek w formie do odczytu — tych sklepów nie ma.
+
+Przy synchronizacji poprawiamy typowe błędy OCR: cyfry w słowach („N1pój” → „Napój”, „Szynk1” → „Szynka”, tylko gdy poprawione słowo występuje w innych ofertach) i tę samą ofertę odczytaną kilka razy z różnymi literówkami.
 
 OCR działa lokalnie na macOS (framework Vision przez `pyobjc`), bez kluczy API i opłat. Strony gazetek i wyniki OCR są zapisywane w `data/leaflets/`, więc ponowny sync tej samej gazetki nie pobiera ich drugi raz. OCR nie jest nieomylny: ceny są sprawdzane rachunkiem gramatura × cena za kg/l, ale pojedyncze pomyłki w nazwach i cenach się zdarzają.
 

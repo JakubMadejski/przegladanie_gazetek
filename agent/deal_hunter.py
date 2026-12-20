@@ -201,6 +201,13 @@ def head_is_query(stems: List[str], deal: ProductDeal) -> Optional[bool]:
     return any(h.startswith(s) or s.startswith(h) for s in stems)
 
 
+def _fmt_amount(value: float, base: str) -> str:
+    """0.4 kg → '400 g', 1.5 l → '1,5 l'."""
+    if value < 1:
+        return f"{round(value * 1000):g} {'g' if base == 'kg' else 'ml'}"
+    return f"{round(value, 2):g} {base}".replace(".", ",")
+
+
 def _whole(x: float) -> int:
     """Najbliższa całkowita liczba opakowań, co najmniej jedno (połówki w górę)."""
     return max(1, math.floor(x + 0.5 + 1e-9))
@@ -369,6 +376,21 @@ class DealHunterAgent:
             return _whole(item.quantity / size)   # '10 jajek' z opakowania 10 szt.
         return _whole(item.quantity)
 
+    def amount_note(self, item: BasketItemRequest, deal: ProductDeal) -> Optional[str]:
+        """'400 g zamiast 500 g' — gdy całe opakowania dają wyraźnie inną ilość, niż klient chciał."""
+        if item.unit not in WEIGHT_UNITS:
+            return None
+        packs = self.packs_needed(item, deal)
+        unit, size = deal_size(deal)
+        base = "kg" if item.unit in ("g", "kg") else "l"
+        if packs is None or unit != base or not size:
+            return None
+        want = self.weight_amount(item)
+        got = packs * size
+        if abs(got - want) <= 0.1 * want:
+            return None
+        return f"{_fmt_amount(got, base)} zamiast {_fmt_amount(want, base)}"
+
     @staticmethod
     def weight_amount(item: BasketItemRequest) -> float:
         """Ilość w kg dla towaru na wagę ('karp' bez ilości to 1 kg)."""
@@ -434,6 +456,7 @@ class DealHunterAgent:
             matched_deal=best_deal,
             calculated_price=self.price_for_quantity(item, best_deal),
             packs=self.packs_needed(item, best_deal),
+            amount_note=self.amount_note(item, best_deal),
             found=True,
             note=best_deal.conditions,
             amount=self.amount_label(item, best_deal),

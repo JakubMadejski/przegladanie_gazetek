@@ -145,6 +145,31 @@ def remove_watch(watch_id: int):
     return {"ok": True}
 
 
+class HideRequest(BaseModel):
+    reason: Optional[str] = None
+
+
+@app.post("/api/deals/{deal_id}/hide")
+def hide_deal(deal_id: str, request: HideRequest = HideRequest()):
+    """Ukrywa źle odczytaną ofertę — także po kolejnych synchronizacjach."""
+    deal = db.hide_deal(deal_id, request.reason)
+    if deal is None:
+        raise HTTPException(status_code=404, detail="Nie ma takiej oferty.")
+    return {"ok": True, "name": deal.name}
+
+
+@app.get("/api/hidden")
+def list_hidden():
+    return db.list_hidden()
+
+
+@app.delete("/api/hidden/{deal_id}")
+def unhide_deal(deal_id: str):
+    if not db.unhide_deal(deal_id):
+        raise HTTPException(status_code=404, detail="Ta oferta nie jest ukryta.")
+    return {"ok": True}
+
+
 # Wbudowany frontend HTML serwowany bezpośrednio z Maca mini
 @app.get("/", response_class=HTMLResponse)
 def index_page():

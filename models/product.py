@@ -55,6 +55,7 @@ class StoreBasketMatch(BaseModel):
     note: Optional[str] = None
     amount: Optional[str] = None          # za jaką ilość jest cena, np. "1 kg" dla towaru na wagę
     packs: Optional[int] = None           # ile opakowań trzeba kupić (None dla towaru na wagę)
+    amount_note: Optional[str] = None     # "400 g zamiast 500 g", gdy całe opakowania dają inną ilość
 
 
 class BulkTip(BaseModel):

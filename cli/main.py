@@ -85,6 +85,8 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False)
             d = p.choice.matched_deal
             alts = ", ".join(f"{a.store.value} {a.calculated_price:.2f}" for a in p.alternatives[:2])
             price = f"{p.choice.calculated_price:.2f} zł" + (f"\n[dim]za {p.choice.amount}[/dim]" if p.choice.amount else "")
+            if p.choice.amount_note:
+                price += f"\n[yellow]{p.choice.amount_note}[/yellow]"
             qty = p.item.quantity
             label = (f"{qty:g} {p.item.unit} " if p.item.unit else (f"{qty:g}× " if qty != 1 else "")).replace(".", ",")
             table.add_row(label + p.item.query, d.name, price, d.conditions or "", alts)
@@ -102,8 +104,12 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False)
     console.print(summary)
 
 
-def handle_sync(store_names=None):
-    console.print("[bold yellow]🔄 Pobieram aktualne gazetki (strony + OCR, może potrwać kilka minut)...[/bold yellow]")
+def handle_sync(store_names=None, notify_watch: bool = False):
+    from datetime import datetime
+    if notify_watch:
+        from cli.automation import trim_log
+        trim_log()
+    console.print(f"[bold yellow]🔄 Pobieram aktualne gazetki (strony + OCR, może potrwać kilka minut)...[/bold yellow] [dim]{datetime.now():%Y-%m-%d %H:%M}[/dim]")
     sm = ScraperManager()
     stores = None
     if store_names:
@@ -119,7 +125,7 @@ def handle_sync(store_names=None):
         else:
             console.print(f"  ✅ [cyan]{store.value}[/cyan]: {res['leaflets']} gazetek, {res['deals']} ofert, {res.get('group_offers', 0)} promocji na grupy produktów")
 
-    sm.sync_all(stores, on_result=report)
+    results = sm.sync_all(stores, on_result=report)
     stats = sm.db.get_stats()
     console.print(f"\n[bold green]Gotowe.[/bold green] W bazie: {stats['deals_count']} ofert z {stats['leaflets_count']} gazetek.")
 
@@ -128,6 +134,15 @@ def handle_sync(store_names=None):
     if statuses:
         console.print()
         print_watchlist(statuses, title="👀 Obserwowane produkty po aktualizacji")
+
+    if notify_watch:
+        from cli.automation import notify, watch_notification
+        message = watch_notification(statuses)
+        failed = [name for name, res in results.items() if "error" in res]
+        if results and len(failed) == len(results):
+            message = "Nie udało się pobrać gazetek — sprawdź połączenie z internetem."
+        if message:
+            notify(message)
 
 
 def _price_label(d) -> str:
@@ -160,6 +175,40 @@ def print_watchlist(statuses, title="👀 Obserwowane produkty"):
         for g in st.group_offers:
             mark = "[yellow]★[/yellow] " if g.id in new else "  "
             console.print(f"     {mark}[cyan]{g.store.value:<10}[/cyan] [bold red]{g.mechanic:>13}[/bold red]  {g.title}")
+
+
+def handle_automation(args):
+    from cli import automation
+    action = strip_accents(args[0]) if args else ""
+    if action in ("wlacz", "on"):
+        hour, minute = 7, 30
+        if len(args) > 1:
+            m = re.fullmatch(r"(\d{1,2})(?:[:.](\d{2}))?", args[1])
+            if not m or int(m.group(1)) > 23 or int(m.group(2) or 0) > 59:
+                console.print("[red]Podaj godzinę jak 7:30[/red]")
+                return
+            hour, minute = int(m.group(1)), int(m.group(2) or 0)
+        try:
+            path = automation.enable(hour, minute)
+        except RuntimeError as e:
+            console.print(f"[red]Nie udało się włączyć: {e}[/red]")
+            return
+        console.print(f"[green]✓ Gazetki będą pobierane codziennie o {hour}:{minute:02d}[/green] (jeśli Mac śpi — po wybudzeniu).")
+        console.print(f"[dim]Powiadomienie pokaże się, gdy obserwowany produkt wejdzie w nową promocję. Log: {automation.LOG_PATH}\nUstawienie: {path}[/dim]")
+    elif action in ("wylacz", "off"):
+        console.print("[green]✓ Wyłączono codzienne pobieranie.[/green]" if automation.disable()
+                      else "Codzienne pobieranie nie było włączone.")
+    elif action in ("test",):
+        ok = automation.notify("Tak będą wyglądać powiadomienia o obserwowanych produktach.")
+        console.print("[green]✓ Wysłano testowe powiadomienie.[/green]" if ok else "[red]Nie udało się wysłać powiadomienia.[/red]")
+    else:
+        st = automation.status()
+        if st is None:
+            console.print("Codzienne pobieranie gazetek jest [bold]wyłączone[/bold]. Włącz: python -m cli.main automat wlacz 7:30")
+        else:
+            console.print(f"Codzienne pobieranie: [bold green]włączone[/bold green], o {st['hour']}:{st['minute']:02d}"
+                          f"{'' if st['loaded'] else ' [yellow](nie załadowane — uruchom: automat wlacz)[/yellow]'}. Log: {st['log']}")
+            console.print("[dim]Wyłącz: python -m cli.main automat wylacz · test powiadomienia: python -m cli.main automat test[/dim]")
 
 
 def handle_watch(args, agent: DealHunterAgent):
@@ -213,7 +262,11 @@ def main():
 
     command = sys.argv[1].lower() if len(sys.argv) > 1 else ""
     if command == "sync":
-        handle_sync(sys.argv[2:])
+        args = sys.argv[2:]
+        handle_sync([a for a in args if not a.startswith("--")], notify_watch="--powiadom" in args)
+        return
+    if command == "automat":
+        handle_automation(sys.argv[2:])
         return
     if command in ("obserwuj", "watch"):
         handle_watch(sys.argv[2:], agent)

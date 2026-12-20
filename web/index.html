@@ -214,6 +214,10 @@
     details.other-kinds { display: block; margin-top: 18px; }
     details.other-kinds > .card { margin-top: 10px; }
     details.all-offers > .card { margin-top: 10px; }
+    .hide-btn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; color: #a3a29c; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+    .hide-btn:hover { color: #9a1c1c; }
+    details.hidden-list { margin-top: 18px; }
+    details.hidden-list .row .conds { color: var(--ink-3); }
     /* obserwowane */
     .watch-form { display: grid; grid-template-columns: 1fr 150px auto; gap: 8px; }
     .watch-form .input { padding-left: 16px; }
@@ -817,7 +821,7 @@
               ${rows.map((d, i) => `
                 <div class="row ${multi && i === 0 ? 'best' : ''}">
                   ${storeTag(d.store)}
-                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}</div>
+                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}${hideBtn(d)}</div>
                   <div class="price num">
                     <div class="now">${money(d.promo_price)}</div>
                     ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
@@ -835,7 +839,7 @@
           <div class="card"><div class="rows">${others.map(d => `
             <div class="row">
               ${storeTag(d.store)}
-              <div class="conds"><span class="variant">${esc(d.name)}</span><span class="pill label">${esc(d.category || 'Inne')}</span></div>
+              <div class="conds"><span class="variant">${esc(d.name)}</span><span class="pill label">${esc(d.category || 'Inne')}</span>${hideBtn(d)}</div>
               <div class="price num"><div class="now">${money(d.promo_price)}</div></div>
             </div>`).join('')}</div></div>
         </details>` : '';
@@ -894,7 +898,8 @@
         return `<div class="unit">${money(d.unit_price)}/kg × ${fmtQty(kg)} kg</div>`;
       }
       if (m.packs > 1 || WEIGHT[it.unit]) {
-        return `<div class="unit">${money(d.promo_price)} × ${m.packs} ${WEIGHT[it.unit] ? 'opak.' : 'szt.'}</div>`;
+        const note = m.amount_note ? `<div class="unit" style="color:var(--warn)">${esc(m.amount_note)}</div>` : '';
+        return `<div class="unit">${money(d.promo_price)} × ${m.packs} ${WEIGHT[it.unit] ? 'opak.' : 'szt.'}</div>${note}`;
       }
       return '';
     }
@@ -986,7 +991,7 @@
                 <div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div>
                 <div class="pname">${esc(d.name)}</div>
                 ${d.conditions ? `<div class="conds">${condPills(d.conditions)}</div>` : ''}
-                <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'}</div>
+                <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'} · ${hideBtn(d)}</div>
                 ${bulkTipHtml(p, idx)}
                 ${groupOffersHtml(p.group_offers)}
                 ${othersHtml(p)}
@@ -1054,6 +1059,33 @@
       setResults('basket', head + stats + tripCards + noPromo + matrix);
     }
 
+    // ---------- Ukrywanie źle odczytanych ofert ----------
+    const hideBtn = (d) => `<button class="hide-btn" type="button" data-hide="${esc(d.id)}" data-hname="${esc(d.name)}" data-hinfo="${esc(d.store)}, ${esc(money(d.promo_price))}" title="Zła cena albo nie ten produkt? Ukryj tę ofertę">Zła oferta?</button>`;
+
+    async function hideDeal(btn) {
+      const ok = confirm(`Ukryć „${btn.dataset.hname}” (${btn.dataset.hinfo})?\n\nOferta zniknie z wyszukiwarki, planu i obserwowanych — także po następnej aktualizacji gazetek. Przywrócisz ją w zakładce „Obserwowane”.`);
+      if (!ok) return;
+      btn.disabled = true;
+      const res = await fetch(`${API_BASE}/api/deals/${encodeURIComponent(btn.dataset.hide)}/hide`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'zła oferta' })
+      }).catch(() => null);
+      if (!res || !(res.ok || res.status === 404)) { btn.disabled = false; alert('Nie udało się ukryć oferty.'); return; }
+      const id = btn.dataset.hide;
+      if (state.search) {
+        const dd = state.search.data;
+        state.search.data = Object.assign({}, dd, { deals: (dd.deals || []).filter(d => d.id !== id), other_deals: (dd.other_deals || []).filter(d => d.id !== id) });
+      }
+      state.html.basket = '';
+      if (state.mode === 'search' && state.search) drawSearch();
+      else if (state.mode === 'basket' && state.basket) runBasket({ push: false });
+      loadWatches();
+    }
+
+    async function unhideDeal(id) {
+      await fetch(`${API_BASE}/api/hidden/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+      loadWatches();
+    }
+
     // ---------- Obserwowane ----------
     const normQ = (q) => q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
     const isWatched = (q) => state.watches.some(w => normQ(w.item.query) === normQ(q));
@@ -1078,6 +1110,8 @@
         if (!res.ok) throw new Error(`Serwer zwrócił błąd ${res.status}`);
         state.watches = await res.json();
         state.watchError = null;
+        const hr = await fetch(`${API_BASE}/api/hidden`).catch(() => null);
+        state.hidden = hr && hr.ok ? await hr.json() : [];
       } catch (err) {
         state.watchError = err.message;
       }
@@ -1160,7 +1194,7 @@
           const rows = deals.slice(0, 6).map(d => `
             <div class="row">
               ${storeTag(d.store)}
-              <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d.conditions)}</div>
+              <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d.conditions)}${hideBtn(d)}</div>
               <div class="price num">
                 <div class="now">${watchPrice(d)}</div>
                 ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : (!d.sold_by_weight && unitPrice(d) ? `<div class="unit">${unitPrice(d)}</div>` : '')}
@@ -1184,6 +1218,19 @@
             </article>`;
         }).join('');
         state.html.watch = head + `<div class="watch-list">${cards}</div>`;
+      }
+      const hidden = state.hidden || [];
+      if (hidden.length) {
+        state.html.watch += `
+          <details class="all-offers hidden-list">
+            <summary>Ukryte oferty (${hidden.length})</summary>
+            <div class="card"><div class="rows">${hidden.map(h => `
+              <div class="row">
+                ${storeTag(h.store)}
+                <div class="conds"><span class="variant">${esc(h.name)}</span><span class="pill label">${money(h.promo_price)}</span></div>
+                <div class="price"><button class="btn btn-ghost" type="button" data-unhide="${esc(h.id)}">Przywróć</button></div>
+              </div>`).join('')}</div></div>
+          </details>`;
       }
       if (state.mode === 'watch') $('resultsInner').innerHTML = state.html.watch;
     }
@@ -1219,6 +1266,8 @@
         updateListCount();
         runBasket();
       }
+      else if (t.dataset.hide) { hideDeal(t); }
+      else if (t.dataset.unhide) { unhideDeal(t.dataset.unhide); }
       else if (t.dataset.watch) { addWatch(t.dataset.watch, null, t); }
       else if (t.dataset.unwatch) { removeWatch(Number(t.dataset.unwatch)); }
       else if (t.dataset.retry) { t.dataset.retry === 'basket' ? runBasket({ push: false }) : t.dataset.retry === 'watch' ? loadWatches() : runSearch({ push: false }); }
