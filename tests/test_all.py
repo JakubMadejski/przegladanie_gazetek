@@ -228,6 +228,17 @@ class TestLeafletParser(unittest.TestCase):
         from extractor.ocr import OcrLine, OcrPage
         return OcrPage(1000, 1400, [OcrLine(x, y, w, h, t, 1.0) for x, y, w, h, t in lines])
 
+    def test_product_without_size_needs_price_right_next_to_it(self):
+        from extractor.leaflet_parser import extract_offers
+        page = self.page([
+            (100, 100, 90, 60, "6,99"), (100, 165, 160, 20, "Kapusta biała"),       # cena tuż nad nazwą
+            (600, 100, 90, 60, "4,99"), (600, 165, 140, 20, "1 opakowanie"),        # to nie nazwa produktu
+            (100, 600, 90, 60, "9,99"), (100, 900, 200, 20, "Gruszki konferencja"),  # cena za daleko
+            (300, 1200, 40, 16, "abc"), (320, 1230, 40, 16, "defg"), (340, 1260, 40, 16, "hijk"),
+        ])
+        names = [o["name"] for o in extract_offers(page, "Aldi")]
+        self.assertEqual(names, ["Kapusta biała"])
+
     def test_extracts_product_price_and_conditions(self):
         from extractor.leaflet_parser import extract_offers
         page = self.page([

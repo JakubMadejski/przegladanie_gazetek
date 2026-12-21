@@ -15,6 +15,7 @@ from datetime import date
 from typing import Dict, List, Optional, Tuple
 
 from .normalizer import strip_accents
+from .taxonomy import classify
 from .ocr import OcrLine, OcrPage, ocr_region
 
 PRICE_COMMA_RE = re.compile(r"(\d{1,3})\s?[,.]\s?(\d{2})(?!\d)")
@@ -275,7 +276,8 @@ def _clean_name(parts: List[str]) -> str:
 DESCRIPTION_AFTER_NAME = {"Aldi"}
 
 
-def block_to_product(block: Block, median_h: float, cut_description: bool = False) -> Optional[Product]:
+def block_to_product(block: Block, median_h: float, cut_description: bool = False,
+                     require_size: bool = True) -> Optional[Product]:
     first = next((l for l in block.lines if _is_name_line(l.text)), None)
     if first is None:
         return None
@@ -308,7 +310,7 @@ def block_to_product(block: Block, median_h: float, cut_description: bool = Fals
 
     size = parse_size(name) or parse_size(block.text)
     unit_price = parse_unit_price(block.lines)
-    if not size and not unit_price:
+    if not size and not unit_price and require_size:
         # Bez gramatury i ceny jednostkowej to raczej hasło reklamowe niż produkt
         return None
     return Product(block, name, size, unit_price, parse_regular_price(block.lines, size), name_top=first.y)
@@ -538,6 +540,25 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
                 t.used = True
                 p.prices.append(t)
                 break
+
+    # 2b) Produkty bez gramatury ("Jemioła polska", "Poinsecja 7-pędowa") — tylko z ceną tuż przy nazwie,
+    #     inaczej to raczej hasło reklamowe
+    used_blocks = {id(p.block) for p in products}
+    for b in blocks:
+        if id(b) in used_blocks:
+            continue
+        p = block_to_product(b, median_h, cut, require_size=False)
+        # Tylko rozpoznany rodzaj jedzenia/chemii z nazwą od wielkiej litery ("1 opakowanie", "pierwszej obniżki",
+        # zniekształcone logotypy i hasła odpadają)
+        if (not p or len(p.name.split()) < 2 or p.name.isupper() or not p.name[0].isupper()
+                or classify(p.name) is None):
+            continue
+        near = [t for t in tokens if not t.used and _distance(b, t.line) < 1.5 * median_h]
+        if near:
+            t = min(near, key=lambda t: _distance(b, t.line))
+            t.used = True
+            p.prices.append(t)
+            products.append(p)
 
     # Cena regularna w osobnej ramce na prawo od etykiety "Cena przed obniżką" (Biedronka)
     for p in products:
