@@ -3,7 +3,7 @@ import re
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Generator, List, Optional, Set, Tuple
 from models import GroupOffer, Leaflet, ProductDeal, StoreName, WatchItem
@@ -180,7 +180,7 @@ class Database:
                 )
             """)
 
-            for column in ("is_promo INTEGER DEFAULT 1", "sold_by_weight INTEGER DEFAULT 0"):
+            for column in ("is_promo INTEGER DEFAULT 1", "sold_by_weight INTEGER DEFAULT 0", "source_box TEXT"):
                 try:
                     cur.execute(f"ALTER TABLE product_deals ADD COLUMN {column}")
                 except Exception:
@@ -220,6 +220,14 @@ class Database:
                     reason TEXT,
                     hidden_at TEXT,
                     deal_json TEXT NOT NULL
+                )
+            """)
+            # Listy zakupów wysłane na telefon (plan zapisany pod krótkim id)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS shared_lists (
+                    id TEXT PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    payload TEXT NOT NULL
                 )
             """)
             # Historia cen: każda oferta widziana przy pobieraniu gazetek (produkt = sklep + nazwa)
@@ -290,8 +298,8 @@ class Database:
                         id, leaflet_id, store, name, normalized_name, category,
                         brand, promo_price, regular_price, discount_percent,
                         unit, unit_price, conditions, valid_from, valid_to,
-                        page_number, image_url, raw_text, is_promo, sold_by_weight
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        page_number, image_url, raw_text, is_promo, sold_by_weight, source_box
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     deal.id,
                     deal.leaflet_id,
@@ -313,6 +321,7 @@ class Database:
                     deal.raw_text,
                     1 if deal.is_promo else 0,
                     1 if deal.sold_by_weight else 0,
+                    deal.source_box,
                 ))
 
                 cur.execute("DELETE FROM deals_fts WHERE id = ?", (deal.id,))
@@ -342,6 +351,25 @@ class Database:
         self.save_deals(deals)
         self.save_group_offers(group_offers or [])
         self.record_prices(deals)
+
+    def save_shared_list(self, payload: dict, keep_days: int = 30) -> str:
+        """Zapisuje listę zakupów na telefon i zwraca jej krótkie id (stare listy znikają po miesiącu)."""
+        import secrets
+        list_id = secrets.token_urlsafe(6)
+        now = datetime.now()
+        with self._connection() as conn:
+            conn.execute("DELETE FROM shared_lists WHERE created_at < ?",
+                         ((now - timedelta(days=keep_days)).isoformat(timespec="seconds"),))
+            conn.execute("INSERT INTO shared_lists (id, created_at, payload) VALUES (?, ?, ?)",
+                         (list_id, now.isoformat(timespec="seconds"), json.dumps(payload, ensure_ascii=False)))
+        return list_id
+
+    def get_shared_list(self, list_id: str) -> Optional[dict]:
+        with self._connection() as conn:
+            r = conn.execute("SELECT payload, created_at FROM shared_lists WHERE id = ?", (list_id,)).fetchone()
+        if not r:
+            return None
+        return {**json.loads(r["payload"]), "id": list_id, "created_at": r["created_at"]}
 
     def record_prices(self, deals: List[ProductDeal], seen: Optional[date] = None):
         """Dopisuje oferty do historii cen (ta sama oferta przy kolejnym pobraniu tylko odświeża last_seen)."""
@@ -777,4 +805,5 @@ class Database:
             raw_text=r["raw_text"],
             is_promo=bool(r["is_promo"]) if "is_promo" in r.keys() else True,
             sold_by_weight=bool(r["sold_by_weight"]) if "sold_by_weight" in r.keys() else False,
+            source_box=r["source_box"] if "source_box" in r.keys() else None,
         )

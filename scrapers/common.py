@@ -5,6 +5,7 @@ import re
 from datetime import date
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -75,6 +76,45 @@ def image_suffix(url: str) -> str:
     return "." + (m.group(1) if m else "jpg")
 
 
+def page_file(leaflet: Leaflet, page_number: int, url: str) -> Path:
+    """Plik strony w cache: numer strony + skrót adresu obrazka (bez parametrów podpisu CDN).
+
+    Gdy sklep podmieni gazetkę (np. usunie stronę), pod tym samym numerem jest inny obrazek z innym
+    adresem — pobieramy go od nowa, zamiast czytać starą stronę z dysku.
+    """
+    digest = hashlib.sha1(urlsplit(url).path.encode()).hexdigest()[:8]
+    return leaflet_dir(leaflet) / f"page-{page_number:03d}-{digest}{image_suffix(url)}"
+
+
+def download_page(client: httpx.Client, leaflet: Leaflet, page_number: int, url: str) -> Path:
+    """Pobiera stronę gazetki do cache i usuwa starsze wersje tej strony."""
+    dest = page_file(leaflet, page_number, url)
+    if not dest.exists():
+        download(client, url, dest)
+        # Stara nazwa bez skrótu ("page-064.webp"): ten sam obrazek → zachowujemy gotowy OCR
+        legacy = dest.with_name(f"page-{page_number:03d}{dest.suffix}")
+        legacy_ocr = legacy.with_name(legacy.name + ".ocr.json")
+        if legacy.exists() and legacy_ocr.exists() and legacy.read_bytes() == dest.read_bytes():
+            legacy_ocr.replace(dest.with_name(dest.name + ".ocr.json"))
+    keep = {dest.name, dest.name + ".ocr.json"}
+    for f in dest.parent.glob(f"page-{page_number:03d}[-.]*"):
+        if f.name not in keep:
+            f.unlink()
+    return dest
+
+
+def prune_pages(leaflet: Leaflet, page_numbers: Iterable[int]) -> None:
+    """Usuwa z cache strony, których w gazetce już nie ma (inaczej dawałyby stare promocje na grupy)."""
+    keep = set(page_numbers)
+    folder = leaflet_dir(leaflet)
+    if not keep or not folder.is_dir():
+        return
+    for f in folder.glob("page-*"):
+        m = re.match(r"page-(\d+)", f.name)
+        if m and int(m.group(1)) not in keep:
+            f.unlink()
+
+
 def ocr_page_offers(
     client: httpx.Client, leaflet: Leaflet, page_number: int, image_url: str
 ) -> List[Dict]:
@@ -82,7 +122,7 @@ def ocr_page_offers(
 
     Jeśli na stronie wydrukowano zakres dat ("ŚRODA - SOBOTA 16.12-19.12"), oferty dostają te daty.
     """
-    path = download(client, image_url, leaflet_dir(leaflet) / f"page-{page_number:03d}{image_suffix(image_url)}")
+    path = download_page(client, leaflet, page_number, image_url)
     page = ocr_image(path)
     offers = extract_offers(page, leaflet.store.value, page_number=page_number)
     dates = page_date_range(page, ref=leaflet.valid_from or date.today())
@@ -94,11 +134,14 @@ def ocr_page_offers(
 
 def ocr_leaflet(client: httpx.Client, leaflet: Leaflet, pages: Iterable[Tuple[int, str]]) -> List[ProductDeal]:
     raw: List[Dict] = []
+    numbers = []
     for page_number, url in pages:
+        numbers.append(page_number)
         try:
             raw.extend(ocr_page_offers(client, leaflet, page_number, url))
         except (ScraperError, httpx.HTTPError) as e:
             log.warning("Pomijam stronę %s gazetki %s: %s", page_number, leaflet.id, e)
+    prune_pages(leaflet, numbers)
     return to_deals(raw, leaflet)
 
 

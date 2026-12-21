@@ -1,6 +1,6 @@
-from fastapi import FastAPI, Query, HTTPException
+from fastapi import FastAPI, Query, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 from typing import List, Optional
 from pathlib import Path
@@ -184,6 +184,51 @@ def hide_deal(deal_id: str, request: HideRequest = HideRequest()):
     if deal is None:
         raise HTTPException(status_code=404, detail="Nie ma takiej oferty.")
     return {"ok": True, "name": deal.name}
+
+
+@app.get("/api/deals/{deal_id}/leaflet")
+def deal_leaflet(deal_id: str, full: bool = False):
+    """Wycinek strony gazetki z ofertą (albo cała strona: ?full=1) — do sprawdzenia ceny z OCR."""
+    from api.leaflet_crop import crop_jpeg, page_image
+    deal = db.get_deal(deal_id)
+    path = page_image(deal) if deal else None
+    if path is None:
+        raise HTTPException(status_code=404, detail="Nie ma strony gazetki dla tej oferty.")
+    headers = {"Cache-Control": "max-age=86400"}
+    if full or not deal.source_box:
+        return FileResponse(path, headers=headers)
+    return Response(crop_jpeg(path, deal.source_box), media_type="image/jpeg", headers=headers)
+
+
+class PhoneListRequest(BaseModel):
+    title: str
+    day: Optional[date] = None
+    stores: List[dict] = []          # [{store, total, items: [{label, product, price, amount, conditions, note}]}]
+    anywhere: List[str] = []         # pozycje bez promocji: kup gdziekolwiek
+
+
+@app.post("/api/lists")
+def share_list(request: PhoneListRequest, http: Request):
+    """Zapisuje plan zakupów i zwraca link + kod QR do otwarcia na telefonie."""
+    from api.phone import LOCAL_HOSTS, phone_base_url, qr_svg
+    payload = request.model_dump(mode="json")
+    if len(str(payload)) > 60_000:
+        raise HTTPException(status_code=413, detail="Lista jest za długa.")
+    list_id = db.save_shared_list(payload)
+    host = http.url.hostname or "localhost"
+    bound = (http.scope.get("server") or (None,))[0]
+    base = phone_base_url(host, http.url.port, bound) or (None if host in LOCAL_HOSTS else str(http.base_url).rstrip("/"))
+    url = f"{base}/?zakupy={list_id}" if base else None
+    return {"id": list_id, "url": url, "qr_svg": qr_svg(url) if url else None,
+            "local_path": f"/?zakupy={list_id}"}
+
+
+@app.get("/api/lists/{list_id}")
+def get_list(list_id: str):
+    data = db.get_shared_list(list_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Nie ma takiej listy (listy znikają po 30 dniach).")
+    return data
 
 
 @app.get("/api/hidden")

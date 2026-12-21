@@ -219,6 +219,32 @@ class TestDatabaseAndAgent(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn("GazetkoAgent", res.text)
 
+        # Dni zakupów i plan na konkretny dzień
+        days = client.get("/api/days").json()["days"]
+        self.assertEqual(len(days), 7)
+        self.assertEqual(client.post("/api/basket", json={"query": "masło", "day": days[1]["date"]}).json()["day"],
+                         days[1]["date"])
+
+        # Lista na telefon: zapis, odczyt, link z QR, gdy strona otwarta przez adres w sieci
+        plan = {"title": "Zakupy dziś", "stores": [{"store": "Lidl", "total": 3.98,
+                "items": [{"label": "2x masło", "product": "Masło 200 g", "price": 3.98}]}], "anywhere": ["chleb"]}
+        res = client.post("/api/lists", json=plan, headers={"host": "192.168.1.20:8000"})
+        self.assertEqual(res.status_code, 200)
+        shared = res.json()
+        self.assertEqual(shared["url"], f"http://192.168.1.20:8000/?zakupy={shared['id']}")
+        self.assertIn("<svg", shared["qr_svg"])
+        got = client.get(f"/api/lists/{shared['id']}").json()
+        self.assertEqual((got["stores"][0]["items"][0]["label"], got["anywhere"]), ("2x masło", ["chleb"]))
+        self.assertEqual(client.get("/api/lists/nie-ma").status_code, 404)
+
+    def test_phone_address(self):
+        from api.phone import phone_base_url
+        from unittest import mock
+        with mock.patch("api.phone.lan_ip", return_value="192.168.1.20"):
+            self.assertEqual(phone_base_url("localhost", 8000, "0.0.0.0"), "http://192.168.1.20:8000")
+            self.assertIsNone(phone_base_url("localhost", 8000, "127.0.0.1"))   # serwer tylko na tym komputerze
+            self.assertIsNone(phone_base_url("192.168.1.20", 8000, "0.0.0.0"))  # już przez adres w sieci
+
 
 class TestLeafletParser(unittest.TestCase):
     """Parser ofert z OCR — na sztucznej stronie, więc działa bez macOS/Vision."""
@@ -687,6 +713,45 @@ class TestPriceHistory(unittest.TestCase):
         agent.annotate_history([cheapest], date(2027, 1, 12))
         self.assertEqual(cheapest.history_note, "najniższa cena od 3 tyg.")
         self.assertEqual(len(agent.db.product_history("karpia")), 5)       # 2,99 / 1,99 / 1,49 z apką / 3,49 / 1,79
+
+
+class TestPageCache(unittest.TestCase):
+    """Strony gazetek w cache: podmieniona strona jest pobierana od nowa, niezmieniona zachowuje OCR."""
+
+    def test_changed_page_is_downloaded_again(self):
+        import tempfile
+        from unittest import mock
+        from models import Leaflet
+        import scrapers.common as common
+
+        class Client:
+            def __init__(self, files): self.files, self.calls = files, []
+            def get(self, url):
+                self.calls.append(url)
+                return mock.Mock(status_code=200, content=self.files[url.split("?")[0]])
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(common, "LEAFLETS_DIR", Path(tmp)):
+            leaflet = Leaflet(id="dino_383", store=StoreName.DINO, title="t", source_url="x")
+            folder = common.leaflet_dir(leaflet)
+            folder.mkdir(parents=True)
+            # Stara nazwa bez skrótu adresu, z gotowym OCR
+            (folder / "page-064.webp").write_bytes(b"kefir")
+            (folder / "page-064.webp.ocr.json").write_text("{}")
+            (folder / "page-114.webp").write_bytes(b"old last page")
+
+            client = Client({"https://x/page_383_64_a.webp": b"kefir", "https://x/page_383_64_b.webp": b"maslo"})
+            first = common.download_page(client, leaflet, 64, "https://x/page_383_64_a.webp?sig=1")
+            self.assertEqual(first.read_bytes(), b"kefir")
+            self.assertTrue(first.with_name(first.name + ".ocr.json").exists())   # ten sam obrazek: OCR zostaje
+            self.assertFalse((folder / "page-064.webp").exists())
+            common.download_page(client, leaflet, 64, "https://x/page_383_64_a.webp?sig=2")
+            self.assertEqual(len(client.calls), 1)                                   # inny podpis, ten sam plik
+
+            second = common.download_page(client, leaflet, 64, "https://x/page_383_64_b.webp")
+            self.assertEqual(second.read_bytes(), b"maslo")                          # podmieniona strona
+            self.assertEqual(sorted(p.name for p in folder.glob("page-064*")), [second.name])
+            common.prune_pages(leaflet, range(1, 114))
+            self.assertFalse((folder / "page-114.webp").exists())
 
 
 class TestAmountParsing(unittest.TestCase):

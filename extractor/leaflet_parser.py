@@ -430,6 +430,15 @@ def _round_price(value: float) -> float:
     return round(nine if abs(nine - value) <= 0.02 else value, 2)
 
 
+def _offer_box(p: Product, page: OcrPage) -> str:
+    """Prostokąt oferty na stronie (nazwa + ceny) jako 'x,y,w,h' w ułamkach strony — do wycinka z gazetki."""
+    xs = [p.block.x, p.block.x2] + [v for t in p.prices for v in (t.line.x, t.line.x2)]
+    ys = [p.block.y, p.block.y2] + [v for t in p.prices for v in (t.line.y, t.line.y2)]
+    x, y = max(0, min(xs)), max(0, min(ys))
+    w, h = min(page.width, max(xs)) - x, min(page.height, max(ys)) - y
+    return ",".join(f"{v:.4f}" for v in (x / page.width, y / page.height, w / page.width, h / page.height))
+
+
 def detect_offer_conditions(text: str, store: str) -> List[str]:
     n = _norm(text)
     out = []
@@ -669,6 +678,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
             "unit_info": size_info,
             "page_number": page_number,
             "raw_text": p.block.text[:400],
+            "box": _offer_box(p, page),
         }
         if p.per_100g:
             base["unit_price"] = round(p.unit_price[1], 2)      # cena za kg z opisu, w gazetce cena za 100 g

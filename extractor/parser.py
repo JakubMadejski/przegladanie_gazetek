@@ -206,6 +206,7 @@ class DealParser:
             image_url=image_url,
             raw_text=raw_text,
             sold_by_weight=per_kg is not None,
+            source_box=raw_data.get("box"),
         )
 
     @classmethod

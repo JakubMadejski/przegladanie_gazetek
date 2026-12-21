@@ -232,6 +232,36 @@
     details.all-offers > .card { margin-top: 10px; }
     .hide-btn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; color: #a3a29c; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
     .hide-btn:hover { color: #9a1c1c; }
+    .leaf-btn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; color: var(--info); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+    .leaf-btn:hover { color: var(--brand-ink); }
+    dialog.leaflet { border: 0; border-radius: 16px; padding: 0; width: min(760px, 94vw); max-height: 92vh; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+    dialog.leaflet::backdrop { background: rgba(20,20,18,.55); }
+    dialog.leaflet .lhead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    dialog.leaflet .lhead b { flex: 1; font-size: 14.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dialog.leaflet .lhead button { border: 0; background: #f0efea; border-radius: 8px; width: 30px; height: 30px; font-size: 16px; cursor: pointer; }
+    dialog.leaflet .lbody { overflow: auto; max-height: calc(92vh - 110px); background: #f6f5f1; text-align: center; }
+    dialog.leaflet img { display: block; max-width: 100%; margin: 0 auto; }
+    dialog.leaflet .lfoot { display: flex; justify-content: space-between; gap: 10px; padding: 10px 16px; font-size: 12.5px; color: var(--ink-3); }
+    dialog.leaflet .lfoot a { color: var(--info); font-weight: 600; }
+    dialog.phone { width: min(420px, 94vw); }
+    dialog.phone .pbody { padding: 18px 20px; text-align: center; font-size: 14px; color: var(--ink-2); }
+    dialog.phone .qr svg { width: 240px; height: 240px; }
+    dialog.phone .purl { display: flex; gap: 6px; margin-top: 10px; }
+    dialog.phone .purl input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; }
+    dialog.phone .purl button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 0 10px; font-weight: 600; cursor: pointer; }
+    dialog.phone code { background: #f0efea; padding: 2px 6px; border-radius: 6px; font-size: 12.5px; }
+    /* Lista zakupów na telefonie: duże pola do odhaczania, sklep po sklepie */
+    body.shopping .hero { display: none; }
+    body.shopping #results { padding-top: 22px; }
+    .shop-progress { height: 8px; background: #ecebe6; border-radius: 99px; overflow: hidden; margin: 8px 0 18px; }
+    .shop-progress span { display: block; height: 100%; background: var(--brand); transition: width .2s; }
+    .tick { display: grid; grid-template-columns: 30px 1fr auto; gap: 4px 12px; align-items: center; padding: 13px 16px; border-top: 1px solid var(--line); cursor: pointer; }
+    .tick input { width: 24px; height: 24px; accent-color: var(--brand); margin: 0; grid-row: span 2; }
+    .tick .tl { font-weight: 650; font-size: 16px; }
+    .tick .tp { grid-column: 2; font-size: 13px; color: var(--ink-3); }
+    .tick .tr { grid-row: 1 / span 2; grid-column: 3; font-weight: 700; text-align: right; }
+    .tick.done .tl, .tick.done .tp, .tick.done .tr { text-decoration: line-through; color: #b3b2ac; }
+    .tick .tn { color: #a1261a; font-weight: 600; }
     details.hidden-list { margin-top: 18px; }
     details.hidden-list .row .conds { color: var(--ink-3); }
     /* obserwowane */
@@ -424,6 +454,17 @@
       <div class="wrap" id="resultsInner"></div>
     </section>
   </main>
+
+  <dialog class="leaflet" id="leafletDialog" aria-labelledby="leafletTitle">
+    <div class="lhead"><b id="leafletTitle"></b><button type="button" id="leafletClose" aria-label="Zamknij">✕</button></div>
+    <div class="lbody"><img id="leafletImg" alt="Fragment gazetki z ofertą"></div>
+    <div class="lfoot"><span id="leafletInfo"></span><a id="leafletFull" target="_blank" rel="noopener">Cała strona gazetki ↗</a></div>
+  </dialog>
+
+  <dialog class="leaflet phone" id="phoneDialog" aria-labelledby="phoneTitle">
+    <div class="lhead"><b id="phoneTitle">Lista zakupów na telefon</b><button type="button" data-close="phoneDialog" aria-label="Zamknij">✕</button></div>
+    <div class="pbody" id="phoneBody"></div>
+  </dialog>
 
   <footer>
     <div class="wrap">
@@ -657,6 +698,8 @@
     }
     function runFromUrl() {
       const p = new URLSearchParams(location.search);
+      if (p.get('zakupy')) { runShoppingList(p.get('zakupy')); return; }
+      document.body.classList.remove('shopping');
       const dz = p.get('dzien');
       state.day = dz && /^\d{4}-\d{2}-\d{2}$/.test(dz) && dz > isoToday() ? dz : null;
       drawDays();
@@ -912,7 +955,7 @@
               ${rows.map((d, i) => `
                 <div class="row ${multi && i === 0 ? 'best' : ''}">
                   ${storeTag(d.store)}
-                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}${hideBtn(d)}</div>
+                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}<span>${leafletBtn(d)}${hideBtn(d)}</span></div>
                   <div class="price num">
                     <div class="now">${money(d.promo_price)}</div>
                     ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
@@ -930,7 +973,7 @@
           <div class="card"><div class="rows">${others.map(d => `
             <div class="row">
               ${storeTag(d.store)}
-              <div class="conds"><span class="variant">${esc(d.name)}</span><span class="pill label">${esc(d.category || 'Inne')}</span>${hideBtn(d)}</div>
+              <div class="conds"><span class="variant">${esc(d.name)}</span><span class="pill label">${esc(d.category || 'Inne')}</span><span>${leafletBtn(d)}${hideBtn(d)}</span></div>
               <div class="price num"><div class="now">${money(d.promo_price)}</div></div>
             </div>`).join('')}</div></div>
         </details>` : '';
@@ -1042,7 +1085,8 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
           <span>${esc(data.day_note)}</span>
         </div>` : '';
-      const head = dayNote + `<div class="results-head"><div><h2>Twój plan zakupów ${esc(whenText())}</h2><p>${items.map(it => `${qtyLabel(it)} ${esc(it.query)}`.trim()).join(' · ')}</p></div>${appToggle}</div>`;
+      const phoneBtn = trips.length ? `<button class="btn btn-ghost" type="button" data-phone="1">📱 Na telefon</button>` : '';
+      const head = dayNote + `<div class="results-head"><div><h2>Twój plan zakupów ${esc(whenText())}</h2><p>${items.map(it => `${qtyLabel(it)} ${esc(it.query)}`.trim()).join(' · ')}</p></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${phoneBtn}${appToggle}</div></div>`;
 
       const noPromoIdx = plan.map((p, i) => p.choice ? -1 : i).filter(i => i >= 0);
       const noPromo = noPromoIdx.length ? `
@@ -1088,7 +1132,7 @@
                 <div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div>
                 <div class="pname">${esc(d.name)}</div>
                 ${d.conditions || validityPill(d) || d.history_note ? `<div class="conds">${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}</div>` : ''}
-                <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'} · ${hideBtn(d)}</div>
+                <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'} · ${leafletBtn(d)}${hideBtn(d)}</div>
                 ${bulkTipHtml(p, idx)}
                 ${groupOffersHtml(p.group_offers)}
                 ${othersHtml(p)}
@@ -1158,6 +1202,109 @@
 
     // ---------- Ukrywanie źle odczytanych ofert ----------
     const hideBtn = (d) => `<button class="hide-btn" type="button" data-hide="${esc(d.id)}" data-hname="${esc(d.name)}" data-hinfo="${esc(d.store)}, ${esc(money(d.promo_price))}" title="Zła cena albo nie ten produkt? Ukryj tę ofertę">Zła oferta?</button>`;
+
+    // "W gazetce": wycinek strony z ofertą, żeby samemu sprawdzić cenę (tylko oferty z OCR)
+    const leafletBtn = (d) => d.source_box ? `<button class="leaf-btn" type="button" data-leaflet="${esc(d.id)}" data-lname="${esc(d.name)}" data-linfo="${esc(d.store)}, strona ${d.page_number}" title="Pokaż to miejsce w gazetce">📄 W gazetce</button> · ` : '';
+    function openLeaflet(btn) {
+      const id = encodeURIComponent(btn.dataset.leaflet);
+      $('leafletTitle').textContent = btn.dataset.lname;
+      $('leafletInfo').textContent = btn.dataset.linfo;
+      $('leafletImg').src = `${API_BASE}/api/deals/${id}/leaflet`;
+      $('leafletFull').href = `${API_BASE}/api/deals/${id}/leaflet?full=1`;
+      $('leafletDialog').showModal();
+    }
+    $('leafletClose').addEventListener('click', () => $('leafletDialog').close());
+    $('leafletDialog').addEventListener('click', (e) => { if (e.target === $('leafletDialog')) $('leafletDialog').close(); });
+    $('leafletDialog').addEventListener('close', () => { $('leafletImg').removeAttribute('src'); });
+
+    // ---------- Lista na telefon ----------
+    function phonePayload() {
+      const data = state.basket, plan = data.plan || [];
+      const label = (it) => `${qtyLabel(it)} ${it.query}`.trim();
+      const stores = (data.trips || []).map(t => ({
+        store: t.store, total: t.total,
+        items: t.item_indexes.map(i => {
+          const p = plan[i], m = p.choice, d = m.matched_deal;
+          return { label: label(p.item), product: d.name, price: m.calculated_price, amount: m.amount || null,
+                   conditions: d.conditions || null, note: d.valid_to === shopDay() ? 'ostatni dzień promocji' : null };
+        }),
+      }));
+      return { title: `Zakupy ${whenText()}`, day: shopDay(), stores, anywhere: plan.filter(p => !p.choice).map(p => label(p.item)) };
+    }
+    async function sendToPhone(btn) {
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/lists`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(phonePayload()) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || res.status);
+        $('phoneBody').innerHTML = data.url ? `
+          <div class="qr">${data.qr_svg}</div>
+          <p>Zeskanuj aparatem telefonu (ta sama sieć Wi-Fi). Na liście odhaczysz kupione produkty, sklep po sklepie.</p>
+          <div class="purl"><input readonly value="${esc(data.url)}" aria-label="Link do listy"><button type="button" data-copy="${esc(data.url)}">Kopiuj</button></div>` : `
+          <p>Ten serwer działa tylko na tym komputerze, więc telefon go nie zobaczy.</p>
+          <p>Uruchom go poleceniem <code>python -m cli.main serwer</code> i kliknij jeszcze raz.</p>
+          <p><a href="${esc(data.local_path)}" target="_blank" rel="noopener">Otwórz listę tutaj ↗</a></p>`;
+        $('phoneDialog').showModal();
+      } catch (err) {
+        alert(`Nie udało się zapisać listy (${err.message}).`);
+      } finally { btn.disabled = false; }
+    }
+    document.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-close]');
+      if (c) $(c.dataset.close).close();
+      const cp = e.target.closest('[data-copy]');
+      if (cp) { navigator.clipboard?.writeText(cp.dataset.copy); cp.textContent = 'Skopiowano'; }
+    });
+
+    async function runShoppingList(id) {
+      document.body.classList.add('shopping');
+      $('resultsInner').innerHTML = skeleton(3);
+      try {
+        const res = await fetch(`${API_BASE}/api/lists/${encodeURIComponent(id)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || res.status);
+        drawShoppingList(id, data);
+      } catch (err) {
+        $('resultsInner').innerHTML = `<div class="card empty"><h3>Nie udało się otworzyć listy</h3><p>${esc(err.message)}</p><p><a href="/">Przejdź do porównywarki</a></p></div>`;
+      }
+    }
+    function drawShoppingList(id, data) {
+      const key = `zakupy:${id}`;
+      const done = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+      const all = [];
+      const row = (k, label, product, price, extra) => { all.push(k); return `
+        <label class="tick ${done.has(k) ? 'done' : ''}">
+          <input type="checkbox" data-tick="${esc(k)}" ${done.has(k) ? 'checked' : ''}>
+          <span class="tl">${esc(label)}</span>
+          <span class="tr num">${price != null ? money(price) : ''}</span>
+          <span class="tp">${esc(product || '')}${extra || ''}</span>
+        </label>`; };
+      const cards = (data.stores || []).map((st, si) => `
+        <section class="card trip">
+          <div class="trip-head"><span class="name">${storeDot(st.store)}${esc(st.store)}</span>
+            <span class="cnt">${st.items.length} ${plural(st.items.length, 'produkt', 'produkty', 'produktów')}</span><span class="sum num">${money(st.total)}</span></div>
+          ${st.items.map((it, ii) => row(`${si}:${ii}`, it.label, it.product, it.price,
+            (it.amount ? ` · ${esc(it.amount)}` : '') + (it.conditions ? ` · ${esc(it.conditions)}` : '') + (it.note ? ` · <span class="tn">${esc(it.note)}</span>` : ''))).join('')}
+        </section>`).join('');
+      const anywhere = (data.anywhere || []).length ? `
+        <section class="card trip"><div class="trip-head"><span class="name">Gdziekolwiek</span><span class="cnt">bez promocji w gazetkach</span></div>
+          ${data.anywhere.map((a, i) => row(`any:${i}`, a, '', null, '')).join('')}</section>` : '';
+      const n = all.filter(k => done.has(k)).length;
+      $('resultsInner').innerHTML = `
+        <div class="results-head"><div><h2>${esc(data.title)}</h2><p>${n} z ${all.length} w koszyku</p></div>
+          <button class="btn btn-ghost" type="button" id="tickReset">Odznacz wszystko</button></div>
+        <div class="shop-progress"><span style="width:${all.length ? Math.round(100 * n / all.length) : 0}%"></span></div>
+        ${cards}${anywhere}
+        <p style="text-align:center;margin-top:18px"><a href="/">← Porównywarka promocji</a></p>`;
+      $('resultsInner').onchange = (e) => {
+        const k = e.target.dataset.tick;
+        if (!k) return;
+        e.target.checked ? done.add(k) : done.delete(k);
+        localStorage.setItem(key, JSON.stringify([...done]));
+        drawShoppingList(id, data);
+      };
+      $('tickReset').onclick = () => { localStorage.removeItem(key); drawShoppingList(id, data); };
+    }
 
     async function hideDeal(btn) {
       const ok = confirm(`Ukryć „${btn.dataset.hname}” (${btn.dataset.hinfo})?\n\nOferta zniknie z wyszukiwarki, planu i obserwowanych — także po następnej aktualizacji gazetek. Przywrócisz ją w zakładce „Obserwowane”.`);
@@ -1291,7 +1438,7 @@
           const rows = deals.slice(0, 6).map(d => `
             <div class="row">
               ${storeTag(d.store)}
-              <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d.conditions)}${hideBtn(d)}</div>
+              <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d.conditions)}<span>${leafletBtn(d)}${hideBtn(d)}</span></div>
               <div class="price num">
                 <div class="now">${watchPrice(d)}</div>
                 ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : (!d.sold_by_weight && unitPrice(d) ? `<div class="unit">${unitPrice(d)}</div>` : '')}
@@ -1336,6 +1483,8 @@
     $('resultsInner').addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t) return;
+      if (t.dataset.leaflet) { openLeaflet(t); return; }
+      if (t.dataset.phone) { sendToPhone(t); return; }
       if (t.dataset.sort) { state.sort = t.dataset.sort; drawSearch(); }
       else if (t.dataset.store) {
         const all = [...new Set(state.search.data.deals.map(d => d.store))];

@@ -116,6 +116,21 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
     console.print(summary)
 
 
+def handle_server(args):
+    """Strona w przeglądarce, widoczna też z telefonu w tej samej sieci Wi-Fi."""
+    import uvicorn
+    from api.phone import lan_ip
+    port = int(args[0]) if args and args[0].isdigit() else 8000
+    local_only = "--lokalnie" in args
+    host = "127.0.0.1" if local_only else "0.0.0.0"
+    console.print(f"[bold green]GazetkoAgent:[/bold green] http://localhost:{port}")
+    ip = None if local_only else lan_ip()
+    if ip:
+        console.print(f"[bold]Na telefonie[/bold] (ta sama sieć Wi-Fi): http://{ip}:{port}")
+        console.print("[dim]Strona jest dostępna dla urządzeń w Twojej sieci domowej. Tylko ten komputer: --lokalnie[/dim]")
+    uvicorn.run("api.app:app", host=host, port=port, log_level="warning")
+
+
 def handle_history(query: str, db: Database):
     """Historia cen produktów (z kolejnych pobrań gazetek)."""
     rows = db.product_history(query)
@@ -347,6 +362,8 @@ def main():
         exclude_app = "--bez-aplikacji" in rest
         query = " ".join(a for a in rest if a != "--bez-aplikacji")
         handle_basket(query, agent, exclude_app=exclude_app, day=day)
+    elif command in ("serwer", "server", "serve"):
+        handle_server(sys.argv[2:])
     elif command in ("historia", "history"):
         if len(sys.argv) < 3:
             console.print("[red]Użycie: python -m cli.main historia \"masło\"[/red]")

@@ -61,6 +61,20 @@ Każde pobranie gazetek dopisuje ceny do historii, a wyniki pokazują np. „od 
 python -m cli.main historia "karp"
 ```
 
+#### 📄 Oferta „W gazetce”
+Przy każdej ofercie odczytanej ze strony gazetki (wszystkie sklepy poza Netto) jest przycisk „📄 W gazetce”:
+pokazuje wycięty fragment strony z tą ofertą, a pod nim link do całej strony. Tak sprawdzisz cenę i warunki u źródła,
+gdy OCR coś pomylił.
+
+#### 📱 Lista zakupów na telefonie
+```bash
+python -m cli.main serwer            # strona dostępna w sieci domowej (Wi-Fi), pokazuje adres
+python -m cli.main serwer 8000 --lokalnie   # tylko na tym komputerze
+```
+W planie zakupów kliknij „📱 Na telefon” i zeskanuj kod QR telefonem podłączonym do tej samej sieci Wi-Fi.
+Lista jest podzielona na sklepy, a pozycje odhacza się w sklepie (odhaczenia zostają w telefonie).
+Udostępnione listy są w bazie przez 30 dni.
+
 #### 💬 Swobodne zapytanie w języku naturalnym
 ```bash
 python -m cli.main "Gdzie najtaniej kupię schab, olej i 10 jajek?"
@@ -115,7 +129,7 @@ Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), a Auchan nie u
 
 Przy synchronizacji poprawiamy typowe błędy OCR: cyfry w słowach („N1pój” → „Napój”, „Szynk1” → „Szynka”, tylko gdy poprawione słowo występuje w innych ofertach) i tę samą ofertę odczytaną kilka razy z różnymi literówkami.
 
-OCR działa lokalnie na macOS (framework Vision przez `pyobjc`), bez kluczy API i opłat. Strony gazetek i wyniki OCR są zapisywane w `data/leaflets/`, więc ponowny sync tej samej gazetki nie pobiera ich drugi raz. OCR nie jest nieomylny: ceny są sprawdzane rachunkiem gramatura × cena za kg/l, ale pojedyncze pomyłki w nazwach i cenach się zdarzają.
+OCR działa lokalnie na macOS (framework Vision przez `pyobjc`), bez kluczy API i opłat. Strony gazetek i wyniki OCR są zapisywane w `data/leaflets/` (nazwa pliku zawiera skrót adresu obrazka, więc gdy sklep podmieni stronę, pobieramy ją od nowa), dzięki czemu ponowny sync tej samej gazetki nie pobiera jej drugi raz. OCR nie jest nieomylny: ceny są sprawdzane rachunkiem gramatura × cena za kg/l, ale pojedyncze pomyłki w nazwach i cenach się zdarzają.
 
 ---
 
