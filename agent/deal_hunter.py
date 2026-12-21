@@ -1,6 +1,8 @@
 import math
 import re
+from datetime import date
 from typing import Dict, List, Optional, Tuple
+from agent.shop_days import ALWAYS_OPEN, closed_reason
 from db.database import Database, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, strip_accents
 from extractor.taxonomy import classify, head_noun
@@ -24,6 +26,29 @@ from models import (
 # Dodatkowy sklep w planie musi oszczędzać więcej niż tyle — inaczej kupujemy w sklepie, który i tak odwiedzamy
 EXTRA_TRIP_MIN_SAVING = 3.0
 APP_RE = re.compile(r"aplikac|kart[aąy]|card|kupon|lidl plus|[żz]app|skarbonk", re.I)
+
+
+WEEKDAYS = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."]
+
+
+def day_label(day: date) -> str:
+    """'dziś (pon. 21.12)', 'jutro (wt. 22.12)' albo 'czw. 24.12'."""
+    base = f"{WEEKDAYS[day.weekday()]} {day:%d.%m}"
+    delta = (day - date.today()).days
+    return {0: f"dziś ({base})", 1: f"jutro ({base})"}.get(delta, base)
+
+
+def available_on(offer, day: date) -> bool:
+    """Czy promocja (oferta albo promocja na grupę) obowiązuje w dniu zakupów."""
+    return ((offer.valid_from is None or offer.valid_from <= day)
+            and (offer.valid_to is None or offer.valid_to >= day))
+
+
+def open_stores(stores: List[StoreName], day: date) -> List[StoreName]:
+    """Sklepy otwarte tego dnia: w święta i niedziele niehandlowe zwykle tylko Żabka."""
+    if closed_reason(day) is None:
+        return list(stores)
+    return [s for s in stores if s.value in ALWAYS_OPEN]
 
 
 def needs_app(deal: ProductDeal) -> bool:
@@ -259,9 +284,11 @@ class DealHunterAgent:
 
         return items
 
-    def search_single_product(self, product_query: str, store: Optional[StoreName] = None) -> List[ProductDeal]:
+    def search_single_product(self, product_query: str, store: Optional[StoreName] = None,
+                              day: Optional[date] = None) -> List[ProductDeal]:
         """Szuka ofert dla pojedynczego produktu w jednym lub wszystkich sklepach."""
-        return self.db.search_deals(product_query, store=store, limit=10)
+        day = day or date.today()
+        return [d for d in self.db.search_deals(product_query, store=store, limit=40) if available_on(d, day)][:10]
 
     @staticmethod
     def same_kind(query: str, deals: List[ProductDeal]) -> Tuple[List[ProductDeal], List[ProductDeal]]:
@@ -284,23 +311,26 @@ class DealHunterAgent:
             same = [d for d in same if head_is_query(stems, d) is not False]
         return same, others
 
-    def find_candidates(self, item: BasketItemRequest) -> List[ProductDeal]:
+    def find_candidates(self, item: BasketItemRequest, day: Optional[date] = None) -> List[ProductDeal]:
         """Oferty, które naprawdę są tym, o co chodzi w pozycji listy (ze wszystkich sklepów)."""
-        return self.find_candidates_and_related(item)[0]
+        return self.find_candidates_and_related(item, day)[0]
 
-    def find_candidates_and_related(self, item: BasketItemRequest) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+    def find_candidates_and_related(self, item: BasketItemRequest,
+                                    day: Optional[date] = None) -> Tuple[List[ProductDeal], List[ProductDeal]]:
         """(pasujące oferty, oferty tylko podobne).
 
         Podobne to inny rodzaj produktu ze słowem z listy ('schab wędzony' dla 'schab', gdy surowego
         schabu nie ma w promocji) albo trafienia po jednym słowie ('mięso cielęce' dla 'mięso mielone').
         Nie trafiają do planu — pokazujemy je tylko jako "inne pasujące oferty".
+        Liczą się tylko promocje ważne w dniu zakupów (domyślnie dziś).
         """
-        deals = self.db.search_deals(item.query, limit=500)
+        day = day or date.today()
+        deals = [d for d in self.db.search_deals(item.query, limit=500) if available_on(d, day)]
         if not deals:
             related: List[ProductDeal] = []
             for w in item.query.split():
                 if len(w) > 3:
-                    related += self.db.search_deals(w, limit=100)
+                    related += [d for d in self.db.search_deals(w, limit=100) if available_on(d, day)]
             return [], related
         kind = classify(item.query)
         if kind:
@@ -462,16 +492,19 @@ class DealHunterAgent:
             amount=self.amount_label(item, best_deal),
         )
 
-    def find_best_deal_for_store(self, item: BasketItemRequest, store: StoreName) -> StoreBasketMatch:
+    def find_best_deal_for_store(self, item: BasketItemRequest, store: StoreName,
+                                 day: Optional[date] = None) -> StoreBasketMatch:
         """Znajduje najlepszą ofertę na dany produkt w konkretnym sklepie."""
-        candidates = self.find_candidates(item)
+        candidates = self.find_candidates(item, day)
         return self.match_in_store(item, store, candidates, self.pick_reference(candidates))
 
-    def matching_group_offers(self, query: str) -> List[GroupOffer]:
+    def matching_group_offers(self, query: str, day: Optional[date] = None,
+                              store: Optional[StoreName] = None) -> List[GroupOffer]:
         """Promocje na grupy produktów pasujące do hasła ('Wszystkie jajka Kinder' to słodycze, nie jajka)."""
         query_kind = classify(query)
-        return [g for g in self.db.search_group_offers(query)
-                if not (query_kind and classify(g.title) not in (None, query_kind))]
+        day = day or date.today()
+        return [g for g in self.db.search_group_offers(query, store=store)
+                if available_on(g, day) and not (query_kind and classify(g.title) not in (None, query_kind))]
 
     # ---------- Obserwowane produkty ----------
 
@@ -518,7 +551,7 @@ class DealHunterAgent:
         return statuses
 
     def compare_basket(self, items: List[BasketItemRequest], stores: Optional[List[StoreName]] = None,
-                       exclude_app: bool = False) -> CustomerBasketComparison:
+                       exclude_app: bool = False, day: Optional[date] = None) -> CustomerBasketComparison:
         """Plan zakupów: gdzie kupić każdą pozycję w promocji, a co kupić gdziekolwiek.
 
         Gazetki zawierają tylko promocje, więc nie da się uczciwie powiedzieć, który sklep jest
@@ -528,12 +561,15 @@ class DealHunterAgent:
         if stores is None:
             present = self.db.get_stats()["store_counts"]
             stores = [s for s in StoreName if s.value in present]
+        day = day or date.today()
+        closed = closed_reason(day)
+        stores = open_stores(stores, day)
 
         # Kandydaci i wzorzec liczone raz na pozycję, wspólnie dla wszystkich sklepów
         prepared = []
         related_by_item = []
         for item in items:
-            candidates, related = self.find_candidates_and_related(item)
+            candidates, related = self.find_candidates_and_related(item, day)
             if exclude_app:
                 candidates = [d for d in candidates if not needs_app(d)]
                 related = [d for d in related if not needs_app(d)]
@@ -595,7 +631,7 @@ class DealHunterAgent:
             alternatives = sorted((m for st, m in row.items() if m.found and m is not choice),
                                   key=lambda m: m.calculated_price)
             candidates, reference = prepared[idx]
-            groups = [g for g in self.matching_group_offers(item.query)
+            groups = [g for g in self.matching_group_offers(item.query, day)
                       if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))]
             plan.append(ItemPlan(
                 item=item, choice=choice, alternatives=alternatives,
@@ -633,8 +669,15 @@ class DealHunterAgent:
             ))
         store_summaries.sort(key=lambda s: (-s.items_found, s.total_cost))
 
+        day_note = None
+        if closed:
+            day_note = (f"{day:%d.%m} ({closed}) większość sklepów jest zamknięta"
+                        + (" – plan tylko dla Żabki." if stores else " – wybierz inny dzień."))
+        recommendation = self._plan_text(items, plan, trips, not_on_promo, skipped, promo_total, savings, day)
         return CustomerBasketComparison(
             items_requested=items,
+            day=day,
+            day_note=day_note,
             plan=plan,
             trips=trips,
             not_on_promo=not_on_promo,
@@ -642,7 +685,7 @@ class DealHunterAgent:
             promo_total=promo_total,
             savings_vs_regular=savings,
             store_summaries=store_summaries,
-            recommendation=self._plan_text(items, plan, trips, not_on_promo, skipped, promo_total, savings),
+            recommendation=(f"{day_note}\n\n" if day_note else "") + recommendation,
         )
 
     def _bulk_tip(self, item: BasketItemRequest, choice: Optional[StoreBasketMatch],
@@ -717,11 +760,13 @@ class DealHunterAgent:
         return out
 
     @classmethod
-    def _plan_text(cls, items, plan, trips, not_on_promo, skipped, promo_total, savings) -> str:
+    def _plan_text(cls, items, plan, trips, not_on_promo, skipped, promo_total, savings,
+                   day: Optional[date] = None) -> str:
+        when = f" na {day_label(day)}" if day else ""
         if not trips:
-            return "\n".join(["Żadnej pozycji z listy nie ma w tym tygodniu w promocji w gazetkach — kup je tam, gdzie zwykle."]
+            return "\n".join([f"Żadnej pozycji z listy nie ma{when} w promocji w gazetkach — kup je tam, gdzie zwykle."]
                              + cls._tips_text(plan))
-        parts = [f"**Plan zakupów** ({sum(len(t.item_indexes) for t in trips)} z {len(items)} pozycji w promocji, "
+        parts = [f"**Plan zakupów{when}** ({sum(len(t.item_indexes) for t in trips)} z {len(items)} pozycji w promocji, "
                  f"razem **{promo_total:.2f} zł**" + (f", ok. {savings:.2f} zł taniej niż normalnie" if savings >= 0.5 else "") + "):"]
         for t in trips:
             lines = []
@@ -733,6 +778,10 @@ class DealHunterAgent:
             parts.append(f"\n**{t.store.value}** – {t.total:.2f} zł\n" + "\n".join(f"• {l}" for l in lines))
         if not_on_promo:
             parts.append(f"\nBez promocji w gazetkach (kup gdziekolwiek): {', '.join(not_on_promo)}.")
+        last_day = [items[i].query for t in trips for i in t.item_indexes
+                    if day and plan[i].choice.matched_deal.valid_to == day]
+        if last_day:
+            parts.append(f"Ostatni dzień promocji ({day:%d.%m}): {', '.join(last_day)} – później cena może być wyższa.")
         parts.extend(cls._tips_text(plan))
         for sk in (sk for sk in skipped if sk.extra_cost >= 0.005):   # przy remisie nie ma czego tłumaczyć
             parts.append(f"Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {cls.skip_reason(sk.extra_cost)}, "

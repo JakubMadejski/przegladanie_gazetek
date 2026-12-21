@@ -57,15 +57,19 @@ def handle_search(query: str, agent: DealHunterAgent):
     console.print(f"\n[bold green]🏆 Najniższa cena:[/bold green] [bold white]{cheapest.name}[/bold white] w [bold yellow]{cheapest.store.value}[/bold yellow] za [bold green]{cheapest.promo_price:.2f} zł[/bold green]!\n")
 
 
-def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False):
-    console.print(f"[bold cyan]🧺 Plan zakupów dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
+def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False, day=None):
+    from agent.deal_hunter import day_label
+    when = f" na {day_label(day)}" if day else ""
+    console.print(f"[bold cyan]🧺 Plan zakupów{when} dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
     items = agent.parse_customer_query_to_items(query)
 
     if not items:
         console.print("[red]❌ Nie udało się rozpoznać produktów w podanym zapytaniu.[/red]")
         return
 
-    result = agent.compare_basket(items, exclude_app=exclude_app)
+    result = agent.compare_basket(items, exclude_app=exclude_app, day=day)
+    if result.day_note:
+        console.print(f"[bold red]⚠️  {result.day_note}[/bold red]\n")
     if not result.trips:
         console.print(Panel(result.recommendation, border_style="yellow"))
         return
@@ -89,7 +93,10 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False)
                 price += f"\n[yellow]{p.choice.amount_note}[/yellow]"
             qty = p.item.quantity
             label = (f"{qty:g} {p.item.unit} " if p.item.unit else (f"{qty:g}× " if qty != 1 else "")).replace(".", ",")
-            table.add_row(label + p.item.query, d.name, price, d.conditions or "", alts)
+            cond = d.conditions or ""
+            if d.valid_to and d.valid_to == result.day:
+                cond = (cond + "\n" if cond else "") + "[bold red]ostatni dzień promocji[/bold red]"
+            table.add_row(label + p.item.query, d.name, price, cond, alts)
         console.print(table)
 
     if result.not_on_promo:
@@ -298,12 +305,25 @@ def main():
         handle_search(query, agent)
     elif command in ["basket", "koszyk", "compare"]:
         if len(sys.argv) < 3:
-            console.print("[red]Użycie: python -m cli.main basket \"masło, mleko, kawa\" [--bez-aplikacji][/red]")
+            console.print("[red]Użycie: python -m cli.main basket \"masło, mleko, kawa\" "
+                          "[--bez-aplikacji] [--dzien jutro|czwartek|24.12][/red]")
             return
-        args = sys.argv[2:]
-        exclude_app = "--bez-aplikacji" in args
-        query = " ".join(a for a in args if a != "--bez-aplikacji")
-        handle_basket(query, agent, exclude_app=exclude_app)
+        from agent.shop_days import parse_day
+        args, rest, day = sys.argv[2:], [], None
+        i = 0
+        while i < len(args):
+            if args[i] in ("--dzien", "--dzień", "--kiedy") and i + 1 < len(args):
+                day = parse_day(args[i + 1])
+                if day is None:
+                    console.print(f"[red]Nie rozumiem dnia: {args[i + 1]} (np. jutro, czwartek, 24.12)[/red]")
+                    return
+                i += 2
+                continue
+            rest.append(args[i])
+            i += 1
+        exclude_app = "--bez-aplikacji" in rest
+        query = " ".join(a for a in rest if a != "--bez-aplikacji")
+        handle_basket(query, agent, exclude_app=exclude_app, day=day)
     elif command == "chat":
         interactive_chat(agent)
     else:

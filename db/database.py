@@ -635,6 +635,16 @@ class Database:
             conn.execute("UPDATE watchlist SET seen_ids = ?, new_ids = ? WHERE id = ?",
                          (json.dumps(sorted(seen)), json.dumps(sorted(new)), watch_id))
 
+    def count_deals_on(self, day: date) -> dict:
+        """Ile ofert każdego sklepu obowiązuje danego dnia (bez ukrytych)."""
+        d = day.isoformat()
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT store, COUNT(*) FROM product_deals WHERE (valid_from IS NULL OR valid_from <= ?) "
+                "AND (valid_to IS NULL OR valid_to >= ?) AND id NOT IN (SELECT deal_id FROM hidden_deals) "
+                "GROUP BY store", (d, d)).fetchall()
+        return dict(rows)
+
     def get_stats(self) -> dict:
         with self._connection() as conn:
             cur = conn.cursor()

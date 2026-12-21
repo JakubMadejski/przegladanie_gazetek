@@ -4,10 +4,12 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from typing import List, Optional
 from pathlib import Path
+from datetime import date, timedelta
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
 from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, WatchStatus
-from agent.deal_hunter import DealHunterAgent
+from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores
+from agent.shop_days import closed_reason
 
 app = FastAPI(
     title="GazetkoAgent API",
@@ -33,6 +35,7 @@ class BasketRequest(BaseModel):
     query: str
     stores: Optional[List[str]] = None
     exclude_app: bool = False  # pomiń ceny wymagające aplikacji lub karty
+    day: Optional[date] = None  # dzień zakupów (domyślnie dziś)
 
 
 @app.get("/api/stats")
@@ -59,6 +62,25 @@ def get_stats():
     }
 
 
+@app.get("/api/days")
+def shopping_days(days: int = Query(7, ge=1, le=14)):
+    """Najbliższe dni zakupów: ile promocji obowiązuje i czy sklepy są otwarte."""
+    today = date.today()
+    out = []
+    for i in range(days):
+        d = today + timedelta(days=i)
+        counts = db.count_deals_on(d)
+        stores = open_stores([s for s in StoreName if s.value in counts], d)
+        out.append({
+            "date": d.isoformat(),
+            "label": day_label(d),
+            "closed": closed_reason(d),
+            "deals_count": sum(counts.get(s.value, 0) for s in stores),
+            "open_stores": [s.value for s in stores],
+        })
+    return {"days": out}
+
+
 @app.get("/api/suggestions")
 def get_suggestions(q: str = Query(..., min_length=2)):
     """Zwraca podpowiedzi produktów do autouzupełniania podczas pisania."""
@@ -70,8 +92,9 @@ def get_suggestions(q: str = Query(..., min_length=2)):
 
 
 @app.get("/api/search")
-def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None):
-    """Wyszukuje promocje dla podanego hasła (z automatyczną korektą literówek)."""
+def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None, day: Optional[date] = None):
+    """Wyszukuje promocje dla podanego hasła (z automatyczną korektą literówek), ważne w dniu zakupów."""
+    day = day or date.today()
     target_store = None
     if store:
         for s in StoreName:
@@ -80,15 +103,19 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None)
                 break
 
     term = q
-    deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=60)
+    deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=120)
+    open_now = set(open_stores(list(StoreName), day))
+    deals = [d for d in deals if available_on(d, day) and d.store in open_now][:60]
     term = corrected_query or q
     # Najpierw produkty tego rodzaju, o który chodzi ('parówki' → wędliny); reszta osobno
     deals, others = agent.same_kind(term, deals)
     kind = classify(term)
-    groups = [g for g in db.search_group_offers(term, store=target_store)
-              if not (kind and classify(g.title) not in (None, kind))]
+    groups = agent.matching_group_offers(term, day, store=target_store)
+    groups = [g for g in groups if g.store in open_now]
     return {
         "query": q,
+        "day": day.isoformat(),
+        "closed": closed_reason(day),
         "corrected_query": corrected_query,
         "kind": kind_label(kind) if kind else None,
         "results_count": len(deals),
@@ -114,7 +141,7 @@ def compare_basket(request: BasketRequest):
                     target_stores.append(s_enum)
                     break
 
-    return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app)
+    return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app, day=request.day)
 
 
 class WatchRequest(BaseModel):

@@ -545,6 +545,52 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         self.assertFalse(p.alternatives)
 
 
+class TestShoppingDay(unittest.TestCase):
+    """Plan na konkretny dzień: tylko promocje ważne tego dnia, święta i niedziele niehandlowe."""
+    raw = staticmethod(TestWeightAndQuantityRules.raw)
+    deal = TestWeightAndQuantityRules.deal
+    agent_with = TestWeightAndQuantityRules.agent_with
+
+    def dated(self, store, name, promo, start, end, regular=None):
+        return self.deal(store, name, promo, regular=regular).model_copy(update={"valid_from": start, "valid_to": end})
+
+    def test_plan_uses_only_offers_valid_that_day(self):
+        from datetime import date
+        from agent.deal_hunter import BasketItemRequest
+        mon, wed, thu = date(2026, 12, 21), date(2026, 12, 23), date(2026, 12, 24)
+        agent = self.agent_with([
+            self.dated(StoreName.DINO, "Masło ekstra 82% 200g", 3.99, date(2026, 12, 16), date(2026, 12, 22)),
+            self.dated(StoreName.LIDL, "Masło extra 82% 200g", 5.49, mon, date(2026, 12, 30)),
+            self.dated(StoreName.ZABKA, "Masło ekstra 82% 200g", 6.49, mon, date(2026, 12, 29)),
+        ])
+        items = [BasketItemRequest(query="masło")]
+        self.assertEqual(agent.compare_basket(items, day=mon).plan[0].choice.store, StoreName.DINO)
+        res = agent.compare_basket(items, day=wed)             # promocja w Dino skończyła się we wtorek
+        self.assertEqual(res.plan[0].choice.store, StoreName.LIDL)
+        self.assertIsNone(res.day_note)
+        res = agent.compare_basket(items, day=thu)             # Wigilia: otwarta tylko Żabka
+        self.assertEqual(res.plan[0].choice.store, StoreName.ZABKA)
+        self.assertIn("Wigilia", res.day_note)
+        self.assertIn("Ostatni dzień", agent.compare_basket(items, day=date(2026, 12, 22)).recommendation)
+
+    def test_holidays_and_trading_sundays(self):
+        from datetime import date
+        from agent.shop_days import closed_reason, parse_day
+        self.assertEqual(closed_reason(date(2026, 12, 24)), "Wigilia")
+        self.assertEqual(closed_reason(date(2026, 12, 27)), "niedziela niehandlowa")
+        self.assertIsNone(closed_reason(date(2026, 12, 20)))   # niedziela przed świętami jest handlowa
+        self.assertIsNone(closed_reason(date(2026, 3, 29)))    # niedziela przed Wielkanocą
+        self.assertEqual(closed_reason(date(2026, 4, 6)), "Poniedziałek Wielkanocny")
+        self.assertEqual(closed_reason(date(2026, 6, 4)), "Boże Ciało")
+        self.assertIsNone(closed_reason(date(2026, 12, 23)))
+        mon = date(2026, 12, 21)
+        self.assertEqual(parse_day("jutro", mon), date(2026, 12, 22))
+        self.assertEqual(parse_day("czwartek", mon), date(2026, 12, 24))
+        self.assertEqual(parse_day("śr.", mon), date(2026, 12, 23))
+        self.assertEqual(parse_day("2.01", mon), date(2027, 1, 2))
+        self.assertIsNone(parse_day("kiedyś", mon))
+
+
 class TestAmountParsing(unittest.TestCase):
     def test_amounts_in_words(self):
         cases = {

@@ -104,6 +104,8 @@ class SkippedStore(BaseModel):
 
 class CustomerBasketComparison(BaseModel):
     items_requested: List[BasketItemRequest]
+    day: Optional[date] = None                               # dzień zakupów, na który liczony jest plan
+    day_note: Optional[str] = None                           # np. "24.12 (Wigilia) większość sklepów jest zamknięta"
     plan: List[ItemPlan] = Field(default_factory=list)       # w kolejności z listy
     trips: List[StoreTrip] = Field(default_factory=list)     # sklepy do odwiedzenia
     not_on_promo: List[str] = Field(default_factory=list)    # pozycje bez promocji (kup gdziekolwiek)

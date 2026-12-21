@@ -51,6 +51,7 @@ python -m cli.main search "masło"
 ```bash
 python -m cli.main basket "2x masło, 1kg kurczaka, kawa, mleko, banany"
 python -m cli.main basket "masło, mleko, kawa" --bez-aplikacji   # bez cen z aplikacją/kartą
+python -m cli.main basket "masło, karp, jajka" --dzien środa      # plan na dany dzień (jutro, czwartek, 23.12)
 ```
 
 #### 💬 Swobodne zapytanie w języku naturalnym
