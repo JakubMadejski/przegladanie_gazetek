@@ -1,6 +1,6 @@
 # 🛒 GazetkoAgent - Inteligentny Asystent Zakupowy & Analizator Gazetek
 
-Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci handlowych w Polsce (**Biedronka**, **Lidl**, **Dino**, **Żabka**). Agent potrafi interpretować zapytania w języku naturalnym, porównywać ceny pojedynczych produktów oraz układać plan zakupów (co i gdzie kupić w promocji), uwzględniając warunki specjalne (np. karty lojalnościowe, wielopaki, limity).
+Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci handlowych w Polsce (**Biedronka**, **Lidl**, **Aldi**, **Netto**, **Dino**, **Stokrotka**, **POLOmarket**, **Żabka**). Agent potrafi interpretować zapytania w języku naturalnym, porównywać ceny pojedynczych produktów oraz układać plan zakupów (co i gdzie kupić w promocji), uwzględniając warunki specjalne (np. karty lojalnościowe, wielopaki, limity).
 
 ---
 
@@ -98,6 +98,10 @@ Skąd są dane:
 | Biedronka | biedronka.pl/gazetki → leaflet-api | OCR stron (Apple Vision) |
 | Dino | marketdino.pl (dane strony z produktami i cenami) | gotowe dane, OCR tylko dla warunków promocji |
 | Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR stron (Apple Vision) |
+| Netto | publiczne API Tjek (to samo, z którego korzysta netto.pl) | gotowe dane: nazwa, cena, gramatura, warunki — bez OCR |
+| Aldi | aldi.pl/gazetki → gazetki.aldi.pl (iPaper) | OCR stron, błędy liter poprawiane tekstem stron z przeglądarki |
+| Stokrotka | stokrotka.pl/oferta/gazetki-promocyjne | OCR stron (cena pod nazwą, w kafelkach) |
+| POLOmarket | polomarket.pl/gazetka → gazetki.polomarket.pl (FlippingBook) | OCR stron |
 
 Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), a Auchan nie udostępnia gazetek w formie do odczytu — tych sklepów nie ma.
 
@@ -141,6 +145,10 @@ python -m unittest tests/test_all.py -v
 │   ├── lidl.py            # Lidl
 │   ├── dino.py            # Dino
 │   ├── zabka.py           # Żabka
+│   ├── aldi.py            # Aldi
+│   ├── netto.py           # Netto (API, bez OCR)
+│   ├── stokrotka.py       # Stokrotka
+│   ├── polomarket.py      # POLOmarket
 │   ├── snapshot.py        # Dane z pliku JSON (testy)
 │   └── manager.py         # Synchronizacja: podmiana ofert sklepu w bazie
 ├── data/                  # Baza SQLite i pobrane strony gazetek (poza gitem)

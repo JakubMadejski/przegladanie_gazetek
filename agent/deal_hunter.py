@@ -37,7 +37,7 @@ WEIGHT_UNITS = ("kg", "g", "l", "ml")
 
 
 # "przy zakupie 3 szt.", "drugi produkt 50% taniej", "2+1 gratis" — cena promocyjna działa od N sztuk
-MIN_QTY_RE = re.compile(r"przy zakupie (\d+)", re.I)
+MIN_QTY_RE = re.compile(r"przy zakupie (?:min\.?\s*)?(\d+)", re.I)
 GRATIS_RE = re.compile(r"(\d+)\s*\+\s*(\d+)\s*gratis", re.I)
 # Tip "kup więcej" pokazujemy, gdy sztuka wychodzi wyraźnie taniej niż w wybranej promocji
 BULK_TIP_MIN_GAIN = 0.15

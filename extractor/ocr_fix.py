@@ -134,3 +134,63 @@ def merge_ocr_duplicates(deals: List[ProductDeal], vocab: Counter) -> List[Produ
             out.append(max(c, key=lambda d: (name_quality(d.name, vocab), len(d.conditions or ""),
                                              d.unit_price is not None)))
     return out
+
+
+# Litery, które OCR myli na obrazkach niskiej rozdzielczości: "Satatka" → "Sałatka", "Smietana" → "Śmietana"
+CONFUSABLE = {frozenset(p) for p in [
+    ("t", "ł"), ("l", "ł"), ("i", "ł"), ("o", "ó"), ("s", "ś"), ("z", "ż"), ("z", "ź"), ("a", "ą"), ("e", "ę"),
+    ("c", "ć"), ("n", "ń"), ("l", "i"), ("t", "l"), ("u", "ü"), ("e", "é"),
+]}
+WORD_RE = re.compile(r"[^\W\d_]{3,}")
+
+
+def reference_vocab(texts: Iterable[str]) -> Counter:
+    """Słowa z warstwy tekstowej gazetki (PDF) — pisownia pewna, w przeciwieństwie do OCR obrazka."""
+    return Counter(w.lower() for t in texts for w in WORD_RE.findall(t or ""))
+
+
+def _confusable_match(word: str, ref: str) -> bool:
+    if len(word) != len(ref) or word == ref:
+        return False
+    diffs = [(a, b) for a, b in zip(word, ref) if a != b]
+    return len(diffs) <= max(1, len(word) // 3) and all(frozenset(d) in CONFUSABLE for d in diffs)
+
+
+def _same_case(src: str, word: str) -> str:
+    if src.isupper():
+        return word.upper()
+    if src[:1].isupper():
+        return word[:1].upper() + word[1:]
+    return word
+
+
+def fix_with_reference(deals: List[ProductDeal], vocab: Counter) -> List[ProductDeal]:
+    """Poprawia słowa nazw, których nie ma w tekście gazetki, na pasujące słowo z tekstu ("Kietbasa" → "Kiełbasa")."""
+    if not vocab:
+        return deals
+    by_len: Dict[int, List[str]] = {}
+    for w in vocab:
+        by_len.setdefault(len(w), []).append(w)
+
+    def fix(m: re.Match) -> str:
+        token = m.group(0)
+        low = token.lower()
+        if low in vocab:
+            return token
+        cands = [w for w in by_len.get(len(low), []) if _confusable_match(low, w)]
+        if not cands:
+            return token
+        return _same_case(token, max(cands, key=lambda w: vocab[w]))
+
+    from db.database import normalize_polish_text
+    from extractor.normalizer import detect_category
+    out = []
+    for d in deals:
+        name = WORD_RE.sub(fix, d.name)
+        if name != d.name:
+            update = {"name": name, "normalized_name": normalize_polish_text(name)}
+            if not d.category or d.category == "Inne":
+                update["category"] = detect_category(name)
+            d = d.model_copy(update=update)
+        out.append(d)
+    return out

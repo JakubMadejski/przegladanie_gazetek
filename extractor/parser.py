@@ -37,11 +37,30 @@ NAME_NOISE_RE = re.compile(
     r"|tylko\s+na\s+lidl\.pl|produkt\s+polski)[\s:,.\-]*)+", re.I)
 
 
+def trim_after_size(name: str) -> str:
+    """"SER CAMEMBERT 120 g; Lactalis; różne rodzaje" → "SER CAMEMBERT 120 g".
+
+    Opis po średnikach (producent, opakowanie, warianty) kończy się na fragmencie z gramaturą.
+    """
+    parts = [p.strip() for p in name.split(";")]
+    if len(parts) < 2:
+        return name
+    for i, part in enumerate(parts):
+        if _SIZE_IN_NAME_RE.search(part):
+            return "; ".join(parts[:i + 1]).strip(" ;,")
+    return parts[0]
+
+
 # Nagłówki i strzępki z OCR, które nie są produktami: "WTOREK - CZWARTEK 15.12-17.12", "64% COCOA", "i ZWROCIE 6 szt"
 _DAYS_RE = re.compile(r"\b(poniedzia\w*|wtor\w*|środ\w*|sroda|czwart\w*|piąt\w*|piat\w*|sobot\w*|niedziel\w*)\b.*\d{1,2}\.\d{2}", re.I)
 _SIZE_IN_NAME_RE = re.compile(r"\d+\s*(g|ml|l|kg|szt)\b", re.I)
 # Sprzęt elektryczny za kilka złotych to błąd OCR ceny ("Mop parowy 1500 W" za 1,29 zł)
 _APPLIANCE_RE = re.compile(r"\b\d{2,4}\s*W\b|odkurzacz|mop parowy|ekspres do kawy|frytkownic|czajnik elektr|blender|robot kuchen")
+
+
+# Sam opis opakowania bez nazwy produktu (Aldi: "Piwo Warka" / "puszka 0,5 l" w osobnej linii)
+_PACKAGING_ONLY_RE = re.compile(
+    r"^(puszka|butelka|opak\.?|opakowanie|siatka|koszyk|tacka|słoik|sloik|karton|worek)\s*[\d,.\s]*(g|kg|ml|l|szt\.?)?\s*$", re.I)
 
 
 def looks_like_junk(name: str) -> bool:
@@ -59,6 +78,8 @@ def looks_like_junk(name: str) -> bool:
         return True                                                    # "64% COCOA", "DAWTONA"
     if len(n.split()) <= 2 and n == n.lower() and not has_size:
         return True                                                    # "super mocny"
+    if _PACKAGING_ONLY_RE.match(n):
+        return True                                                    # "puszka 0,5 l", "opak. 500 g"
     return n.lower() in ("gotowe do pieczenia",)
 
 
@@ -119,6 +140,7 @@ class DealParser:
     ) -> Optional[ProductDeal]:
         # "Szukaj na standzie LAVAZZA …", "także na lidl.pl SILVERCREST Mop…" — dopiski z gazetki, nie nazwa
         name = NAME_NOISE_RE.sub("", raw_data.get("name", "").strip()).strip() or raw_data.get("name", "").strip()
+        name = trim_after_size(name)
         if not name:
             return None
 

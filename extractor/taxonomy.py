@@ -99,7 +99,7 @@ NOUNS: Dict[str, List[str]] = {
                  r"croissant(y)?", r"ciabatt[ai]", r"chalk[ai]", r"pieczywo", r"tortill[ai]", r"pita", r"grahamk[ai]",
                  r"bochen(ek)?", r"chlebek", r"schiacci[ao]t(a|y)", r"bajgle"],
     "owoce_warzywa": [r"jablk(a|o)|jablek", r"banan(y|ow)?", r"cytryn(y|a)", r"pomarancz(e|a)", r"mandaryn(ki|ka)",
-                      r"winogron(a)?", r"gruszk(a|i)", r"sliwk(i|a)", r"kiwi", r"ananas(y)?", r"awokado", r"granat(y)?",
+                      r"winogron(a|o)?", r"gruszk(a|i)", r"sliwk(i|a)", r"kiwi", r"ananas(y)?", r"awokado", r"granat(y)?",
                       r"pomelo", r"nektaryn(ki|ka)", r"brzoskwini(e|a)", r"liczi", r"kaki", r"sharon", r"zurawin(a|y)",
                       r"borowk(i|a)", r"truskaw(ki|ka)", r"malin(y|a)", r"pomidor(y|ow|ki|ek)?", r"ogor(ki|ek|kow)",
                       r"ziemniak(i|ow)?", r"cebul(a|i|ka)", r"marchew|marchewk(a|i)", r"papryk(a|i)", r"salat(a|y)",

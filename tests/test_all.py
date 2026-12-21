@@ -661,6 +661,75 @@ class TestSync(unittest.TestCase):
             db_path.unlink(missing_ok=True)
 
 
+class TestNewStores(unittest.TestCase):
+    """Aldi, Netto, Stokrotka i POLOmarket — parsowanie bez sieci."""
+
+    def test_netto_offer_from_api(self):
+        from models import Leaflet
+        from scrapers.netto import offer_to_raw, _local_date
+        leaflet = Leaflet(id="netto_x", store=StoreName.NETTO, title="t", source_url="u")
+        raw = offer_to_raw({
+            "id": "abc", "heading": "Serek kremowy Apetina Arla**", "catalog_page": 12,
+            "description": "CENA ZA 1 SZT. PRZY ZAKUPIE 2 SZT.\n125 g",
+            "pricing": {"price": 3.99, "pre_price": 5.69},
+            "quantity": {"unit": {"symbol": "g"}, "size": {"from": 125, "to": 125}, "pieces": {"min": 2}},
+            "run_from": "2026-12-19T23:00:00+0000", "run_till": "2026-12-23T22:59:59+0000",
+        }, leaflet)
+        self.assertEqual(raw["name"], "Serek kremowy Apetina Arla 125 g")
+        self.assertEqual(raw["regular_price"], 5.69)
+        self.assertEqual(raw["conditions"], "przy zakupie 2 szt.")
+        self.assertEqual(str(raw["valid_from"]), "2026-12-20")    # czas polski, nie UTC
+        self.assertEqual(str(_local_date("2026-12-23T22:59:59+0000")), "2026-12-23")
+
+    def test_netto_drink_kind_from_description(self):
+        from scrapers.netto import with_kind
+        self.assertEqual(with_kind("Żubrówka Biała", "Polska / Wódka czysta / 40%"), "Wódka Żubrówka Biała")
+        self.assertEqual(with_kind("Talamanca", "Hiszpania / półwytrawne / 750 ml"), "Wino Talamanca")
+        self.assertEqual(with_kind("Mleko UHT", "1 l"), "Mleko UHT")
+
+    def test_aldi_leaflet_config(self):
+        from scrapers.aldi import page_texts, viewer_pages, week_range
+        start, end = week_range(2026, 52, "mo")
+        self.assertEqual((str(start), str(end)), ("2026-12-21", "2026-12-27"))
+        html = ('{"aws":{"url":"https://cdn.ipaper.io/P/","policy":"token=abc"},"pages":[1,2,3],'
+                '"pageTexts":["MILSANI Ser Gouda","Kiełbasa śląska"], "x": 1')
+        self.assertEqual(viewer_pages(html)[1], "https://cdn.ipaper.io/P/Pages/2/Zoom.jpg?token=abc")
+        self.assertEqual(page_texts(html), ["MILSANI Ser Gouda", "Kiełbasa śląska"])
+
+    def test_text_layer_fixes_ocr_letters(self):
+        from extractor.ocr_fix import fix_with_reference, reference_vocab
+        deal = ProductDeal(id="a", leaflet_id="l", store=StoreName.ALDI, name="MORLINY Kietbasa Satatka", promo_price=5)
+        vocab = reference_vocab(["MORLINY Kiełbasa śląska", "Sałatka warzywna"])
+        self.assertEqual(fix_with_reference([deal], vocab)[0].name, "MORLINY Kiełbasa Sałatka")
+
+    def test_stokrotka_and_polomarket_dates(self):
+        from datetime import date
+        from scrapers.polomarket import CARD_RE, page_count, parse_dates
+        from scrapers.stokrotka import parse_validity
+        self.assertEqual(parse_validity("Obowiązuje\n od 21.12.2026 do 28.12.2026."), (date(2026, 12, 21), date(2026, 12, 28)))
+        self.assertEqual(parse_dates("28.12 - 03.01", date(2026, 12, 21)), (date(2026, 12, 28), date(2027, 1, 3)))
+        self.assertEqual(page_count('<a href="./2/"></a><a href="./92/"></a>'), 92)
+        card = ('<a href="/gazetka/1?path=https%3A%2F%2Fgazetki.polomarket.pl%2Fgazetki%2Foferta%2F" class="card">'
+                '<div class="card__title" x>Gazetka POLOmarket</div> <div class="card__description" x>16.12 - 23.12</div></a>')
+        self.assertEqual(CARD_RE.findall(card)[0][1:], ("Gazetka POLOmarket", "16.12 - 23.12"))
+
+    def test_leaflet_text_rules(self):
+        from extractor.leaflet_parser import DATE_RANGE_RE, detect_offer_conditions
+        from extractor.parser import looks_like_junk, trim_after_size
+        self.assertTrue(DATE_RANGE_RE.search("pon. 21.12 – śr. 23.12"))
+        # "Przy zakupie 1 szt." to cena bez promocji — liczy się "przy zakupie 2"
+        self.assertIn("przy zakupie 2 szt.", detect_offer_conditions(
+            "Cena przy zakupie 1 szt. - 41,69 zł Cena za szt. przy zakupie 2 szt. - 32,99 zł", "Dino"))
+        self.assertTrue(looks_like_junk("puszka 0,5 l"))
+        self.assertEqual(trim_after_size("SER CAMEMBERT 120 g; Lactalis; różne rodzaje"), "SER CAMEMBERT 120 g")
+
+    def test_min_quantity_reads_min_prefix(self):
+        from agent.deal_hunter import min_quantity
+        deal = ProductDeal(id="a", leaflet_id="l", store=StoreName.LIDL, name="Jogurt 150 g", promo_price=2,
+                           conditions="przy zakupie min. 3 sztuk")
+        self.assertEqual(min_quantity(deal), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
 

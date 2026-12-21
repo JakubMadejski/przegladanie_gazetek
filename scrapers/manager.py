@@ -17,9 +17,13 @@ def live_scrapers() -> Dict[StoreName, BaseScraper]:
     Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), Auchan nie publikuje
     gazetek w formie możliwej do odczytania bez przeglądarki — dlatego ich tu nie ma.
     """
+    from .aldi import AldiScraper
     from .biedronka import BiedronkaScraper
     from .dino import DinoScraper
     from .lidl import LidlScraper
+    from .netto import NettoScraper
+    from .polomarket import PolomarketScraper
+    from .stokrotka import StokrotkaScraper
     from .zabka import ZabkaScraper
 
     return {
@@ -27,6 +31,10 @@ def live_scrapers() -> Dict[StoreName, BaseScraper]:
         StoreName.LIDL: LidlScraper(),
         StoreName.DINO: DinoScraper(),
         StoreName.ZABKA: ZabkaScraper(),
+        StoreName.ALDI: AldiScraper(),
+        StoreName.NETTO: NettoScraper(),
+        StoreName.STOKROTKA: StokrotkaScraper(),
+        StoreName.POLOMARKET: PolomarketScraper(),
     }
 
 

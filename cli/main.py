@@ -16,7 +16,7 @@ console = Console()
 
 def print_banner():
     banner = Text("🛒 GazetkoAgent - Inteligentny Asystent Zakupowy AI 🛒", style="bold green on black")
-    console.print(Panel(banner, subtitle="Biedronka • Lidl • Dino • Żabka", border_style="cyan"))
+    console.print(Panel(banner, subtitle="Biedronka • Lidl • Aldi • Netto • Dino • Stokrotka • POLOmarket • Żabka", border_style="cyan"))
 
 
 def handle_search(query: str, agent: DealHunterAgent):
