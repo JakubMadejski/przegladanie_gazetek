@@ -2,8 +2,9 @@ import math
 import re
 from datetime import date
 from typing import Dict, List, Optional, Tuple
+from agent.price_history import price_note
 from agent.shop_days import ALWAYS_OPEN, closed_reason
-from db.database import Database, normalize_polish_text, word_forms
+from db.database import Database, history_key, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, strip_accents
 from extractor.taxonomy import classify, head_noun
 from models import (
@@ -49,6 +50,10 @@ def open_stores(stores: List[StoreName], day: date) -> List[StoreName]:
     if closed_reason(day) is None:
         return list(stores)
     return [s for s in stores if s.value in ALWAYS_OPEN]
+
+
+def is_app_condition(conditions: Optional[str]) -> bool:
+    return bool(conditions and APP_RE.search(conditions))
 
 
 def needs_app(deal: ProductDeal) -> bool:
@@ -513,6 +518,15 @@ class DealHunterAgent:
         return [g for g in self.db.search_group_offers(query, store=store)
                 if available_on(g, day) and not (query_kind and classify(g.title) not in (None, query_kind))]
 
+    def annotate_history(self, deals: List[ProductDeal], day: Optional[date] = None) -> None:
+        """Dopisuje do ofert notatkę z historii cen ('od 24.12 taniej: 1,99 zł', 'było taniej: …')."""
+        day = day or date.today()
+        unique = list({id(d): d for d in deals}.values())
+        history = self.db.price_history(unique)
+        for d in unique:
+            entries = history.get((d.store.value, history_key(d.name)), [])
+            d.history_note = price_note(d, entries, day, is_app_condition)
+
     # ---------- Obserwowane produkty ----------
 
     @staticmethod
@@ -677,6 +691,8 @@ class DealHunterAgent:
             ))
         store_summaries.sort(key=lambda s: (-s.items_found, s.total_cost))
 
+        shown = [m.matched_deal for p in plan for m in ([p.choice] if p.choice else []) + p.alternatives]
+        self.annotate_history(shown, day)
         day_note = None
         if closed:
             day_note = (f"{day:%d.%m} ({closed}) większość sklepów jest zamknięta"

@@ -95,6 +95,11 @@ def strip_accents_simple(text: str) -> str:
     return unicodedata.normalize("NFKD", text.replace("ł", "l").replace("Ł", "L")).encode("ascii", "ignore").decode()
 
 
+def history_key(name: str) -> str:
+    """Klucz produktu w historii cen: nazwa bez polskich znaków, interpunkcji i podwójnych spacji."""
+    return " ".join(t for t in re.split(r"[^\w]+", normalize_polish_text(name)) if t)
+
+
 def normalize_polish_text(text: str) -> str:
     """Usuwa polskie znaki diakrytyczne i normalizuje tekst do prostego wyszukiwania."""
     if not text:
@@ -217,6 +222,22 @@ class Database:
                     deal_json TEXT NOT NULL
                 )
             """)
+            # Historia cen: każda oferta widziana przy pobieraniu gazetek (produkt = sklep + nazwa)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS price_history (
+                    store TEXT NOT NULL,
+                    key TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    promo_price REAL NOT NULL,
+                    unit_price REAL,
+                    conditions TEXT,
+                    valid_from TEXT NOT NULL DEFAULT '',
+                    valid_to TEXT,
+                    first_seen TEXT NOT NULL,
+                    last_seen TEXT NOT NULL,
+                    PRIMARY KEY (store, key, promo_price, valid_from)
+                )
+            """)
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_store ON product_deals(store)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_normalized ON product_deals(normalized_name)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_promo_price ON product_deals(promo_price)")
@@ -320,6 +341,58 @@ class Database:
             self.save_leaflet(leaflet)
         self.save_deals(deals)
         self.save_group_offers(group_offers or [])
+        self.record_prices(deals)
+
+    def record_prices(self, deals: List[ProductDeal], seen: Optional[date] = None):
+        """Dopisuje oferty do historii cen (ta sama oferta przy kolejnym pobraniu tylko odświeża last_seen)."""
+        hidden = self.hidden_ids()
+        seen_iso = (seen or date.today()).isoformat()
+        rows = [(d.store.value, history_key(d.name), d.name, round(d.promo_price, 2), d.unit_price, d.conditions,
+                 d.valid_from.isoformat() if d.valid_from else "", d.valid_to.isoformat() if d.valid_to else None,
+                 seen_iso, seen_iso) for d in deals if d.id not in hidden and d.is_promo]
+        with self._connection() as conn:
+            conn.executemany("""
+                INSERT INTO price_history (store, key, name, promo_price, unit_price, conditions, valid_from, valid_to,
+                                           first_seen, last_seen)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (store, key, promo_price, valid_from) DO UPDATE SET
+                    last_seen = excluded.last_seen, valid_to = excluded.valid_to, conditions = excluded.conditions
+            """, rows)
+
+    def price_history(self, deals: List[ProductDeal]) -> dict:
+        """{(sklep, klucz): [wpisy historii]} dla podanych ofert — jednym zapytaniem."""
+        keys = {(d.store.value, history_key(d.name)) for d in deals}
+        if not keys:
+            return {}
+        out: dict = {k: [] for k in keys}
+        with self._connection() as conn:
+            for store in {s for s, _ in keys}:
+                names = [k for s, k in keys if s == store]
+                for i in range(0, len(names), 400):
+                    chunk = names[i:i + 400]
+                    rows = conn.execute(
+                        f"SELECT * FROM price_history WHERE store = ? AND key IN ({','.join('?' * len(chunk))})",
+                        [store] + chunk).fetchall()
+                    for r in rows:
+                        out[(store, r["key"])].append({
+                            "name": r["name"], "promo_price": r["promo_price"], "unit_price": r["unit_price"],
+                            "conditions": r["conditions"],
+                            "valid_from": date.fromisoformat(r["valid_from"]) if r["valid_from"] else None,
+                            "valid_to": date.fromisoformat(r["valid_to"]) if r["valid_to"] else None,
+                            "first_seen": date.fromisoformat(r["first_seen"]),
+                        })
+        return out
+
+    def product_history(self, query: str, limit: int = 200) -> List[dict]:
+        """Cała historia cen produktów, których nazwa zawiera wszystkie słowa zapytania (do 'historia masło')."""
+        words = [w for w in history_key(query).split() if len(w) > 1]
+        if not words:
+            return []
+        where = " AND ".join(["(' ' || key) LIKE ?"] * len(words))
+        with self._connection() as conn:
+            rows = conn.execute(f"SELECT * FROM price_history WHERE {where} ORDER BY store, key, valid_from",
+                                [f"% {w}%" for w in words]).fetchall()
+        return [dict(r) for r in rows[:limit]]
 
     def save_group_offers(self, offers: List[GroupOffer]):
         with self._connection() as conn:

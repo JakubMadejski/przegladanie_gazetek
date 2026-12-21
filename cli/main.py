@@ -96,6 +96,9 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
             cond = d.conditions or ""
             if d.valid_to and d.valid_to == result.day:
                 cond = (cond + "\n" if cond else "") + "[bold red]ostatni dzień promocji[/bold red]"
+            if d.history_note:
+                color = "red" if d.history_note.startswith(("od ", "było")) else "green"
+                cond = (cond + "\n" if cond else "") + f"[{color}]{d.history_note}[/{color}]"
             table.add_row(label + p.item.query, d.name, price, cond, alts)
         console.print(table)
 
@@ -111,6 +114,24 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
         known = f", policzone dla {result.regular_known} z {on_promo}" if result.regular_known < on_promo else ""
         summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie{known})"
     console.print(summary)
+
+
+def handle_history(query: str, db: Database):
+    """Historia cen produktów (z kolejnych pobrań gazetek)."""
+    rows = db.product_history(query)
+    if not rows:
+        console.print(f"[yellow]Brak historii cen dla „{query}”.[/yellow] Historia rośnie z każdym pobraniem gazetek (sync).")
+        return
+    table = Table(title=f"📈 Historia cen: {query}", show_header=True, header_style="bold magenta")
+    table.add_column("Sklep", style="yellow")
+    table.add_column("Produkt")
+    table.add_column("Cena", justify="right", style="bold green")
+    table.add_column("Ważna", style="dim")
+    table.add_column("Warunki", style="italic blue")
+    for r in rows:
+        when = "–".join(x[8:10] + "." + x[5:7] for x in (r["valid_from"], r["valid_to"] or "") if x)
+        table.add_row(r["store"], r["name"], f"{r['promo_price']:.2f} zł", when, r["conditions"] or "")
+    console.print(table)
 
 
 def handle_sync(store_names=None, notify_watch: bool = False):
@@ -326,6 +347,11 @@ def main():
         exclude_app = "--bez-aplikacji" in rest
         query = " ".join(a for a in rest if a != "--bez-aplikacji")
         handle_basket(query, agent, exclude_app=exclude_app, day=day)
+    elif command in ("historia", "history"):
+        if len(sys.argv) < 3:
+            console.print("[red]Użycie: python -m cli.main historia \"masło\"[/red]")
+            return
+        handle_history(" ".join(sys.argv[2:]), db)
     elif command == "chat":
         interactive_chat(agent)
     else:

@@ -25,6 +25,7 @@ class ProductDeal(BaseModel):
     raw_text: Optional[str] = None
     is_promo: bool = Field(default=True, description="True = promocja z gazetki, False = stała cena bazowa z półki")
     sold_by_weight: bool = Field(default=False, description="Towar na wagę: unit_price to cena za kg")
+    history_note: Optional[str] = Field(default=None, description="Z historii cen: 'od 24.12 taniej: 1,99 zł' (nie zapisywane)")
 
 
 class GroupOffer(BaseModel):

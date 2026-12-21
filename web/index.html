@@ -171,6 +171,8 @@
     .pill.ends { background: #fde4e1; color: #a1261a; }
     .pill.soon { background: var(--warn-soft); color: var(--warn); }
     .pill.starts { background: var(--info-soft); color: var(--info); }
+    .pill.hist-good { background: var(--brand-soft); color: var(--brand-ink); }
+    .pill.hist-warn { background: #fde4e1; color: #a1261a; }
     .daybar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto; padding: 2px 4px 10px; scrollbar-width: none; }
     .daybar::-webkit-scrollbar { display: none; }
     .daybar .label { font-size: 12.5px; color: var(--ink-3); margin-right: 2px; white-space: nowrap; }
@@ -548,6 +550,13 @@
       if (d.valid_from && d.valid_from > isoToday()) return `<span class="pill starts" title="Promocja zaczyna się ${fmtDate(d.valid_from)}">od ${fmtDate(d.valid_from)}</span>`;
       return '';
     }
+    // Notatka z historii cen: "od 24.12 taniej: 1,99 zł" / "było taniej…" (uwaga) albo "najniższa cena od 5 tyg." (dobrze)
+    function historyPill(d) {
+      const n = d.history_note;
+      if (!n) return '';
+      const warn = /^(od |było)/.test(n);
+      return `<span class="pill ${warn ? 'hist-warn' : 'hist-good'}" title="Z historii cen w tym sklepie">${warn ? '📉' : '✅'} ${esc(n)}</span>`;
+    }
     async function loadDays() {
       try {
         const res = await fetch(`${API_BASE}/api/days`);
@@ -903,7 +912,7 @@
               ${rows.map((d, i) => `
                 <div class="row ${multi && i === 0 ? 'best' : ''}">
                   ${storeTag(d.store)}
-                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${validityPill(d)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}${hideBtn(d)}</div>
+                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}${hideBtn(d)}</div>
                   <div class="price num">
                     <div class="now">${money(d.promo_price)}</div>
                     ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
@@ -1069,7 +1078,8 @@
 
       const row = (p, idx) => {
         const it = p.item, m = p.choice, d = m.matched_deal;
-        const alts = p.alternatives.slice(0, 3).map(a => `${esc(a.store)} ${money(a.calculated_price)}`).join(' · ');
+        const alts = p.alternatives.slice(0, 3).map(a => `${esc(a.store)} ${money(a.calculated_price)}${
+          /^od /.test(a.matched_deal.history_note || '') ? ` <span style="color:#a1261a">(${esc(a.matched_deal.history_note)})</span>` : ''}`).join(' · ');
         return `
           <div class="detail-row">
             <div style="display:flex;gap:12px;align-items:center;min-width:0">
@@ -1077,7 +1087,7 @@
               <div style="min-width:0">
                 <div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div>
                 <div class="pname">${esc(d.name)}</div>
-                ${d.conditions || validityPill(d) ? `<div class="conds">${condPills(d.conditions)}${validityPill(d)}</div>` : ''}
+                ${d.conditions || validityPill(d) || d.history_note ? `<div class="conds">${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}</div>` : ''}
                 <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'} · ${hideBtn(d)}</div>
                 ${bulkTipHtml(p, idx)}
                 ${groupOffersHtml(p.group_offers)}

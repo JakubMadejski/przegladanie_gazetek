@@ -654,6 +654,41 @@ class TestHonestPrices(unittest.TestCase):
         self.assertEqual(agent.db.search_deals("ser"), [])               # ale 'ser' to nie 'seria'
 
 
+class TestPriceHistory(unittest.TestCase):
+    """Historia cen z kolejnych pobrań: 'od 22.12 taniej', 'było taniej', 'najniższa cena od N tyg.'."""
+    raw = staticmethod(TestWeightAndQuantityRules.raw)
+    deal = TestWeightAndQuantityRules.deal
+    agent_with = TestWeightAndQuantityRules.agent_with
+
+    def offer(self, price, start, end, conditions=None, store=StoreName.NETTO, name="Świeży płat z karpia SoNa 100 g"):
+        d = self.deal(store, name, price, conditions=conditions)
+        return d.model_copy(update={"id": f"{name}_{price}_{start}", "valid_from": start, "valid_to": end})
+
+    def test_notes_from_history(self):
+        from datetime import date
+        from models import Leaflet
+        mon, tue = date(2026, 12, 21), date(2026, 12, 22)
+        now = self.offer(2.99, date(2026, 12, 20), mon)
+        soon = self.offer(1.99, tue, date(2026, 12, 23))
+        app = self.offer(1.49, tue, date(2026, 12, 23), conditions="z aplikacją Netto")
+        agent = self.agent_with([now, soon, app])
+        agent.annotate_history([now, soon], mon)
+        self.assertEqual(now.history_note, "od 22.12 taniej: 1,99 zł")   # cena z aplikacją się nie liczy
+        self.assertEqual(soon.history_note, "taniej niż ostatnio (2,99 zł)")
+
+        # Kolejne tygodnie: ta sama nazwa w nowej gazetce
+        leaflet = [Leaflet(id="t_Netto", store=StoreName.NETTO, title="t", source_url="x")]
+        dearer = self.offer(3.49, date(2027, 1, 4), date(2027, 1, 10))
+        agent.db.replace_store_data(StoreName.NETTO, leaflet, [dearer])
+        agent.annotate_history([dearer], date(2027, 1, 5))
+        self.assertEqual(dearer.history_note, "było taniej: 1,99 zł (do 23.12)")
+        cheapest = self.offer(1.79, date(2027, 1, 11), date(2027, 1, 17))
+        agent.db.replace_store_data(StoreName.NETTO, leaflet, [cheapest])
+        agent.annotate_history([cheapest], date(2027, 1, 12))
+        self.assertEqual(cheapest.history_note, "najniższa cena od 3 tyg.")
+        self.assertEqual(len(agent.db.product_history("karpia")), 5)       # 2,99 / 1,99 / 1,49 z apką / 3,49 / 1,79
+
+
 class TestAmountParsing(unittest.TestCase):
     def test_amounts_in_words(self):
         cases = {

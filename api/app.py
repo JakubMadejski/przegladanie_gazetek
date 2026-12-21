@@ -112,6 +112,7 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None,
     kind = classify(term)
     groups = agent.matching_group_offers(term, day, store=target_store)
     groups = [g for g in groups if g.store in open_now]
+    agent.annotate_history(deals[:30] + others[:30], day)
     return {
         "query": q,
         "day": day.isoformat(),

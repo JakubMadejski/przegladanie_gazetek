@@ -54,6 +54,13 @@ python -m cli.main basket "masło, mleko, kawa" --bez-aplikacji   # bez cen z ap
 python -m cli.main basket "masło, karp, jajka" --dzien środa      # plan na dany dzień (jutro, czwartek, 23.12)
 ```
 
+#### 📈 Historia cen
+Każde pobranie gazetek dopisuje ceny do historii, a wyniki pokazują np. „od 24.12 taniej: 1,99 zł”,
+„było taniej: 3,99 zł (do 14.12)” albo „najniższa cena od 5 tyg.”.
+```bash
+python -m cli.main historia "karp"
+```
+
 #### 💬 Swobodne zapytanie w języku naturalnym
 ```bash
 python -m cli.main "Gdzie najtaniej kupię schab, olej i 10 jajek?"
