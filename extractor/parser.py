@@ -107,7 +107,8 @@ def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Opt
                           or bool(re.search(r"cena\s*za\s*100\s*g", norm))
                           or classify(name) in ("mieso", "ryby"))
     else:
-        per_100g_offer = raw_norm.lstrip().startswith("/100 g") or bool(re.search(r"cena\s*za\s*100\s*g", raw_norm))
+        # "/100 g Filet z łososia" (Biedronka), "/ 100 g Karp dzwonko" (POLOmarket)
+        per_100g_offer = bool(re.match(r"\s*/\s*100\s*g\b", raw_norm)) or bool(re.search(r"cena\s*za\s*100\s*g", raw_norm))
     if per_100g_offer:
         if unit_price and _close(unit_price, promo * 10, 0.05):
             return round(unit_price, 2)
@@ -168,7 +169,9 @@ class DealParser:
         if unit_price is None and qty > 0 and unit in ["kg", "l"]:
             unit_price = round(promo_price / qty, 2)
 
-        per_kg = sold_by_weight_price(name, raw_text, promo_price, unit_price)
+        # "Płat z karpia; 19,80 zł/kg" za 1,98 zł — parser gazetki potwierdził cenę za 100 g rachunkiem
+        per_kg = (round(unit_price, 2) if raw_data.get("per_100g") and unit_price
+                  else sold_by_weight_price(name, raw_text, promo_price, unit_price))
         if per_kg is not None:
             unit, unit_price = "kg", per_kg
         # "Pomidory malinowe na wagę 1,70 zł/100 g" -> cena za 100 g nie jest częścią nazwy

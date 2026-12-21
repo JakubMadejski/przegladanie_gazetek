@@ -107,7 +107,9 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
         console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {agent.skip_reason(sk.extra_cost)}.[/dim]")
     summary = f"\n[bold]Razem w promocjach: {result.promo_total:.2f} zł[/bold]"
     if result.savings_vs_regular >= 0.5:
-        summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie)"
+        on_promo = sum(len(t.item_indexes) for t in result.trips)
+        known = f", policzone dla {result.regular_known} z {on_promo}" if result.regular_known < on_promo else ""
+        summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie{known})"
     console.print(summary)
 
 

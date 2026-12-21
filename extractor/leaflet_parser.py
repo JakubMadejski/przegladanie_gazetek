@@ -28,6 +28,8 @@ SIZE_RE = re.compile(
     re.I,
 )
 
+# POLOmarket: "Karp dzwonko 1 kg - 49,90" — cena za kg, nie gramatura
+DASH_UNIT_RE = re.compile(r"\b1\s*(?:kg|l)\s*[-–]\s*(\d{1,4}[,.]\d{2})(?:\s*z[łl])?", re.I)
 UNIT_PAREN_RE = re.compile(r"\(\s*1\s*(?:kg|l|szt\.?|opak\.?)\s*=\s*[\d\s,.]+\)?", re.I)
 # Aldi: "3,59 /szt. Cena regularna … -22% NA CO DRUGI PRODUKT 2,79 Cena za co drugą szt." (ceny średnim drukiem)
 SECOND_ITEM_RE = re.compile(r"na\s+co\s+drug", re.I)
@@ -97,6 +99,8 @@ class Product:
     prices: List[PriceToken] = field(default_factory=list)
     extra_conditions: List[str] = field(default_factory=list)
     name_top: int = 0
+    regular_unit: Optional[float] = None      # cena regularna za kg/l, gdy nie znamy wielkości opakowania
+    per_100g: bool = False                    # cena za 100 g towaru na wagę (potwierdzona ceną za kg z opisu)
 
 
 def _norm(text: str) -> str:
@@ -128,8 +132,7 @@ def parse_size(text: str) -> Optional[Tuple[str, float]]:
 def parse_unit_price(lines: List[OcrLine]) -> Optional[Tuple[str, float]]:
     """Cena za kg/l/szt. z linii, które nie opisują ceny sprzed obniżki."""
     for l in lines:
-        n = _norm(l.text)
-        if "przed obni" in n or "poza promoc" in n or "najnizsz" in n:
+        if _is_regular_label(l.text):
             continue
         m = UNIT_PRICE_RE.search(l.text)
         if m:
@@ -138,6 +141,8 @@ def parse_unit_price(lines: List[OcrLine]) -> Optional[Tuple[str, float]]:
         m = PER_QTY_RE.search(l.text)  # Lidl: '100 g = 1,00' / '1 kg = 7,39'
         if m:
             qty, unit, price = _num(m.group(1)), m.group(2).lower(), _num(m.group(3))
+            if qty <= 0:
+                continue
             if unit == "g":
                 return ("kg", price * 1000 / qty)
             if unit == "ml":
@@ -267,6 +272,7 @@ def _clean_name(parts: List[str]) -> str:
     name = re.sub(r"\bMasto\b", "Masło", name)
     # Aldi: "opak. 500 g (1 kg = 29,98)" — cena jednostkowa w nawiasie nie jest częścią nazwy
     name = UNIT_PAREN_RE.sub("", name)
+    name = DASH_UNIT_RE.sub("", name)
     name = re.sub(r"\s+", " ", name).strip(" ,.;:")
     return name
 
@@ -308,17 +314,50 @@ def block_to_product(block: Block, median_h: float, cut_description: bool = Fals
     if len(name) < 6 or len(name) > 120:
         return None
 
-    size = parse_size(name) or parse_size(block.text)
+    size = parse_size(name) or parse_size(DASH_UNIT_RE.sub(" ", block.text))
     unit_price = parse_unit_price(block.lines)
+    if not size and not unit_price:
+        # "Karp dzwonko … 1 kg - 49,90 zł" (POLOmarket): cena za kg towaru bez gramatury. Przy towarze
+        # pakowanym ("100 g - 4,80 zł") drobny druk bywa źle odczytany (7 → 1), więc tylko tutaj
+        m = DASH_UNIT_RE.search(block.text)
+        if m:
+            unit_price = ("kg", _num(m.group(1)))
     if not size and not unit_price and require_size:
         # Bez gramatury i ceny jednostkowej to raczej hasło reklamowe niż produkt
         return None
-    return Product(block, name, size, unit_price, parse_regular_price(block.lines, size), name_top=first.y)
+    regular = parse_regular_price(block.lines, size)
+    regular_unit = None
+    # Cena regularna za kg tylko dla towaru bez gramatury albo w opakowaniu 1 kg / 1 l ("Karkówka 1 kg") —
+    # przy innych gramaturach "/kg" bywa ceną jednostkową, a nie regularną
+    if not regular and (not size or (size[0] in ("kg", "l") and abs(size[1] - 1) < 1e-6)):
+        regular_unit = parse_regular_unit_price(block.lines)
+        if regular_unit and size:
+            regular, regular_unit = regular_unit, None
+    return Product(block, name, size, unit_price, regular, name_top=first.y, regular_unit=regular_unit)
+
+
+REGULAR_LABEL_RE = re.compile(r"s?przed (pier|obni)|poza promoc|najnizsz|regu[li1!|]?arn")
+# "21,99 zł/kg", "5,49 zł/100 g" — cena za kg/l albo za 100 g/ml
+UNIT_TAIL_RE = re.compile(r"^\s*(?:z[łlt1]\s*)?/\s*(100\s*(?:g|ml)|kg|l)\b", re.I)
 
 
 def _is_regular_label(text: str) -> bool:
-    n = _norm(text)
-    return "przed obni" in n or "poza promoc" in n or "najnizsz" in n
+    return bool(REGULAR_LABEL_RE.search(_norm(text)))
+
+
+def parse_regular_unit_price(lines: List[OcrLine]) -> Optional[float]:
+    """Cena regularna za kg/l: "cena regularna: 21,99 zł/kg" albo "5,49 zł/100 g" (= 54,90 zł/kg)."""
+    ordered = sorted(lines, key=lambda l: (l.y, l.x))
+    for i, l in enumerate(ordered):
+        if not _is_regular_label(l.text):
+            continue
+        for cand in ordered[i:i + 2]:
+            for m in PRICE_COMMA_RE.finditer(cand.text):
+                tail = UNIT_TAIL_RE.match(cand.text[m.end():])
+                if tail:
+                    value = int(m.group(1)) + int(m.group(2)) / 100
+                    return round(value * 10, 2) if tail.group(1).startswith("100") else value
+    return None
 
 
 def parse_regular_price(lines: List[OcrLine], size: Optional[Tuple[str, float]] = None) -> Optional[float]:
@@ -331,6 +370,8 @@ def parse_regular_price(lines: List[OcrLine], size: Optional[Tuple[str, float]] 
                 m = PER_QTY_RE.search(cand.text)
                 if m and size and not PRICE_COMMA_RE.search(cand.text[:m.start()]):
                     qty, unit, price = _num(m.group(1)), m.group(2).lower(), _num(m.group(3))
+                    if qty <= 0:
+                        continue
                     per = price * 1000 / qty if unit in ("g", "ml") else price / qty
                     unit = {"g": "kg", "ml": "l"}.get(unit, unit)
                     if unit == size[0]:
@@ -360,6 +401,15 @@ def _below_distance(block: Block, line: OcrLine) -> float:
 
 # Sklepy z ceną pod zdjęciem, daleko pod nazwą — najbliższa cena to często cena z kafelka powyżej
 PRICE_BELOW_NAME = {"Stokrotka"}
+
+
+# Towar, który bywa sprzedawany na wagę z lady: mięso, wędliny, ryby, owoce i warzywa, ciasta
+_BY_WEIGHT_KINDS = {"mieso", "wedliny", "ryby", "ryby_przetw", "owoce_warzywa"}
+_CAKE_RE = re.compile(r"ciast|sernik|szarlotk|makowiec|piernik|keks|babk", re.I)
+
+
+def _sold_by_weight_kind(name: str) -> bool:
+    return classify(name) in _BY_WEIGHT_KINDS or bool(_CAKE_RE.search(_norm(name)))
 
 
 def expected_price(p: Product) -> Optional[float]:
@@ -497,6 +547,20 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
             best.used = True
             p.prices.append(best)
 
+    # 1c) Towar na wagę bez gramatury, z ceną za kg w opisie ("Sona, Mirko; 19,80 zł/kg", "1 kg - 49,90"):
+    #     cena w gazetce to cena za 100 g (kg/10) albo za kg — wybieramy tę, która się zgadza z rachunkiem
+    for p in products:
+        if p.prices or p.size or not p.unit_price or p.unit_price[0] != "kg" or not _sold_by_weight_kind(p.name):
+            continue
+        per_kg = p.unit_price[1]
+        cands = [t for t in tokens if not t.used and _distance(p.block, t.line) < max_dist * 0.6
+                 and (abs(t.value * 10 - per_kg) < 0.11 or abs(t.value - per_kg) < 0.011)]
+        if cands:
+            best = min(cands, key=lambda t: (rank(p, t), _distance(p.block, t.line)))
+            best.used = True
+            p.prices.append(best)
+            p.per_100g = abs(best.value * 10 - per_kg) < 0.11
+
     # 2) Pozostałe bloki: najbliższa wolna duża cena (globalnie od najkrótszych odległości)
     phases = ([(_below_distance, page.height * 0.36)] if below else []) + [(_distance, max_dist * 0.6)]
     for distance, limit in phases:
@@ -592,13 +656,23 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1) -> List[Dict
         conds = detect_offer_conditions(context, store)
         conds = p.extra_conditions + [c for c in conds if not c.startswith("przy zakupie")] if p.extra_conditions else conds
         size_info = f"{p.size[1]:g} {p.size[0]}" if p.size else ""
+        regular = p.regular_price
+        if not regular and p.regular_unit:
+            # Bez gramatury: cena w gazetce jest za kg albo za 100 g — ta wersja, przy której obniżka ma sens
+            regular = next((r for r in (p.regular_unit, round(p.regular_unit / 10, 2))
+                            if main.value < r <= main.value * 3), None)
+        if regular and regular > main.value * 4:
+            regular = None        # "-75%" i więcej to raczej cena za inną ilość niż błąd w gazetce
         base = {
             "name": p.name,
-            "regular_price": p.regular_price if p.regular_price and p.regular_price > main.value else None,
+            "regular_price": regular if regular and regular > main.value else None,
             "unit_info": size_info,
             "page_number": page_number,
             "raw_text": p.block.text[:400],
         }
+        if p.per_100g:
+            base["unit_price"] = round(p.unit_price[1], 2)      # cena za kg z opisu, w gazetce cena za 100 g
+            base["per_100g"] = True
         app_cond = STORE_APP.get(store, "z aplikacją lub kartą")
         if len(p.prices) > 1:
             plain = [c for c in conds if c != app_cond]

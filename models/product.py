@@ -112,6 +112,7 @@ class CustomerBasketComparison(BaseModel):
     skipped_stores: List[SkippedStore] = Field(default_factory=list)
     promo_total: float = 0.0
     savings_vs_regular: float = 0.0
+    regular_known: int = 0                                   # dla ilu pozycji z planu gazetka podaje cenę regularną
     store_summaries: List[StoreBasketSummary]                # pełna tabela: każda pozycja w każdym sklepie
     recommendation: str
 

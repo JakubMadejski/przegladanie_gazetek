@@ -239,6 +239,41 @@ class TestLeafletParser(unittest.TestCase):
         names = [o["name"] for o in extract_offers(page, "Aldi")]
         self.assertEqual(names, ["Kapusta biała"])
 
+    def deals_from(self, page, store, page_number=2):
+        from extractor.leaflet_parser import extract_offers
+        from extractor.parser import DealParser
+        return [DealParser.parse_raw_deal(o, "x", StoreName(store)) for o in extract_offers(page, store, page_number)]
+
+    def test_price_per_100g_confirmed_by_price_per_kg_in_description(self):
+        # Stokrotka: "Sona, Mirko; 19,80 zł/kg" — cena 1,98 jest za 100 g, a nie 13,99 obok (to kurczak)
+        page = self.page([
+            (100, 100, 220, 22, "ŚWIEŻY PŁAT Z KARPIA"), (100, 125, 160, 16, "Sona, Mirko; 19,80 zł/kg"),
+            (130, 160, 90, 60, "13,99"),
+            (100, 300, 90, 60, "1,98"),
+            (600, 700, 40, 16, "abc"), (620, 730, 40, 16, "defg"), (640, 760, 40, 16, "hijk"),
+        ])
+        d = next(d for d in self.deals_from(page, "Stokrotka", page_number=1) if "KARPIA" in d.name)
+        self.assertAlmostEqual(d.promo_price, 1.98)
+        self.assertTrue(d.sold_by_weight)
+        self.assertAlmostEqual(d.unit_price, 19.80)
+
+    def test_regular_price_per_kg_and_per_100g(self):
+        # POLOmarket: "cena regularna: 21,99 zł/kg" przy "1 kg" i "5,49 zł/100 g" przy karpiu "1 kg - 49,90"
+        page = self.page([
+            (100, 100, 90, 60, "14,99"), (100, 170, 260, 22, "Karkówka wieprzowa bez kości"), (100, 195, 60, 18, "1 kg"),
+            (100, 215, 300, 16, "cena sprzed pierwszego zastosowania obniżki:"),
+            (100, 233, 240, 16, "21,99 zł/kg, 31% taniej"),
+            (600, 100, 90, 60, "4,99"), (690, 140, 60, 20, "/ 100 g"),
+            (600, 170, 220, 22, "Karp dzwonko Polski karp"), (600, 195, 140, 18, "1 kg - 49,90 zł"),
+            (600, 215, 200, 16, "cena regularna:"), (600, 233, 200, 16, "5,49 zł/100 g, 9% taniej"),
+            (300, 900, 40, 16, "abc"), (320, 930, 40, 16, "defg"), (340, 960, 40, 16, "hijk"),
+        ])
+        deals = {d.name: d for d in self.deals_from(page, "POLOmarket")}
+        self.assertAlmostEqual(deals["Karkówka wieprzowa bez kości 1 kg"].regular_price, 21.99)
+        karp = deals["Karp dzwonko Polski karp"]                 # "1 kg - 49,90" to nie gramatura
+        self.assertEqual((karp.promo_price, karp.regular_price, karp.unit_price, karp.sold_by_weight),
+                         (4.99, 5.49, 49.9, True))
+
     def test_extracts_product_price_and_conditions(self):
         from extractor.leaflet_parser import extract_offers
         page = self.page([
@@ -589,6 +624,34 @@ class TestShoppingDay(unittest.TestCase):
         self.assertEqual(parse_day("śr.", mon), date(2026, 12, 23))
         self.assertEqual(parse_day("2.01", mon), date(2027, 1, 2))
         self.assertIsNone(parse_day("kiedyś", mon))
+
+
+class TestHonestPrices(unittest.TestCase):
+    """Porównujemy to samo: cena za kg towaru na wagę, właściwy rodzaj produktu, odmiany nazw."""
+    raw = staticmethod(TestWeightAndQuantityRules.raw)
+    deal = TestWeightAndQuantityRules.deal
+    agent_with = TestWeightAndQuantityRules.agent_with
+
+    def test_condensed_milk_is_not_milk(self):
+        from agent.deal_hunter import BasketItemRequest
+        agent = self.agent_with([
+            self.deal(StoreName.DINO, "Mleko zagęszczone n/sło. Gostyńskie 411g", 6.99),
+            self.deal(StoreName.LIDL, "Mleko UHT 3,2% 1 l", 3.19),
+        ])
+        res = agent.compare_basket([BasketItemRequest(query="mleko", quantity=2, unit="l")])
+        self.assertEqual(res.plan[0].choice.matched_deal.name, "Mleko UHT 3,2% 1 l")
+        self.assertEqual(res.plan[0].choice.packs, 2)
+
+    def test_search_finds_inflected_names(self):
+        from agent.deal_hunter import BasketItemRequest
+        agent = self.agent_with([
+            self.deal(StoreName.NETTO, "Świeży płat z karpia SoNa 100 g", 1.99),
+            self.deal(StoreName.LIDL, "Polski świeży karp, płat ze skórą 100 g", 1.79),
+            self.deal(StoreName.DINO, "Seria ciastek korzennych 150 g", 6.99),
+        ])
+        stores = {m.store for m in agent.compare_basket([BasketItemRequest(query="karp")]).plan[0].alternatives}
+        self.assertEqual(stores, {StoreName.NETTO})                      # 'karpia' to też karp
+        self.assertEqual(agent.db.search_deals("ser"), [])               # ale 'ser' to nie 'seria'
 
 
 class TestAmountParsing(unittest.TestCase):

@@ -1060,7 +1060,7 @@
             <div class="stat"><b>${onPromo} z ${n}</b><span>${plural(n, 'pozycji', 'pozycji', 'pozycji')} w promocji</span></div>
             <div class="stat"><b>${trips.length}</b><span>${plural(trips.length, 'sklep', 'sklepy', 'sklepów')}</span></div>
             <div class="stat total"><b class="num">${money(data.promo_total)}</b><span>za produkty w promocji</span></div>
-            ${data.savings_vs_regular >= 0.5 ? `<div class="stat"><b class="num">${money(data.savings_vs_regular)}</b><span>taniej niż normalnie</span></div>` : ''}
+            ${data.savings_vs_regular >= 0.5 ? `<div class="stat"><b class="num">${data.regular_known < onPromo ? 'min. ' : ''}${money(data.savings_vs_regular)}</b><span>taniej niż normalnie${data.regular_known < onPromo ? ` <span title="Gazetka nie zawsze podaje cenę regularną — oszczędność policzona tylko tam, gdzie ją znamy">(znana cena dla ${data.regular_known} z ${onPromo})</span>` : ''}</span></div>` : ''}
           </div>
           ${(data.skipped_stores || []).filter(sk => sk.extra_cost >= 0.005).map(sk => `
             <div class="plan-note"><span aria-hidden="true">💡</span><span>Pomijamy sklep <b>${esc(sk.store)}</b>: ${sk.items.map(esc).join(', ')} ${sk.extra_cost < 0.005 ? `${sk.items.length > 1 ? 'kosztują' : 'kosztuje'} tyle samo w sklepie z planu` : `${sk.items.length > 1 ? 'były' : 'było'} tam tańsze tylko o <b class="num">${money(sk.extra_cost)}</b>`} — nie warto iść do dodatkowego sklepu.</span></div>`).join('')}

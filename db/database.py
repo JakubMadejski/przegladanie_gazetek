@@ -24,12 +24,16 @@ def word_pattern(term: str) -> str:
 
 # Polskie końcówki odmiany: 'kurczak' → 'kurczaka', 'banan' → 'banany'; ale 'cukier' ≠ 'cukierki'
 INFLECTION_SUFFIXES = {"", "a", "u", "y", "i", "e", "o", "ie", "em", "om", "ow", "ach", "ami"}
+SOFT_SUFFIXES = {"ia", "iu", "iem", "iom", "iami"}
 
 
 def _word_matches(token: str, token_orig: str, word: str) -> bool:
     if token == word:
         return True
-    if not token.startswith(word) or token[len(word):] not in INFLECTION_SUFFIXES:
+    suffix = token[len(word):]
+    # 'karp' → 'karpia', 'łosoś' → 'łososia' (miękkie końcówki tylko dla dłuższych słów: 'ser' ≠ 'seria')
+    soft = suffix in SOFT_SUFFIXES and len(word) >= 4
+    if not token.startswith(word) or (suffix not in INFLECTION_SUFFIXES and not soft):
         return False
     # Krótkie słowa: polskie znaki rozróżniają znaczenie ('mak' to nie 'mąka')
     return len(word) > 4 or strip_accents_simple(token_orig[:len(word)]) == token_orig[:len(word)]

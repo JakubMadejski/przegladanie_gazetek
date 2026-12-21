@@ -343,6 +343,13 @@ class DealHunterAgent:
                 return [], related
         else:
             related = []
+        # '2 l mleka' to nie produkt na wagę ('Mleko zagęszczone 411 g') i odwrotnie
+        if item.unit in WEIGHT_UNITS:
+            other = "l" if item.unit in ("g", "kg") else "kg"
+            wrong = [d for d in deals if deal_size(d)[0] == other]
+            if len(wrong) < len(deals):
+                deals = [d for d in deals if deal_size(d)[0] != other]
+                related += wrong
         # Nazwa w gazetce zaczyna się od rodzaju produktu (czasem po marce): "jajka" to "Jaja z chowu...",
         # a nie "Majonez ... z żółtkami jaj". Jeśli są oferty z tym słowem na początku nazwy — tylko one.
         query_words = strip_accents(item.query).split()
@@ -653,6 +660,7 @@ class DealHunterAgent:
         not_on_promo = [item.query for idx, item in enumerate(items) if idx not in assignment]
         promo_total = round(sum(t.total for t in trips), 2)
         savings = round(sum(t.savings_vs_regular for t in trips), 2)
+        regular_known = sum(1 for t in trips for i in t.item_indexes if grid[i][t.store].matched_deal.regular_price)
 
         store_summaries = []
         for store in stores:
@@ -673,7 +681,8 @@ class DealHunterAgent:
         if closed:
             day_note = (f"{day:%d.%m} ({closed}) większość sklepów jest zamknięta"
                         + (" – plan tylko dla Żabki." if stores else " – wybierz inny dzień."))
-        recommendation = self._plan_text(items, plan, trips, not_on_promo, skipped, promo_total, savings, day)
+        recommendation = self._plan_text(items, plan, trips, not_on_promo, skipped, promo_total, savings, day,
+                                         regular_known)
         return CustomerBasketComparison(
             items_requested=items,
             day=day,
@@ -684,6 +693,7 @@ class DealHunterAgent:
             skipped_stores=skipped,
             promo_total=promo_total,
             savings_vs_regular=savings,
+            regular_known=regular_known,
             store_summaries=store_summaries,
             recommendation=(f"{day_note}\n\n" if day_note else "") + recommendation,
         )
@@ -761,13 +771,19 @@ class DealHunterAgent:
 
     @classmethod
     def _plan_text(cls, items, plan, trips, not_on_promo, skipped, promo_total, savings,
-                   day: Optional[date] = None) -> str:
+                   day: Optional[date] = None, regular_known: Optional[int] = None) -> str:
         when = f" na {day_label(day)}" if day else ""
         if not trips:
             return "\n".join([f"Żadnej pozycji z listy nie ma{when} w promocji w gazetkach — kup je tam, gdzie zwykle."]
                              + cls._tips_text(plan))
-        parts = [f"**Plan zakupów{when}** ({sum(len(t.item_indexes) for t in trips)} z {len(items)} pozycji w promocji, "
-                 f"razem **{promo_total:.2f} zł**" + (f", ok. {savings:.2f} zł taniej niż normalnie" if savings >= 0.5 else "") + "):"]
+        on_promo = sum(len(t.item_indexes) for t in trips)
+        saved = ""
+        if savings >= 0.5:
+            saved = f", ok. {savings:.2f} zł taniej niż normalnie"
+            if regular_known is not None and regular_known < on_promo:
+                saved += f" (policzone dla {regular_known} z {on_promo} – gazetka nie zawsze podaje cenę regularną)"
+        parts = [f"**Plan zakupów{when}** ({on_promo} z {len(items)} pozycji w promocji, "
+                 f"razem **{promo_total:.2f} zł**{saved}):"]
         for t in trips:
             lines = []
             for i in t.item_indexes:
