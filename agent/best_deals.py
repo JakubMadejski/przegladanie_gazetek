@@ -61,6 +61,7 @@ class BestOffer(BaseModel):
     reasons: List[str] = Field(description="Dlaczego warto, np. ['z Twojej listy', '−45%', 'ostatni dzień']")
     wanted: Optional[str] = Field(default=None, description="Hasło z obserwowanych albo z zapisanej listy")
     last_day: bool = False
+    list_text: str = Field(default="", description="Pozycja do dopisania na listę zakupów, np. „2x Pasta do zębów Sensodyne”")
     also: List[SameProduct] = Field(default_factory=list)
 
 
@@ -127,6 +128,19 @@ def full_name(deal: ProductDeal) -> str:
         if m:
             return f"{name} {m.group(1)}"
     return name
+
+
+def list_text(deal: ProductDeal, name: str) -> str:
+    """Pozycja listy zakupów, z której plan znajdzie tę ofertę.
+
+    Przecinki, „i” oraz „oraz” dzielą listę na pozycje, więc znikają z nazwy; cena „przy zakupie 2 szt.”
+    obowiązuje dopiero od dwóch sztuk, więc tyle dopisujemy.
+    """
+    words = re.sub(r",(?!\d)|(?<!\d),|;|\s(?:i|oraz)(?=\s)", " ", name, flags=re.I).split()
+    while len(" ".join(words)) > 100:   # serwer przyjmuje pozycje do 120 znaków
+        words.pop()
+    n = min_quantity(deal)
+    return (f"{n}x " if n > 1 else "") + " ".join(words)
 
 
 def printed_proof(deal: ProductDeal) -> Optional[Proof]:
@@ -311,6 +325,7 @@ def _group(group: list, wanted: Dict[str, str], day: date) -> Tuple[float, BestO
         deal=deal, name=full_name(deal), kind=kind_label(kind), price_label=money(deal.promo_price) + suffix,
         regular_label=money(proof.baseline) + suffix, discount=int(proof.discount), reasons=reasons,
         wanted=wanted.get(deal.id), last_day=last,
+        list_text=list_text(deal, full_name(deal)),
         also=[SameProduct(store=d.store, name=full_name(d), price_label=money(d.promo_price) + _unit_suffix(d))
               for d, _, _ in group[1:]])
     return _score(deal, proof, kind), offer
@@ -320,7 +335,7 @@ def _in_order(scored: List[Tuple[float, BestOffer]], limit: int) -> List[BestOff
     """Najpierw produkty z listy klienta, potem reszta; kolejna oferta tego samego rodzaju traci punkty (różnorodność)."""
     left, out, used = list(scored), [], {}
     while left and len(out) < limit:
-        best = max(left, key=lambda s: (s[1].wanted is not None, s[0] - 6 * used.get(s[1].kind, 0)))
+        best = max(left, key=lambda s: (s[1].wanted is not None, s[0] - 14 * used.get(s[1].kind, 0)))
         left.remove(best)
         used[best[1].kind] = used.get(best[1].kind, 0) + 1
         out.append(best[1])
