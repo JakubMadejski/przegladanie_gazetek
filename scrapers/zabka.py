@@ -26,29 +26,33 @@ class ZabkaScraper(BaseScraper):
         with http_client() as client:
             slugs = []
             for url in LIST_PAGES:
-                slugs += [s for s in PUB_RE.findall(get_text(client, url)) if s not in slugs]
+                with self.guard("", f"(lista {url})"):   # np. brak strony z ofertą weekendową
+                    slugs += [s for s in PUB_RE.findall(get_text(client, url)) if s not in slugs]
+            if not slugs:
+                raise ScraperError("Żabka zmieniła strony z gazetkami — nie widać żadnej")
             for slug in slugs:
                 base = f"https://gazetka.zabka.pl/{slug}/"
-                try:
-                    spreads = get_json(client, base + "spreads.json")
-                except ScraperError:
-                    continue  # stara gazetka, już zdjęta z serwera
-                pages = [p for s in spreads for p in s.get("pages") or []]
-                text = " ".join(p.get("text") or "" for p in pages)
-                validity = _validity(text)
-                if not validity or not is_current(validity[1]):
-                    continue
-                page_urls = [IMAGE_HOST + (p.get("images") or {}).get("at2400", "") for p in pages]
-                leaflets.append(Leaflet(
-                    id=f"zabka_{slug}",
-                    store=self.store,
-                    title=slug.replace("-", " ").capitalize(),
-                    valid_from=validity[0],
-                    valid_to=validity[1],
-                    source_url=base,
-                    page_urls=page_urls,
-                    pages_count=len(pages),
-                ))
+                with self.guard(f"zabka_{slug}", slug):
+                    spreads = get_json(client, base + "spreads.json")   # zdjęta gazetka → 404
+                    pages = [p for s in spreads for p in s.get("pages") or []]
+                    text = " ".join(p.get("text") or "" for p in pages)
+                    validity = _validity(text)
+                    if not validity:
+                        raise ScraperError("nie widać dat ważności")
+                    if not is_current(validity[1]):
+                        self.skip(slug, f"skończyła się {validity[1]:%d.%m}")
+                        continue
+                    page_urls = [IMAGE_HOST + (p.get("images") or {}).get("at2400", "") for p in pages]
+                    leaflets.append(Leaflet(
+                        id=f"zabka_{slug}",
+                        store=self.store,
+                        title=slug.replace("-", " ").capitalize(),
+                        valid_from=validity[0],
+                        valid_to=validity[1],
+                        source_url=base,
+                        page_urls=page_urls,
+                        pages_count=len(pages),
+                    ))
         return leaflets
 
     def fetch_deals_for_leaflet(self, leaflet: Leaflet) -> List[ProductDeal]:

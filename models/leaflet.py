@@ -15,5 +15,7 @@ class Leaflet(BaseModel):
     pdf_url: Optional[str] = None
     page_urls: List[str] = Field(default_factory=list)
     pages_count: int = 0
-    scraped_at: Optional[str] = None
+    scraped_at: Optional[str] = Field(default=None, description="Kiedy ostatnio widzieliśmy tę gazetkę u sklepu")
+    missing_pages: List[int] = Field(default_factory=list, exclude=True,
+                                     description="Strony, których nie udało się pobrać (tylko w trakcie sync)")
 

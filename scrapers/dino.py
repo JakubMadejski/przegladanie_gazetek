@@ -64,6 +64,7 @@ class DinoScraper(BaseScraper):
         leaflets = []
         for it in items:
             if it.get("promoNewsType") not in FOOD_TYPES:
+                self.skip(it.get("name") or str(it.get("id")), "katalog przemysłowy")
                 continue
             valid_from = _date(it.get("activeFrom"))
             valid_to = _date(it.get("activeTo"))

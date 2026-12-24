@@ -7,13 +7,14 @@ from typing import List, Optional, Tuple
 from extractor.ocr_fix import fix_with_reference, reference_vocab
 from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
-from .common import get_text, http_client, is_current, ocr_leaflet
+from .common import ScraperError, get_text, http_client, is_current, ocr_leaflet
 
 LIST_URL = "https://www.aldi.pl/gazetki.html"
 # "2026_cw52_mo_promotion_26k52g01" — rok, tydzień, dzień startu, rodzaj. "promotion" to gazetka spożywcza,
-# "special" to przemysłówka (zabawki, dekoracje, fajerwerki) — pomijamy
-LEAFLET_RE = re.compile(r'href="(https://www\.aldi\.pl/gazetki/(\d{4})_cw(\d{1,2})_([a-z]{2})_promotion_[a-z0-9_]+\.html)"')
-VIEWER_RE = re.compile(r"https://gazetki\.aldi\.pl/\d{4}/kw\d+/[a-z0-9_]+/")
+# "special" i "promotion_non-food" to przemysłówka (zabawki, tekstylia, fajerwerki) — pomijamy
+LEAFLET_RE = re.compile(r'href="(https://www\.aldi\.pl/gazetki/((\d{4})_cw(\d{1,2})_([a-z]{2})_([a-z0-9_-]+))\.html)"')
+FOOD_RE = re.compile(r"^promotion(?!.*non-?food)")
+VIEWER_RE = re.compile(r"https://gazetki\.aldi\.pl/\d{4}/kw\d+/[a-z0-9_-]+/")
 DAYS = {"mo": 1, "tu": 2, "we": 3, "th": 4, "fr": 5, "sa": 6, "su": 7}
 
 
@@ -27,34 +28,41 @@ class AldiScraper(BaseScraper):
         leaflets = []
         with http_client() as client:
             html = get_text(client, LIST_URL)
-            seen = set()
-            for url, year, week, day in LEAFLET_RE.findall(html):
-                if url in seen:
-                    continue
-                seen.add(url)
+            found = list(dict.fromkeys(LEAFLET_RE.findall(html)))
+            if not found:
+                raise ScraperError("Aldi zmieniło stronę z gazetkami — nie widać żadnej")
+            for url, name, year, week, day, kind in found:
                 valid_from, valid_to = week_range(int(year), int(week), day)
+                if not FOOD_RE.search(kind):
+                    self.skip(name, "przemysłówka albo stałe ceny bez dat")
+                    continue
                 # Gazetki na przyszły tydzień też bierzemy (Aldi publikuje je z wyprzedzeniem), stare pomijamy
-                if not valid_from or not is_current(valid_to) or valid_from > today + timedelta(days=8):
+                if not valid_from or not is_current(valid_to):
+                    self.skip(name, "stara")
                     continue
-                viewer = VIEWER_RE.search(get_text(client, url))
-                if not viewer:
-                    continue
-                viewer_html = get_text(client, viewer.group(0))
-                pages = viewer_pages(viewer_html)
-                if not pages:
+                if valid_from > today + timedelta(days=14):
+                    self.skip(name, f"dopiero od {valid_from:%d.%m}")
                     continue
                 leaflet_id = f"aldi_{year}_cw{int(week):02d}_{day}"
-                self._texts[leaflet_id] = page_texts(viewer_html)
-                leaflets.append(Leaflet(
-                    id=leaflet_id,
-                    store=self.store,
-                    title=f"Aldi gazetka od {valid_from:%d.%m}",
-                    valid_from=valid_from,
-                    valid_to=valid_to,
-                    source_url=viewer.group(0),
-                    page_urls=pages,
-                    pages_count=len(pages),
-                ))
+                with self.guard(leaflet_id, name):
+                    viewer = VIEWER_RE.search(get_text(client, url))
+                    if not viewer:
+                        raise ScraperError("na stronie nie ma przeglądarki gazetki")
+                    viewer_html = get_text(client, viewer.group(0))
+                    pages = viewer_pages(viewer_html)
+                    if not pages:
+                        raise ScraperError("gazetka bez stron")
+                    self._texts[leaflet_id] = page_texts(viewer_html)
+                    leaflets.append(Leaflet(
+                        id=leaflet_id,
+                        store=self.store,
+                        title=f"Aldi gazetka od {valid_from:%d.%m}",
+                        valid_from=valid_from,
+                        valid_to=valid_to,
+                        source_url=viewer.group(0),
+                        page_urls=pages,
+                        pages_count=len(pages),
+                    ))
         return leaflets
 
     def fetch_deals_for_leaflet(self, leaflet: Leaflet) -> List[ProductDeal]:

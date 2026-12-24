@@ -2,21 +2,24 @@
 import hashlib
 import logging
 import re
+import time
 from datetime import date
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple, TypeVar
 from urllib.parse import urlsplit
 
 import httpx
 
 from extractor.group_offers import extract_group_offers
-from extractor.leaflet_parser import extract_offers, page_date_range
+from extractor.leaflet_parser import extract_offers
 from extractor.normalizer import strip_accents
 from extractor.ocr import ocr_image
 from extractor.parser import DealParser
-from models import GroupOffer, Leaflet, ProductDeal, StoreName
+from models import GroupOffer, Leaflet, ProductDeal
+from .printed_dates import GUESSED_VALIDITY, SECTION_DATES, apply_section_dates, page_dates, typical_dates
 
 log = logging.getLogger(__name__)
+T = TypeVar("T")
 
 LEAFLETS_DIR = Path(__file__).resolve().parent.parent / "data" / "leaflets"
 
@@ -27,26 +30,73 @@ HEADERS = {
 }
 
 
+# Ponawiamy tylko błędy przejściowe: przerwane połączenie, przekroczony czas, 5xx i 429.
+# 403 i 404 to odpowiedź serwera — ponawianie nic nie da, a 403 trzeba uszanować.
+RETRIES = 2
+BACKOFF = 2.0          # sekundy: 2, potem 4
+MAX_RETRY_AFTER = 60   # dłużej nie czekamy, choćby serwer prosił — spróbujemy jutro
+PAGE_PAUSE = 0.15      # przerwa między stronami, żeby nie obciążać serwera sklepu
+# Tyle stron z rzędu nieudanych = serwer albo internet nie działa; reszty nie próbujemy
+MAX_FAILED_IN_ROW = 4
+
+
 class ScraperError(RuntimeError):
     """Źródło gazetek zmieniło format lub jest niedostępne."""
+
+
+class LeafletGone(ScraperError):
+    """Sklep zdjął gazetkę ze strony (404/410 albo przekierowanie na listę gazetek)."""
+
+
+class ServerBusy(ScraperError):
+    """Błąd przejściowy serwera (5xx, 429) — warto spróbować jeszcze raz."""
+
+    def __init__(self, message: str, retry_after: int = 0):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 def http_client() -> httpx.Client:
     return httpx.Client(headers=HEADERS, timeout=30.0, follow_redirects=True)
 
 
+def check_status(r: httpx.Response, url: str) -> httpx.Response:
+    if r.status_code == 200:
+        return r
+    error = f"{url} → HTTP {r.status_code}"
+    if r.status_code in (404, 410):
+        raise LeafletGone(error)
+    if r.status_code >= 500 or r.status_code == 429:
+        retry_after = r.headers.get("retry-after", "")
+        raise ServerBusy(error, int(retry_after) if retry_after.isdigit() else 0)
+    raise ScraperError(error)
+
+
+def with_retry(action: Callable[[], T], url: str) -> T:
+    """Wykonuje żądanie, ponawiając błędy przejściowe z rosnącą przerwą."""
+    for attempt in range(RETRIES + 1):
+        wait = BACKOFF * 2 ** attempt
+        try:
+            return action()
+        except httpx.TransportError as e:
+            error = ScraperError(f"{url} → {str(e) or type(e).__name__}")
+        except ServerBusy as e:
+            error, wait = e, max(wait, e.retry_after)
+        if attempt == RETRIES or wait > MAX_RETRY_AFTER:
+            raise error
+        time.sleep(wait)
+
+
+def fetch(client: httpx.Client, url: str) -> httpx.Response:
+    return with_retry(lambda: check_status(client.get(url), url), url)
+
+
 def get_text(client: httpx.Client, url: str) -> str:
-    r = client.get(url)
-    if r.status_code != 200:
-        raise ScraperError(f"{url} → HTTP {r.status_code}")
-    return r.text
+    return fetch(client, url).text
 
 
 def get_json(client: httpx.Client, url: str):
-    r = client.get(url)
-    if r.status_code != 200:
-        raise ScraperError(f"{url} → HTTP {r.status_code}")
-    return r.json()
+    return fetch(client, url).json()
 
 
 def slugify(text: str) -> str:
@@ -62,9 +112,8 @@ def download(client: httpx.Client, url: str, dest: Path) -> Path:
     if dest.exists() and dest.stat().st_size > 0:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    r = client.get(url)
-    if r.status_code != 200:
-        raise ScraperError(f"{url} → HTTP {r.status_code}")
+    r = fetch(client, url)
+    time.sleep(PAGE_PAUSE)
     tmp = dest.with_suffix(dest.suffix + ".part")
     tmp.write_bytes(r.content)
     tmp.replace(dest)
@@ -115,17 +164,14 @@ def prune_pages(leaflet: Leaflet, page_numbers: Iterable[int]) -> None:
             f.unlink()
 
 
-def ocr_page_offers(
-    client: httpx.Client, leaflet: Leaflet, page_number: int, image_url: str
-) -> List[Dict]:
-    """Pobiera obraz strony, robi OCR i zwraca surowe oferty (format DealParser).
-
-    Jeśli na stronie wydrukowano zakres dat ("ŚRODA - SOBOTA 16.12-19.12"), oferty dostają te daty.
-    """
-    path = download_page(client, leaflet, page_number, image_url)
+def page_offers(path: Path, leaflet: Leaflet, page_number: int) -> List[Dict]:
+    """OCR obrazu strony → surowe oferty (format DealParser) z datami wydrukowanymi na stronie."""
     page = ocr_image(path)
     offers = extract_offers(page, leaflet.store.value, page_number=page_number)
-    dates = page_date_range(page, ref=leaflet.valid_from or date.today())
+    if leaflet.store in SECTION_DATES:
+        apply_section_dates(page, offers, leaflet.valid_from)
+        return offers
+    dates = page_dates(page, leaflet)
     if dates:
         for o in offers:
             o["valid_from"], o["valid_to"] = dates
@@ -133,16 +179,40 @@ def ocr_page_offers(
 
 
 def ocr_leaflet(client: httpx.Client, leaflet: Leaflet, pages: Iterable[Tuple[int, str]]) -> List[ProductDeal]:
-    raw: List[Dict] = []
-    numbers = []
-    for page_number, url in pages:
-        numbers.append(page_number)
-        try:
-            raw.extend(ocr_page_offers(client, leaflet, page_number, url))
-        except (ScraperError, httpx.HTTPError) as e:
-            log.warning("Pomijam stronę %s gazetki %s: %s", page_number, leaflet.id, e)
-    prune_pages(leaflet, numbers)
-    return to_deals(raw, leaflet)
+    """Pobiera strony i czyta z nich oferty. Strony, których mimo ponowień nie udało się pobrać,
+    trafiają do leaflet.missing_pages — manager zachowa dla nich poprzednie oferty i powie o tym."""
+    pages = list(pages)
+    raw: Dict[int, List[Dict]] = {}
+
+    def read(todo: List[Tuple[int, str]]) -> List[Tuple[int, str]]:
+        failed, in_row = [], 0
+        for i, (page_number, url) in enumerate(todo):
+            try:
+                path = download_page(client, leaflet, page_number, url)
+            except (ScraperError, httpx.HTTPError) as e:
+                log.warning("Strona %s gazetki %s: %s", page_number, leaflet.id, e)
+                failed.append((page_number, url))
+                in_row += 1
+                if in_row >= MAX_FAILED_IN_ROW:
+                    return failed + todo[i + 1:]
+                continue
+            in_row = 0
+            raw[page_number] = page_offers(path, leaflet, page_number)
+        return failed
+
+    failed = read(pages)
+    if failed and raw:   # chwilowy problem z siecią — na koniec jeszcze raz brakujące strony
+        failed = read(failed)
+    leaflet.missing_pages = sorted(n for n, _ in failed)
+    prune_pages(leaflet, [n for n, _ in pages])
+    offers = [o for n, _ in pages for o in raw.get(n, [])]
+    if leaflet.store in GUESSED_VALIDITY:
+        # Okładka bez daty: jej oferty obowiązują tak, jak reszta gazetki, a nie przez założony tydzień
+        dates = typical_dates((o["valid_from"], o["valid_to"]) for o in offers if o.get("valid_to"))
+        for o in offers:
+            if dates and not o.get("valid_to"):
+                o["valid_from"], o["valid_to"] = dates
+    return to_deals(offers, leaflet)
 
 
 def to_deals(raw: List[Dict], leaflet: Leaflet) -> List[ProductDeal]:
@@ -208,17 +278,21 @@ def group_offers_for_leaflets(leaflets: Iterable[Leaflet]) -> List[GroupOffer]:
         folder = leaflet_dir(leaflet)
         if not folder.is_dir():
             continue
+        pages = []
         for cache in sorted(folder.glob("page-*.ocr.json")):
             image = cache.with_name(cache.name[:-len(".ocr.json")])
             m = re.match(r"page-(\d+)", image.name)
-            if not image.exists() or not m:
-                continue
-            page = ocr_image(image)
-            dates = page_date_range(page, ref=leaflet.valid_from or date.today())
-            valid_from, valid_to = dates if dates else (leaflet.valid_from, leaflet.valid_to)
+            if image.exists() and m:
+                page = ocr_image(image)
+                pages.append((int(m.group(1)), page, page_dates(page, leaflet)))
+        default = (leaflet.valid_from, leaflet.valid_to)
+        if leaflet.store in GUESSED_VALIDITY:
+            default = typical_dates(dates for _, _, dates in pages) or default
+        for page_number, page, dates in pages:
+            valid_from, valid_to = dates or default
             if not is_current(valid_to):
                 continue
-            for o in extract_group_offers(page, page_number=int(m.group(1))):
+            for o in extract_group_offers(page, page_number=page_number):
                 key = (strip_accents(o["title"]), o["mechanic"])
                 offer = GroupOffer(
                     id=f"{leaflet.id}_g_{hashlib.sha1('|'.join(key).encode()).hexdigest()[:10]}",
