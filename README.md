@@ -250,6 +250,8 @@ python -m unittest discover -s tests -t . -v
 │   ├── variants.py        # Zwykły produkt czy wariant (bez laktozy, 3,2%, smakowe), „Twój wariant”
 │   ├── ocr.py             # Darmowy OCR stron (Apple Vision, macOS)
 │   ├── leaflet_parser.py  # Z tekstu OCR → produkty, ceny, warunki promocji
+│   ├── price_facts.py     # Gramatura, ceny jednostkowe i regularne z opisu — do sprawdzania ceny
+│   ├── leaflet_dates.py   # Daty ważności strony, działu i kafelka
 │   └── parser.py          # Konwersja surowych danych do ProductDeal
 ├── models/                # Modele domenowe Pydantic
 │   ├── store.py           # Sieci sklepów i metadane
@@ -258,7 +260,7 @@ python -m unittest discover -s tests -t . -v
 ├── scrapers/              # Moduły pobierające gazetki
 │   ├── base.py            # Interfejs BaseScraper
 │   ├── common.py          # HTTP, pobieranie stron, OCR → oferty
-│   ├── printed_dates.py   # Daty ważności wydrukowane na stronach
+│   ├── printed_dates.py   # Co przyjąć, gdy gazetka nie podaje końca ważności
 │   ├── pdf_pages.py       # Strony z PDF → obrazy (Quartz, macOS)
 │   ├── carry_over.py      # Które poprzednie oferty zostają, gdy sync jest niepełny
 │   ├── biedronka.py       # Biedronka

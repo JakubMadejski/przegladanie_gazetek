@@ -115,14 +115,16 @@ def extract_group_offers(page: OcrPage, page_number: int = 1) -> List[Dict]:
         if not mechanic:
             continue
         offers.append({"title": title, "mechanic": mechanic,
-                       "conditions": _conditions(header, lines, page), "page_number": page_number})
+                       "conditions": _conditions(header, lines, page), "page_number": page_number,
+                       "line_box": (header.x, header.y, header.x2, header.y2)})
 
     for l in lines:
         m = FOOTNOTE_RE.match(l.text.strip())
         if m:
             cond = "z aplikacją Żappka" if APP_RE.search(m.group("rest")) else None
             offers.append({"title": m.group("name").strip(), "mechanic": f"{m.group('a')}+{m.group('b')} gratis",
-                           "conditions": cond, "page_number": page_number})
+                           "conditions": cond, "page_number": page_number,
+                           "line_box": (l.x, l.y, l.x2, l.y2)})
 
     # Ta sama promocja bywa na stronie dwa razy (nagłówek i stopka)
     seen, unique = set(), []

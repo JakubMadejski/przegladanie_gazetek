@@ -11,14 +11,13 @@ from typing import Dict, List, Optional
 
 from extractor.dino_tiles import find_tiles, match_tile, name_score, tile_box, tile_dates, tile_terms
 from extractor.leaflet_parser import extract_offers
-from extractor.normalizer import strip_accents
 from extractor.ocr import OcrPage, OcrUnavailable, ocr_image
 from extractor.taxonomy import classify
 from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
 from .common import (ScraperError, download_page, get_json, http_client, is_current, prune_pages,
                      to_deals)
-from .printed_dates import FROM_TO_RE, page_dates
+from .printed_dates import page_dates
 
 log = logging.getLogger(__name__)
 
@@ -130,7 +129,7 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
     tiles = find_tiles(ocr) if ocr else []
     nearby = extract_offers(ocr, StoreName.DINO.value, page_number) if ocr else []
     # Okładka podaje godziny otwarcia ("24-27.12 nieczynne"), a nie daty promocji
-    dates = (page_dates(ocr, leaflet) or _period(ocr, leaflet)) if ocr and page_number > 1 else None
+    dates = page_dates(ocr, leaflet) if ocr and page_number > 1 else None
     raw = []
     for h in hotspots:
         product = h["product"]
@@ -171,21 +170,6 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
                     offer["box"] = near["box"]
         raw.append(offer)
     return raw
-
-
-def _period(ocr: OcrPage, leaflet: Leaflet) -> Optional[tuple]:
-    """"Promocja w terminie od 21.12. do 23.12.2026 r." — strona ważna krócej niż cała gazetka."""
-    for line in ocr.lines:
-        m = FROM_TO_RE.search(strip_accents(line.text)) if "termin" in line.text.lower() else None
-        if m:
-            ref = leaflet.valid_from or date.today()
-            try:
-                start, end = (date(ref.year + (1 if ref.month - int(mm) > 6 else 0), int(mm), int(dd))
-                              for dd, mm in (g.split(".") for g in m.groups()))
-            except ValueError:
-                return None
-            return (start, end) if start <= end else None
-    return None
 
 
 def _nearby_offer(offers: List[dict], name: str, price: float, point) -> Optional[dict]:

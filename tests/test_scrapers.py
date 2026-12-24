@@ -199,13 +199,12 @@ class TestSkippedLeaflets(NoSleep):
 
 class TestPrintedDates(unittest.TestCase):
     def test_stokrotka_sections_and_badges(self):
-        from scrapers.printed_dates import apply_section_dates
+        from extractor.leaflet_dates import dates_for_boxes
         page = page_of(("Od poniedziałku do środy • 21-23.12", 300, 40), ("Tylko w poniedziałek • 28.12", 300, 500),
                        ("TYLKO W DNIACI-", 700, 700), ("29.12-4.01", 700, 722))
-        offers = [{"name": n, "box": box} for n, box in (
-            ("Cytryny", "0.05,0.10,0.30,0.20"), ("Masło", "0.05,0.55,0.30,0.20"), ("Pinsa", "0.65,0.75,0.30,0.15"))]
-        apply_section_dates(page, offers, date(2026, 12, 21))
-        self.assertEqual([(str(o["valid_from"]), str(o["valid_to"])) for o in offers], [
+        boxes = [tuple(int(v * 1000) for v in box) for box in (
+            (0.05, 0.10, 0.35, 0.30), (0.05, 0.55, 0.35, 0.75), (0.65, 0.75, 0.95, 0.90))]     # cytryny, masło, pinsa
+        self.assertEqual([(str(start), str(end)) for start, end in dates_for_boxes(page, boxes, date(2026, 12, 21))], [
             ("2026-12-21", "2026-12-23"), ("2026-12-28", "2026-12-28"), ("2026-12-29", "2027-01-04")])
 
     def test_biedronka_cover_dates(self):

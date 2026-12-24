@@ -16,7 +16,7 @@ from extractor.normalizer import strip_accents
 from extractor.ocr import ocr_image
 from extractor.parser import DealParser
 from models import GroupOffer, Leaflet, ProductDeal
-from .printed_dates import GUESSED_VALIDITY, SECTION_DATES, apply_section_dates, page_dates, typical_dates
+from .printed_dates import GUESSED_VALIDITY, complete, dates_on, page_dates, typical_dates
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -165,15 +165,12 @@ def prune_pages(leaflet: Leaflet, page_numbers: Iterable[int]) -> None:
 
 
 def page_offers(path: Path, leaflet: Leaflet, page_number: int) -> List[Dict]:
-    """OCR obrazu strony → surowe oferty (format DealParser) z datami wydrukowanymi na stronie."""
-    page = ocr_image(path)
-    offers = extract_offers(page, leaflet.store.value, page_number=page_number)
-    if leaflet.store in SECTION_DATES:
-        apply_section_dates(page, offers, leaflet.valid_from)
-        return offers
-    dates = page_dates(page, leaflet)
-    if dates:
-        for o in offers:
+    """OCR obrazu strony → surowe oferty (format DealParser) z datami naklejki, działu albo strony."""
+    offers = extract_offers(ocr_image(path), leaflet.store.value, page_number=page_number,
+                            ref=leaflet.valid_from or date.today(), not_before=leaflet.valid_from)
+    for o in offers:
+        dates = complete((o.pop("valid_from", None), o.pop("valid_to", None)), leaflet)
+        if dates:
             o["valid_from"], o["valid_to"] = dates
     return offers
 
@@ -284,15 +281,16 @@ def group_offers_for_leaflets(leaflets: Iterable[Leaflet]) -> List[GroupOffer]:
             m = re.match(r"page-(\d+)", image.name)
             if image.exists() and m:
                 page = ocr_image(image)
-                pages.append((int(m.group(1)), page, page_dates(page, leaflet)))
+                pages.append((int(m.group(1)), page))
         default = (leaflet.valid_from, leaflet.valid_to)
         if leaflet.store in GUESSED_VALIDITY:
-            default = typical_dates(dates for _, _, dates in pages) or default
-        for page_number, page, dates in pages:
-            valid_from, valid_to = dates or default
-            if not is_current(valid_to):
-                continue
+            default = typical_dates(page_dates(page, leaflet) for _, page in pages) or default
+        for page_number, page in pages:
+            dates = dates_on(page, leaflet)
             for o in extract_group_offers(page, page_number=page_number):
+                valid_from, valid_to = complete(dates.at(o["line_box"]), leaflet) or default
+                if not is_current(valid_to):
+                    continue
                 key = (strip_accents(o["title"]), o["mechanic"])
                 offer = GroupOffer(
                     id=f"{leaflet.id}_g_{hashlib.sha1('|'.join(key).encode()).hexdigest()[:10]}",
