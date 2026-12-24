@@ -167,6 +167,7 @@
     .variant { flex-basis: 100%; font-size: 12.5px; color: var(--ink-3); }
     .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 2px 7px; line-height: 1.4; }
     .pill.best { background: var(--brand); color: #fff; }
+    .app-hint { flex-basis: 100%; font-size: 12.5px; color: var(--info); }
     .pill.app { background: var(--info-soft); color: var(--info); }
     .pill.multi { background: var(--warn-soft); color: var(--warn); }
     .pill.label { background: #f0efea; color: var(--ink-3); font-weight: 550; }
@@ -264,6 +265,8 @@
     dialog.settings h4 { margin: 4px 0 4px; font-size: 14px; color: var(--ink); }
     dialog.settings .shint { font-size: 12.5px; color: var(--ink-3); margin: 0 0 10px; }
     .srow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+    .srow .narrow { display: none; }
+    .srow .stoggles { display: flex; justify-content: flex-end; gap: 6px 14px; }
     .srow label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
     .srow .toggle { margin-left: 0; font-size: 12.5px; }
     .srow.off .toggle { opacity: .35; pointer-events: none; }
@@ -432,11 +435,19 @@
       .tab svg { display: none; }
       .tab .count .long { display: none; }
     }
+    @media (max-width: 480px) {
+      /* w wąskim okienku przełączniki sklepu są pod jego nazwą */
+      .srow { grid-template-columns: 1fr; gap: 6px; }
+      .srow .stoggles { justify-content: flex-start; padding-left: 24px; flex-wrap: wrap; }
+    }
     @media (max-width: 360px) {
       .topbar .wrap { gap: 8px; padding: 0 10px; }
       .topbar-right { gap: 6px; }
       .logo { font-size: 15.5px; gap: 7px; }
       .freshness { padding: 5px 8px; }
+      .srow .stoggles { padding-left: 0; gap: 6px 10px; }
+      .srow .wide { display: none; }
+      .srow .narrow { display: inline; }
       .tab { flex: 1 1 auto; padding: 9px 2px; font-size: 12px; gap: 3px; }
       .tab .count { min-width: 17px; height: 17px; padding: 0 4px; font-size: 10.5px; }
     }
@@ -454,7 +465,7 @@
       </a>
       <div class="topbar-right">
         <span id="freshness" class="freshness" hidden><span class="dot"></span><span id="freshnessText"></span></span>
-        <button type="button" class="freshness settings-btn" id="settingsBtn" data-settings="1" title="Moje sklepy, warianty produktów i opłacalność dodatkowej wizyty">⚙️ <span id="settingsBtnText">Ustawienia</span></button>
+        <button type="button" class="freshness settings-btn" id="settingsBtn" data-settings="1" title="Moje sklepy, aplikacje, warianty produktów i opłacalność dodatkowej wizyty">⚙️ <span id="settingsBtnText">Ustawienia</span></button>
       </div>
     </div>
   </header>
@@ -731,28 +742,32 @@
     };
 
     // Rozróżnia prawdziwe warunki promocji od samych haseł marketingowych ("supercena", "okazja").
-    function classifyCondition(text) {
+    // Czy cena wymaga aplikacji lub karty, rozstrzyga serwer (pole needs_app oferty, models/conditions.py).
+    function classifyCondition(text, app) {
       if (!text) return null;
       const s = text.toLowerCase();
-      const app = /aplikac|kart[aąy]|card|kupon|lidl plus|[żz]app|skarbonk/.test(s);
       const multi = /przy zakupie|\d\s*\+\s*\d|wielosztuk|drugi|drugie|kup \d|pak|zgrzewk|karton|w cenie \d/.test(s);
       const limit = /limit/.test(s);
       return { text, app, multi, limit, label: !app && !multi && !limit };
     }
-    function condPills(text) {
+    function condPills(offer, text = offer.conditions) {
       // Kaucja to nie warunek promocji — osobna, neutralna plakietka
       const deposit = (text || '').match(/(?:, )?(\+ kaucja(?: [\d,]+ zł)?)$/);
       if (deposit) {
-        return condPills(text.slice(0, deposit.index))
+        return condPills(offer, text.slice(0, deposit.index))
           + `<span class="pill label" title="Kaucja za opakowanie, doliczana przy kasie">${esc(deposit[1])}</span>`;
       }
-      const c = classifyCondition(text);
+      const c = classifyCondition(text, offer.needs_app);
       if (!c) return '';
       if (c.label) return `<span class="pill label">${esc(c.text)}</span>`;
       const cls = c.app ? 'app' : 'multi';
-      const ic = c.app ? '📱' : '📦';
+      const ic = offer.needs_points ? '⭐' : c.app ? '📱' : '📦';
       return `<span class="pill ${cls}" title="Warunek promocji">${ic} ${esc(c.text)}</span>`;
     }
+    // "Z aplikacją Moja Biedronka: 1,99 zł zamiast 3,49 zł" — cena z aplikacją, której klient nie ma, albo za punkty
+    const appHint = (o, suffix = '') => `<div class="app-hint"><span aria-hidden="true">📱</span> ${esc(o.text)}${suffix}</div>`;
+    const appHints = (x) => (x.app_offers || []).map(a => appHint(a)).join('');
+    const regularNote = (d) => d.is_promo === false && !/cena regularna/.test(d.conditions || '') ? '<span class="pill label">cena regularna</span>' : '';
     const UNIT_LABEL = { kg: 'kg', l: 'l' };
     const unitPrice = (d) => (d.unit_price && UNIT_LABEL[d.unit]) ? `${money(d.unit_price)}/${UNIT_LABEL[d.unit]}` : '';
 
@@ -780,7 +795,7 @@
       saved: [],           // /api/saved-lists
       savedId: null,       // zapisana lista, z której pochodzi tekst w polu
       days: [],            // z /api/days
-      settings: { my_stores: [], regular_stores: [], trip_value: 3 },  // /api/settings
+      settings: { my_stores: [], regular_stores: [], trip_value: 3, no_app_stores: [] },  // /api/settings
       settingsLoaded: false,  // dopóki false, powyższe to tylko wartości domyślne — nie wolno ich zapisać
       statsLoaded: false,
       allStores: false,    // wyszukiwarka: pokaż też sklepy spoza "moich"
@@ -1156,7 +1171,7 @@
     function startCard(o, onList) {
       const d = o.deal, cut = `−${o.discount}%`, n = o.also.length;
       // Sam procent stoi obok ceny, jak w wynikach wyszukiwania
-      const pills = o.reasons.filter(x => x !== cut).map(x => reasonPill(x, o.wanted)).join('') + condPills(d.conditions);
+      const pills = o.reasons.filter(x => x !== cut).map(x => reasonPill(x, o.wanted)).join('') + condPills(d);
       return `
         <article class="card deal" tabindex="-1">
           <div class="g-head">
@@ -1206,7 +1221,7 @@
     // Dzień do wysłania: gdy pasek dni się nie wczytał, domyślny dzień wybierze serwer
     const askDay = () => state.day || state.defaultDay || null;
     let searchSeq = 0;
-    async function runSearch({ push = true, scroll = push, q = input.value.trim() } = {}) {
+    async function runSearch({ push = true, scroll = push, q = input.value.trim(), keepStores = false } = {}) {
       hideSuggest();
       if (q.length < 2) { input.focus(); return; }
       if (push) pushUrl({ q });
@@ -1218,10 +1233,10 @@
       setResults('search', skeleton(4), { loading: true });
       if (scroll) showResults();
       try {
-        const data = await serverJson(`/api/search?q=${encodeURIComponent(q)}${askDay() ? `&day=${askDay()}` : ''}${state.allStores ? '&all_stores=true' : ''}`);
+        const data = await serverJson(`/api/search?q=${encodeURIComponent(q)}${askDay() ? `&day=${askDay()}` : ''}${state.allStores ? '&all_stores=true' : ''}${state.noApp ? '&exclude_app=true' : ''}`);
         if (seq !== searchSeq) return;
         state.search = { data, query: q };
-        state.onlyStores = null;
+        if (!keepStores || !visibleDeals().length) state.onlyStores = null;
         drawSearch();
         announceSearch();
         if (scroll) showResults();
@@ -1232,12 +1247,12 @@
     }
     function visibleDeals() {
       return (state.search.data.deals || []).filter(d =>
-        (!state.onlyStores || state.onlyStores.has(d.store)) && (!state.noApp || !classifyCondition(d.conditions)?.app));
+        !state.onlyStores || state.onlyStores.has(d.store));
     }
     function announceSearch() {
       const { data, query } = state.search, deals = visibleDeals();
       const best = [...deals].sort((a, b) => a.promo_price - b.promo_price)[0];
-      announce(`${best ? `${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')}` : 'Brak ofert'} dla „${data.corrected_query || query}”`
+      announce(`${best ? `${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')}` : (data.app_deals || []).length ? 'Tylko oferty z aplikacją lub za punkty' : 'Brak ofert'} dla „${data.corrected_query || query}”`
         + (best ? `, najniższa cena ${money(best.promo_price)} w ${best.store}.` : '.'));
     }
 
@@ -1252,12 +1267,29 @@
       viewDay = data.day;
       const term = data.corrected_query || query;
       const all = data.deals || [];
-      const groupList = (data.group_offers || []).filter(g => !state.noApp || !classifyCondition(g.conditions)?.app);
+      const groupList = data.group_offers || [];
       const groupsCard = groupList.length ? `
         <section class="card groups-card">
           <h3>Promocje na całe grupy produktów</h3>
           <p>Bez jednej ceny — rabat działa na wszystkie produkty z opisu.</p>
           ${groupOffersHtml(groupList)}
+        </section>` : '';
+
+      // Ceny z aplikacją, której klient nie ma: widać je, ale osobno i nigdy jako "najtaniej"
+      const appDeals = data.app_deals || [], appGroups = data.app_group_offers || [];
+      const appToggle = `<label class="toggle"><input type="checkbox" id="noApp" ${state.noApp ? 'checked' : ''}> Bez aplikacji i kart</label>`;
+      const pointsOnly = [...appDeals, ...appGroups].some(d => d.needs_points), noAppOnly = [...appDeals, ...appGroups].some(d => !d.needs_points);
+      const appCard = appDeals.length || appGroups.length ? `
+        <section class="card groups-card" style="margin-top:14px">
+          <h3>${noAppOnly && pointsOnly ? 'Tylko z aplikacją, której nie masz, albo za punkty' : pointsOnly ? 'Tylko za punkty z aplikacji sklepu' : 'Tylko z aplikacją lub kartą, której nie masz'}</h3>
+          <p>Gazetka nie podaje dla nich zwykłej ceny. ${state.noApp || !noAppOnly ? '' : '<button class="link" type="button" data-settings="1">Zmień, jakie aplikacje masz</button>'}</p>
+          ${groupOffersHtml(appGroups)}
+          ${appDeals.length ? `<div class="rows" style="margin:8px -16px -14px">${appDeals.map(d => `
+            <div class="row">
+              ${storeTag(d.store)}
+              <div class="conds"><span class="variant">${esc(d.name)}</span>${condPills(d)}${validityPill(d)}<span>${leafletBtn(d)}${hideBtn(d)}</span></div>
+              <div class="price num"><div class="now">${money(d.promo_price)}</div></div>
+            </div>`).join('')}</div>` : ''}
         </section>` : '';
 
       const myNote = data.my_stores_only && data.other_stores_count ? `
@@ -1276,7 +1308,11 @@
         return drawSearch();
       }
       if (!all.length && groupList.length) {
-        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Brak konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div></div>` + groupsCard);
+        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Brak konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div>${appToggle}</div>` + groupsCard + appCard);
+        return;
+      }
+      if (!all.length && appCard) {
+        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Promocje ${esc(whenText())} są tylko z aplikacją lub za punkty.</p></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${watchButton(term, 'btn btn-ghost')}${appToggle}</div></div>` + appCard);
         return;
       }
       if (!all.length) {
@@ -1347,7 +1383,7 @@
           </div>
           ${storesInResults.length > 1 ? `<div class="store-filter" role="group" aria-label="Sklepy">${storesInResults.map(s =>
             `<button type="button" class="sf" data-store="${esc(s)}" aria-pressed="${!state.onlyStores || state.onlyStores.has(s)}">${storeDot(s)}${esc(s)}</button>`).join('')}</div>` : ''}
-          <label class="toggle"><input type="checkbox" id="noApp" ${state.noApp ? 'checked' : ''}> Bez aplikacji i kart</label>
+          ${appToggle}
         </div>`;
 
       const body = list.length ? `<div class="groups">${list.map(rows => {
@@ -1367,7 +1403,7 @@
               ${rows.map((d, i) => `
                 <div class="row ${multi && i === 0 ? 'best' : ''}">
                   ${storeTag(d.store)}
-                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}${d.is_promo === false ? '<span class="pill label">cena regularna</span>' : ''}<span>${leafletBtn(d)}${hideBtn(d)}</span></div>
+                  <div class="conds">${d.name !== rows.title ? `<span class="variant">${esc(d.name)}</span>` : ''}${multi && i === 0 ? '<span class="pill best">Najtaniej</span>' : ''}${condPills(d)}${validityPill(d)}${historyPill(d)}${regularNote(d)}<span>${leafletBtn(d)}${hideBtn(d)}</span>${appHints(d)}</div>
                   <div class="price num">
                     <div class="now">${money(d.promo_price)}</div>
                     ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : ''}
@@ -1376,7 +1412,7 @@
                 </div>`).join('')}
             </div>
           </article>`;
-      }).join('')}</div>` : `<div class="card empty"><h3>Brak ofert spełniających filtry</h3><p>Zmień wybrane sklepy lub wyłącz filtr „Bez aplikacji i kart”.</p></div>`;
+      }).join('')}</div>` : `<div class="card empty"><h3>Brak ofert spełniających filtry</h3><p>Zmień wybrane sklepy.</p></div>`;
 
       const others = (data.other_deals || []);
       const othersBlock = others.length ? `
@@ -1385,12 +1421,12 @@
           <div class="card"><div class="rows">${others.map(d => `
             <div class="row">
               ${storeTag(d.store)}
-              <div class="conds"><span class="variant">${esc(d.name)}</span><span class="pill label">${esc(d.category || 'Inne')}</span><span>${leafletBtn(d)}${hideBtn(d)}</span></div>
+              <div class="conds"><span class="variant">${esc(d.name)}</span><span class="pill label">${esc(d.category || 'Inne')}</span>${regularNote(d)}<span>${leafletBtn(d)}${hideBtn(d)}</span>${appHints(d)}</div>
               <div class="price num"><div class="now">${money(d.promo_price)}</div></div>
             </div>`).join('')}</div></div>
         </details>` : '';
 
-      setResults('search', head + groupsCard + body + othersBlock);
+      setResults('search', head + groupsCard + (state.search.onlyOthers ? appCard + body : body + appCard) + othersBlock);
     }
 
     // ---------- Basket ----------
@@ -1500,7 +1536,7 @@
         if (seq !== basketSeq) return;
         state.basket = data;
         drawBasket();
-        const found = data.trips.reduce((a, t) => a + t.item_indexes.length, 0);
+        const found = data.plan.filter(p => p.choice && !p.choice.matched_deal.without_app).length;
         announce(`Plan zakupów ${whenText()}: ${found} z ${data.items_requested.length} pozycji w promocji`
           + (found ? `, ${data.trips.length} ${plural(data.trips.length, 'sklep', 'sklepy', 'sklepów')}, razem ${money(data.promo_total)}.` : '.'));
         if (scroll) showResults();
@@ -1591,7 +1627,7 @@
           <h3 class="section-title">Bez promocji ${esc(whenText())}</h3>
           <div class="card nopromo">
             <div class="nopromo-list">
-              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${itemName(plan[i].item)}</span>${itemNotes(plan[i])}${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}<div>${watchButton(plan[i].item.wanted || plan[i].item.query, 'watch-btn', '🔔 Daj znać, gdy będzie w promocji')}</div></div>`).join('')}
+              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${itemName(plan[i].item)}</span>${itemNotes(plan[i])}${appHints(plan[i])}${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}<div>${watchButton(plan[i].item.wanted || plan[i].item.query, 'watch-btn', '🔔 Daj znać, gdy będzie w promocji')}</div></div>`).join('')}
             </div>
             <p>Tego nie ma w gazetkach w tej ilości (albo promocja nie jest warta osobnej wizyty) — ${(data.regular_stores || []).length ? `kup przy okazji w: <b>${data.regular_stores.map(esc).join(', ')}</b>` : 'kup w którymkolwiek sklepie z planu'}.</p>
           </div>
@@ -1599,34 +1635,40 @@
 
       const skippedNotes = (data.skipped_stores || []).filter(sk => sk.extra_cost >= 0.005).map(sk => `
             <div class="plan-note"><span aria-hidden="true">💡</span><span>Pomijamy sklep <b>${esc(sk.store)}</b> (${sk.items.map(esc).join(', ')}): tam taniej tylko o <b class="num">${money(sk.extra_cost)}</b> — nie warto iść do dodatkowego sklepu (Twój próg: ${money(data.trip_value)}).</span></div>`).join('');
+      const appSavings = (data.app_savings || []).map(a => `
+            <div class="plan-note"><span aria-hidden="true">📱</span><span>${esc(a.text)}</span></div>`).join('');
       if (!trips.length && (data.skipped_stores || []).length) {
-        setResults('basket', head + `<section class="card"><div class="plan-top"><div class="stat"><b>0 z ${n}</b><span>promocji wartych osobnej wizyty</span></div></div>${skippedNotes}${tripNote(data, trips)}</section>` + noPromo);
+        setResults('basket', head + `<section class="card"><div class="plan-top"><div class="stat"><b>0 z ${n}</b><span>promocji wartych osobnej wizyty</span></div></div>${skippedNotes}${appSavings}${tripNote(data, trips)}</section>` + noPromo);
         return;
       }
       if (!trips.length) {
         const inMine = data.my_stores_applied ? ' w Twoich sklepach' : '';
-        setResults('basket', head + `<div class="card empty"><div class="big">🧺</div><h3>Żadnej pozycji nie ma ${esc(whenText())} w promocji${inMine}</h3><p>Gazetki zawierają tylko promocje — te produkty kupisz tam, gdzie zwykle. Możesz też spróbować prostszych nazw, np. „masło”, „kurczak”${inMine ? ' albo <button class="link" type="button" data-settings="1">dodać sklepy</button>' : ''}.</p></div>` + noPromo);
+        setResults('basket', head + `<div class="card empty"><div class="big">🧺</div><h3>Żadnej pozycji nie ma ${esc(whenText())} w promocji${inMine}</h3><p>Gazetki zawierają tylko promocje — te produkty kupisz tam, gdzie zwykle. Możesz też spróbować prostszych nazw, np. „masło”, „kurczak”${inMine ? ' albo <button class="link" type="button" data-settings="1">dodać sklepy</button>' : ''}.</p></div>`
+          + (appSavings ? `<section class="card" style="margin-top:14px">${appSavings}</section>` : '') + noPromo);
         return;
       }
 
-      const onPromo = trips.reduce((a, t) => a + t.item_indexes.length, 0);
-      const appCount = plan.filter(p => p.choice && classifyCondition(p.choice.matched_deal.conditions)?.app).length;
+      const inTrips = trips.reduce((a, t) => a + t.item_indexes.length, 0);
+      const atRegular = plan.filter(p => p.choice?.matched_deal.without_app).length;   // promocja tylko z aplikacją
+      const onPromo = inTrips - atRegular;
+      const appCount = plan.filter(p => p.choice?.matched_deal.needs_app).length;
       const stats = `
         <section class="card">
           <div class="plan-top">
             <div class="stat"><b>${onPromo} z ${n}</b><span>${plural(n, 'pozycji', 'pozycji', 'pozycji')} w promocji</span></div>
             <div class="stat"><b>${trips.length}</b><span>${plural(trips.length, 'sklep', 'sklepy', 'sklepów')}</span></div>
-            <div class="stat total"><b class="num">${money(data.promo_total)}</b><span>za produkty w promocji</span></div>
+            <div class="stat total"><b class="num">${money(data.promo_total)}</b><span>${atRegular ? `razem, w tym ${atRegular} ${plural(atRegular, 'cena regularna', 'ceny regularne', 'cen regularnych')}` : 'za produkty w promocji'}</span></div>
             ${data.savings_vs_regular >= 0.5 ? `<div class="stat"><b class="num">${data.regular_known < onPromo ? 'min. ' : ''}${money(data.savings_vs_regular)}</b><span>taniej niż normalnie${data.regular_known < onPromo ? ` <span title="Gazetka nie zawsze podaje cenę regularną — oszczędność policzona tylko tam, gdzie ją znamy">(znana cena dla ${data.regular_known} z ${onPromo})</span>` : ''}</span></div>` : ''}
           </div>
           ${skippedNotes}
           ${tripNote(data, trips)}
-          ${appCount ? `<div class="plan-note"><span aria-hidden="true">📱</span><span>${appCount} ${plural(appCount, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} aplikacji lub karty sklepu. Nie masz? Włącz „Bez aplikacji i kart”.</span></div>` : ''}
+          ${appSavings}
+          ${appCount ? `<div class="plan-note"><span aria-hidden="true">📱</span><span>${appCount} ${plural(appCount, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} aplikacji lub karty sklepu. Nie masz którejś? <button class="link" type="button" data-settings="1">Zaznacz to w ustawieniach</button>.</span></div>` : ''}
         </section>`;
 
       const row = (p, idx) => {
         const it = p.item, m = p.choice, d = m.matched_deal;
-        const alts = p.alternatives.slice(0, 3).map(a => `${esc(a.store)} ${money(a.calculated_price)}${
+        const alts = p.alternatives.slice(0, 3).map(a => `${esc(a.store)} ${money(a.calculated_price)}${a.matched_deal.without_app ? ' (cena regularna)' : ''}${
           /^od /.test(a.matched_deal.history_note || '') ? ` <span style="color:#a1261a">(${esc(a.matched_deal.history_note)})</span>` : ''}`).join(' · ');
         return `
           <div class="detail-row">
@@ -1635,8 +1677,9 @@
               <div style="min-width:0">
                 <div class="req">${esc(qtyLabel(it))} ${itemName(it)}</div>${itemNotes(p)}
                 <div class="pname">${esc(d.name)}</div>
-                ${d.conditions || validityPill(d) || d.history_note ? `<div class="conds">${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}</div>` : ''}
-                <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'} · ${leafletBtn(d)}${hideBtn(d)}</div>
+                ${d.conditions || validityPill(d) || d.history_note ? `<div class="conds">${condPills(d)}${validityPill(d)}${historyPill(d)}</div>` : ''}
+                ${appHints(p)}
+                <div class="alts">${alts ? `Gdzie indziej: ${alts}` : d.without_app ? 'Zwykłej promocji na to nie ma' : 'Promocja tylko w tym sklepie'} · ${leafletBtn(d)}${hideBtn(d)}</div>
                 ${bulkTipHtml(p, idx)}
                 ${groupOffersHtml(p.group_offers)}
                 ${othersHtml(p)}
@@ -1683,10 +1726,9 @@
                         ${sums.map(s => {
                           const m = s.matched_deals[i];
                           if (!m || !m.found) return `<td class="miss" title="${esc(m && m.note ? m.note : 'Brak promocji w gazetce')}">—</td>`;
-                          const c = classifyCondition(m.matched_deal.conditions);
                           const cls = chosenStore[i] === s.store ? 'chosen' : (Math.abs(m.calculated_price - rowMin[i]) < 0.005 ? 'best' : '');
                           const tip = `${m.matched_deal.name}${m.matched_deal.conditions ? ' — ' + m.matched_deal.conditions : ''}`;
-                          return `<td class="${cls}" title="${esc(tip)}">${money(m.calculated_price)}${c && c.app ? '<span class="m" aria-label="wymaga aplikacji lub karty">●</span>' : ''}</td>`;
+                          return `<td class="${cls}" title="${esc(tip)}">${money(m.calculated_price)}${m.matched_deal.needs_app ? '<span class="m" aria-label="wymaga aplikacji lub karty">●</span>' : ''}</td>`;
                         }).join('')}
                       </tr>`).join('')}
                   </tbody>
@@ -1808,16 +1850,21 @@
       </div>`;
     function openSettings() {
       const st = state.settings;
-      const names = [...new Set([...state.stores.map(s => s.name), ...st.my_stores, ...st.regular_stores])];
+      const noApp = new Set(st.no_app_stores || []);
+      const names = [...new Set([...state.stores.map(s => s.name), ...st.my_stores, ...st.regular_stores, ...noApp])];
+      const appOf = (n) => state.stores.find(s => s.name === n)?.app || (noApp.has(n) ? n : null);
       const mine = new Set(st.my_stores.length ? st.my_stores : names);
       const reg = new Set(st.regular_stores);
       $('settingsBody').innerHTML = `
         <h4>W których sklepach robisz zakupy?</h4>
-        <p class="shint">Wyszukiwarka i plan pokażą tylko zaznaczone sklepy.</p>
+        <p class="shint">Wyszukiwarka i plan pokażą tylko zaznaczone sklepy. Bez aplikacji albo karty sklepu liczymy jego zwykłe ceny.</p>
         ${names.map(n => `
           <div class="srow ${mine.has(n) ? '' : 'off'}" data-srow="${esc(n)}">
             <label><input type="checkbox" data-mine="${esc(n)}" ${mine.has(n) ? 'checked' : ''}>${storeDot(n)}${esc(n)}</label>
-            <label class="toggle" title="Ten sklep masz po drodze — plan nie liczy go jako dodatkowej wizyty"><input type="checkbox" data-reg="${esc(n)}" ${reg.has(n) ? 'checked' : ''}> chodzę tam i tak</label>
+            <div class="stoggles">
+              ${appOf(n) ? `<label class="toggle" title="Aplikacja albo karta: ${esc(appOf(n))}"><input type="checkbox" data-app="${esc(n)}" aria-label="${esc(n)}: mam aplikację lub kartę ${esc(appOf(n))}" ${noApp.has(n) ? '' : 'checked'}> <span class="wide">mam aplikację</span><span class="narrow">aplikacja</span></label>` : ''}
+              <label class="toggle" title="Ten sklep masz po drodze — plan nie liczy go jako dodatkowej wizyty"><input type="checkbox" data-reg="${esc(n)}" aria-label="${esc(n)}: chodzę tam i tak" ${reg.has(n) ? 'checked' : ''}> chodzę tam i tak</label>
+            </div>
           </div>`).join('')}
         <h4 style="margin-top:16px">Kiedy warto iść do dodatkowego sklepu?</h4>
         <p class="shint">Gdy sklep oszczędza mniej, jego produkty kupisz tam, gdzie i tak idziesz. 0 zł — zawsze tam, gdzie najtaniej.</p>
@@ -1848,6 +1895,8 @@
       const all = [...document.querySelectorAll('#settingsBody [data-mine]')];
       const mine = all.filter(i => i.checked).map(i => i.dataset.mine);
       const reg = [...document.querySelectorAll('#settingsBody [data-reg]')].filter(i => i.checked).map(i => i.dataset.reg);
+      // Sklepy bez przełącznika (brak aplikacji) nie trafiają na listę wyjątków
+      const noApp = [...document.querySelectorAll('#settingsBody [data-app]')].filter(i => !i.checked).map(i => i.dataset.app);
       const trip = Number(String($('tripValue').value).replace(',', '.'));
       if (!mine.length) { $('settingsInfo').textContent = 'Zaznacz co najmniej jeden sklep.'; return; }
       if (!(trip >= 0 && trip <= 100)) { $('settingsInfo').textContent = 'Kwota od 0 do 100 zł.'; return; }
@@ -1862,7 +1911,7 @@
       try {
         const res = await server('/api/settings', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ my_stores: mine.length === all.length ? [] : mine, regular_stores: reg, trip_value: trip, preferences })
+          body: JSON.stringify({ my_stores: mine.length === all.length ? [] : mine, regular_stores: reg, trip_value: trip, preferences, no_app_stores: noApp })
         });
         if (!res.ok) throw new Error(`błąd ${res.status}`);
         state.settings = await res.json();
@@ -1875,6 +1924,7 @@
         if (state.mode === 'search' && state.search) runSearch({ push: false });
         else if (state.mode === 'basket' && state.basket) runBasket({ push: false });
         else refreshStale();
+        loadWatches();
       } catch (err) {
         $('settingsInfo').textContent = `Nie udało się zapisać (${err.message}).`;
       } finally { btn.disabled = false; }
@@ -2188,7 +2238,7 @@
       state.rev++;
       if (state.search) {
         const dd = state.search.data;
-        state.search.data = Object.assign({}, dd, { deals: (dd.deals || []).filter(d => d.id !== id), other_deals: (dd.other_deals || []).filter(d => d.id !== id) });
+        state.search.data = Object.assign({}, dd, { deals: (dd.deals || []).filter(d => d.id !== id), other_deals: (dd.other_deals || []).filter(d => d.id !== id), app_deals: (dd.app_deals || []).filter(d => d.id !== id) });
       }
       // W wyszukiwarce wystarczy usunąć wiersz; plan trzeba policzyć od nowa (teraz albo po przejściu do zakładki)
       if (state.mode === 'search' && state.search) { state.searchKey = viewKey(); drawSearch(); }
@@ -2324,13 +2374,15 @@
             sub = `${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')} w ${stores} ${plural(stores, 'sklepie', 'sklepach', 'sklepach')} · najtaniej <b class="num">${watchPrice(deals[0])}</b> w ${esc(deals[0].store)}`;
           } else if (w.group_offers.length) {
             sub = 'Promocja na całą grupę produktów';
+          } else if ((w.app_offers || []).length) {
+            sub = 'Promocja tylko z aplikacją lub za punkty';
           } else {
             sub = 'Brak promocji w tym tygodniu';
           }
           const rows = deals.slice(0, 6).map(d => `
             <div class="row">
               ${storeTag(d.store)}
-              <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d.conditions)}<span>${leafletBtn(d)}${hideBtn(d)}</span></div>
+              <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d)}<span>${leafletBtn(d)}${hideBtn(d)}</span>${appHints(d)}</div>
               <div class="price num">
                 <div class="now">${watchPrice(d)}</div>
                 ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${watchRegular(d)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : (!d.sold_by_weight && unitPrice(d) ? `<div class="unit">${unitPrice(d)}</div>` : '')}
@@ -2339,6 +2391,8 @@
           const more = deals.length > 6 ? `<p class="w-empty">…i ${deals.length - 6} więcej — <button class="watch-btn" type="button" data-q2="${esc(it.query)}">pokaż wszystkie</button></p>` : '';
           const above = !deals.length && w.above_max ? `<p class="w-empty">Są ${w.above_max} ${plural(w.above_max, 'promocja', 'promocje', 'promocji')}, ale drożej niż Twój limit.</p>` : '';
           const empty = w.error ? `<p class="w-error">${esc(w.error)}</p>` : !deals.length && !w.group_offers.length && !above ? `<p class="w-empty">Sprawdzimy znowu po następnej aktualizacji gazetek.</p>` : '';
+          // Tylko z aplikacją, której klient nie ma
+          const appOnly = (w.app_offers || []).length ? `<div class="w-empty">${w.app_offers.slice(0, 3).map(a => appHint(a, a.price == null ? '' : ` – ${esc(a.name)}`)).join('')}</div>` : '';
           return `
             <article class="card watch ${deals.length || w.group_offers.length ? '' : 'off'}">
               <div class="w-head">
@@ -2350,6 +2404,7 @@
               </div>
               ${rows ? `<div class="rows">${rows}</div>` : ''}
               ${more}${above}${empty}
+              ${appOnly}
               ${groupOffersHtml(w.group_offers.map(g => fresh.has(g.id) ? Object.assign({}, g, { mechanic: g.mechanic + ' · nowe' }) : g))}
             </article>`;
         }).join('');
@@ -2418,7 +2473,7 @@
       else if (t.dataset.retry === 'list') runFromUrl();
     });
     $('resultsInner').addEventListener('change', (e) => {
-      if (e.target.id === 'noApp') { state.noApp = e.target.checked; drawSearch(); announceSearch(); }
+      if (e.target.id === 'noApp') { state.noApp = e.target.checked; runSearch({ push: false, q: state.searchQ, keepStores: true }); }
       if (e.target.id === 'basketNoApp') { state.basketNoApp = e.target.checked; runBasket({ push: false }); }
     });
 
