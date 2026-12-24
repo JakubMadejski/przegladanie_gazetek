@@ -130,9 +130,20 @@ python -m cli.main serwer            # strona dostępna w sieci domowej (Wi-Fi),
 python -m cli.main serwer 8000 --lokalnie   # tylko na tym komputerze
 ```
 W planie zakupów kliknij „📱 Na telefon” i zeskanuj kod QR telefonem podłączonym do tej samej sieci Wi-Fi.
-Lista jest podzielona na sklepy, a pozycje odhacza się w sklepie (odhaczenia zostają w telefonie).
+Lista jest podzielona na sklepy, a pozycje odhacza się w sklepie.
 Udostępnione listy są w bazie przez 30 dni. Lista raz otwarta w domu zostaje w telefonie: ten sam link otworzysz potem
-w sklepie, także bez zasięgu.
+w sklepie, także bez zasięgu (nie odświeżaj wtedy strony: przeglądarka chce ją pobrać na nowo; otwórz link jeszcze raz).
+
+**Wspólna lista domowników.** Ten sam kod QR może zeskanować kilka osób: widzą nawzajem swoje odhaczenia i pozycje
+dopisane na dole listy („+ Dopisz”, najwyżej 100; usunąć można tylko dopisane, nie te z planu).
+- Zmiany krążą co ok. 5 sekund, gdy lista jest na ekranie i telefon ma połączenie z domowym serwerem.
+- W sklepie, na danych komórkowych, domowy serwer jest zwykle nieosiągalny. Odhaczenia czekają wtedy w telefonie
+  i wysyłają się, gdy otworzysz listę w domu — do tego czasu inni ich nie widzą. Na żywo także w sklepie działa to tylko,
+  gdy serwer jest dostępny z internetu (np. tunel z [DEPLOYMENT.md](DEPLOYMENT.md)).
+- Telefon wysyła tylko pozycje, które na nim zmieniono. Gdy dwie osoby zmienią tę samą, wygrywa zmiana,
+  która dotarła na serwer później.
+- „Odznacz wszystko” działa u wszystkich (najpierw pyta), ale tylko na odhaczenia, które ten telefon już widzi.
+- Kto ma link, może listę zmieniać: innego hasła nie ma.
 
 #### 🔒 Kto może korzystać ze strony
 Zmiany (obserwowane, ustawienia, listy) można zapisywać tylko z samej strony GazetkoAgent, nie z innych stron otwartych
