@@ -598,6 +598,12 @@
       return { text, app, multi, limit, label: !app && !multi && !limit };
     }
     function condPills(text) {
+      // Kaucja to nie warunek promocji — osobna, neutralna plakietka
+      const deposit = (text || '').match(/(?:, )?(\+ kaucja(?: [\d,]+ zł)?)$/);
+      if (deposit) {
+        return condPills(text.slice(0, deposit.index))
+          + `<span class="pill label" title="Kaucja za opakowanie, doliczana przy kasie">${esc(deposit[1])}</span>`;
+      }
       const c = classifyCondition(text);
       if (!c) return '';
       if (c.label) return `<span class="pill label">${esc(c.text)}</span>`;
@@ -1212,13 +1218,12 @@
     // Rozbicie ceny: "17,90 zł/kg × 0,5 kg" albo "1,99 zł × 2 opak." (kupuje się całe opakowania)
     function quantityBreakdown(it, m) {
       const d = m.matched_deal;
+      const note = m.amount_note ? `<div class="unit" style="color:var(--warn)">${esc(m.amount_note)}</div>` : '';
       if (m.packs == null && d.unit_price) {
-        const kg = WEIGHT[it.unit] ? it.quantity * WEIGHT[it.unit] : it.quantity;
-        return `<div class="unit">${money(d.unit_price)}/kg × ${fmtQty(kg)} kg</div>`;
+        return `<div class="unit">${money(d.unit_price)}/kg × ${esc(m.amount || '1 kg')}</div>${note}`;
       }
-      if (m.packs > 1 || WEIGHT[it.unit]) {
-        const note = m.amount_note ? `<div class="unit" style="color:var(--warn)">${esc(m.amount_note)}</div>` : '';
-        return `<div class="unit">${money(d.promo_price)} × ${m.packs} ${WEIGHT[it.unit] ? 'opak.' : 'szt.'}</div>${note}`;
+      if (m.packs > 1 || WEIGHT[it.unit] || note) {
+        return `<div class="unit">${money(d.promo_price)} × ${esc(m.amount || '1 opak.')}</div>${note}`;
       }
       return '';
     }
@@ -1244,8 +1249,9 @@
     function bulkTipHtml(p, idx) {
       const t = p.bulk_tip;
       if (!t) return '';
-      return `<div class="bulk-tip"><span aria-hidden="true">💡</span><span>Kup <b>${t.quantity} szt.</b> w ${esc(t.store)} po <b class="num">${money(t.each)}</b> (razem ${money(t.total)})${t.deal.conditions ? ' — ' + esc(t.deal.conditions) : ''}</span>
-        <button type="button" data-bulk="${idx}" data-n="${t.quantity}">Zmień na ${t.quantity} szt.</button></div>`;
+      const each = t.deal.pack_count > 1 ? 'opak.' : 'szt.';
+      return `<div class="bulk-tip"><span aria-hidden="true">💡</span><span>Kup <b>${t.quantity} ${each}</b> w ${esc(t.store)} po <b class="num">${money(t.each)}</b> (razem ${money(t.total)})${t.deal.conditions ? ' — ' + esc(t.deal.conditions) : ''}</span>
+        <button type="button" data-bulk="${idx}" data-n="${t.quantity}">Zmień na ${t.quantity} ${each}</button></div>`;
     }
 
     // "Wszystkie parówki Tarczyński — 2+2 gratis": promocje na grupę produktów, bez jednej ceny

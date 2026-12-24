@@ -110,6 +110,11 @@ def deal_size(deal: ProductDeal) -> Tuple[str, Optional[float]]:
     if deal.unit in ("kg", "l") and deal.unit_price and deal.unit_price > 0:
         return deal.unit, deal.promo_price / deal.unit_price
     unit, qty = extract_unit_and_quantity(deal.name)
+    if unit == "szt.":
+        if deal.pack_count:
+            qty = float(deal.pack_count)
+        elif classify(deal.name) == "jaja":
+            return unit, None                       # jajek nie sprzedaje się po jednym — wielkość nieznana
     return unit, qty
 
 
@@ -163,8 +168,23 @@ UNIT_WORDS = [
     (r"g|gr|gram(?:a|y|ów|ow)?", "g", 1.0),
     (r"ml|mililitr(?:a|y|ów|ow)?", "ml", 1.0),
     (r"l|litr(?:a|y|ów|ow)?", "l", 1.0),
-    (r"szt|sztuk[ia]?|opak(?:owani[ea]|owań)?|paczk[ia]|paczek", "szt", 1.0),
+    (r"szt|sztuk[ia]?", "szt", 1.0),
+    (r"opak(?:owani[ea]|owań)?|paczk[ia]|paczek", "opak", 1.0),
+    (r"rol(?:ek|ki|ka|kę)", "rolek", 1.0),
 ]
+# Towar, o którym mówi się w sztukach, a kupuje opakowanie: "10 jajek", "30 tabletek do zmywarki"
+PIECES_RE = re.compile(r"\bjaj|\brol(?:ek|ki)\b|kapsul|tablet|saszet|toreb|chustecz|pieluch|pielusz|pampers|podpas|serwet|\bwork(?:i|ow)\b")
+# Orientacyjna waga jednej sztuki, żeby "3 cytryny" nie znaczyło 3 kg (kg)
+PIECE_KG = {"cytryn": 0.12, "limonk": 0.08, "pomarancz": 0.2, "mandaryn": 0.08, "klementyn": 0.08, "grejpfrut": 0.35,
+            "grapefruit": 0.35, "jabl": 0.18, "gruszk": 0.18, "gruszek": 0.18, "banan": 0.15, "kiwi": 0.09,
+            "sliw": 0.04, "pomidor": 0.13, "ogor": 0.2, "papryk": 0.2, "ziemniak": 0.12, "cebul": 0.1,
+            "marchew": 0.1, "marchwi": 0.1, "burak": 0.15, "batat": 0.3, "pietruszk": 0.1, "seler": 0.5, "mango": 0.4}
+
+
+def piece_weight(query: str) -> Optional[float]:
+    """Ile waży zwykle jedna sztuka ('cytryny' → 0,12 kg); None, gdy nie wiadomo."""
+    return next((kg for word, kg in PIECE_KG.items() if re.search(rf"\b{word}", strip_accents(query))), None)
+
 _NUM = r"\d+(?:[.,]\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
 _UNIT = "|".join(f"(?:{u})" for u, _, _ in UNIT_WORDS)
 AMOUNT_HEAD_RE = re.compile(rf"^(?P<num>{_NUM})?\s*(?:x\s*)?(?P<unit>{_UNIT})?\.?\s+(?:z\s+)?(?P<rest>.+)$")
@@ -195,13 +215,28 @@ def _unit(tok: Optional[str]) -> Tuple[Optional[str], float]:
     return None, 1.0
 
 
+def _pack_unit(product: str) -> Optional[str]:
+    """'opak' przy towarze liczonym na sztuki, żeby '2 opak. jajek' nie znaczyło dwóch jajek; inaczej None."""
+    return "opak" if PIECES_RE.search(strip_accents(product)) else None
+
+
+def wants_pieces(item: BasketItemRequest) -> bool:
+    """Czy klient podał liczbę sztuk, które kupuje się w opakowaniach: '10 jajek', '8 rolek papieru'."""
+    if item.unit == "rolek":
+        return True
+    if item.unit is not None or item.quantity <= 1 or not PIECES_RE.search(strip_accents(item.query)):
+        return False
+    return item.quantity > 3 or classify(item.query) == "jaja"            # '2 chusteczki' to raczej 2 paczki
+
+
 def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
     """Rozdziela ilość i nazwę: '2x masło', 'pół kg karpia', 'mleko 2 l', 'kilo jabłek', 'masło x2'."""
     part = FAT_RE.sub(r"\g<0>%", " ".join(part.split()))
     m = COUNT_X_RE.match(part)
     if m:
         num, rest = (m.group("num"), m.group("rest")) if m.group("num") else (m.group("num2"), m.group("rest2"))
-        return float(num.replace(",", ".")), None, rest.strip()
+        rest = rest.strip()
+        return float(num.replace(",", ".")), _pack_unit(rest), rest       # "2x jajka" to 2 opakowania, nie 2 jajka
 
     for regex in (AMOUNT_HEAD_RE, AMOUNT_TAIL_RE):
         m = regex.match(part)
@@ -217,11 +252,15 @@ def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
             qty = 1.0  # 'kilo jabłek', 'litr mleka'
         if unit == "szt":
             unit = None
-        if unit is None:
+        elif unit == "opak":
+            unit = _pack_unit(m.group("rest"))
+        if unit not in WEIGHT_UNITS:
             qty = max(1.0, float(round(qty)))  # 'pół chleba' to i tak jeden bochenek
         rest = m.group("rest").strip()
         if not rest:
             continue
+        if unit == "rolek" and re.fullmatch(r"papier\w*", rest):
+            rest = "papier toaletowy"
         return qty * factor, unit, rest
     return 1.0, None, part
 
@@ -476,6 +515,7 @@ class DealHunterAgent:
         Kupuje się całe opakowania, najbliżej żądanej ilości: '1,5 l mleka' to 2 kartony 1 l, '500 g sera'
         przy 400 g to 1 opakowanie,
         '20 dkg szynki' w opakowaniu nieznanej wagi to 1 opakowanie, '10 jajek' przy 10 szt. to 1 opakowanie.
+        Gdy nie wiemy, ile sztuk jest w opakowaniu, liczymy jedno i mówimy o tym w amount_note.
         """
         if deal.sold_by_weight and deal.unit_price:
             return None
@@ -486,19 +526,34 @@ class DealHunterAgent:
             if unit == base and size:
                 return _whole(amount / size)
             return 1
-        if unit == "szt." and size and size > 1 and item.quantity > 3:
-            return _whole(item.quantity / size)   # '10 jajek' z opakowania 10 szt.
+        count = deal.pack_count
+        if wants_pieces(item):
+            return _whole(item.quantity / count) if count else 1          # '10 jajek' z opakowania 10 szt.
+        if item.unit is None and item.quantity > 3:
+            if count and count > 1:
+                return _whole(item.quantity / count)                      # '6 piw' z sześciopaku
+            if DealHunterAgent._uncounted_rolls(deal):
+                return 1
         return _whole(item.quantity)
 
+    @staticmethod
+    def _uncounted_rolls(deal: ProductDeal) -> bool:
+        """'Bułki rustykalne 300 g' — kilka bułek w opakowaniu, ale nie wiadomo ile ('Bułka 80 g' to jedna)."""
+        unit, size = deal_size(deal)
+        return (not deal.pack_count and bool(re.search(r"\b(bulki|buleczki|kajzerki)\b", strip_accents(deal.name)))
+                and (unit == "szt." or bool(size and size >= 0.15)))
+
     def amount_note(self, item: BasketItemRequest, deal: ProductDeal) -> Optional[str]:
-        """'400 g zamiast 500 g' — gdy całe opakowania dają wyraźnie inną ilość, niż klient chciał."""
-        if item.unit not in WEIGHT_UNITS:
-            return None
+        """'400 g zamiast 500 g' — gdy całe opakowania dają wyraźnie inną ilość, niż klient chciał, albo jej nie znamy."""
         packs = self.packs_needed(item, deal)
+        if item.unit not in WEIGHT_UNITS:
+            return self._pieces_note(item, deal, packs)
         unit, size = deal_size(deal)
         base = "kg" if item.unit in ("g", "kg") else "l"
-        if packs is None or unit != base or not size:
+        if packs is None:
             return None
+        if unit != base or not size:
+            return "gazetka nie podaje wielkości opakowania"
         want = self.weight_amount(item)
         got = packs * size
         if abs(got - want) <= 0.1 * want:
@@ -506,10 +561,26 @@ class DealHunterAgent:
         return f"{_fmt_amount(got, base)} zamiast {_fmt_amount(want, base)}"
 
     @staticmethod
+    def _pieces_note(item: BasketItemRequest, deal: ProductDeal, packs: Optional[int]) -> Optional[str]:
+        if item.quantity <= 1 or item.unit == "opak":
+            return None
+        if packs is None:
+            grams = piece_weight(item.query)
+            return f"licząc ok. {grams * 1000:g} g na sztukę" if grams else "licząc 1 kg na sztukę"
+        if not wants_pieces(item) and packs == item.quantity:
+            return None
+        if not deal.pack_count:
+            return "gazetka nie podaje, ile sztuk jest w opakowaniu"
+        got = packs * deal.pack_count
+        return f"{got} szt. zamiast {item.quantity:g} szt." if got != item.quantity else None
+
+    @staticmethod
     def weight_amount(item: BasketItemRequest) -> float:
-        """Ilość w kg dla towaru na wagę ('karp' bez ilości to 1 kg)."""
+        """Ilość w kg dla towaru na wagę ('karp' bez ilości to 1 kg, '3 cytryny' to ok. 0,36 kg)."""
         if item.unit in ("g", "ml"):
             return item.quantity / 1000.0
+        if item.unit is None and item.quantity > 1:
+            return item.quantity * (piece_weight(item.query) or 1.0)
         return item.quantity
 
     def price_for_quantity(self, item: BasketItemRequest, deal: ProductDeal) -> float:
@@ -522,10 +593,10 @@ class DealHunterAgent:
     def amount_label(self, item: BasketItemRequest, deal: ProductDeal) -> Optional[str]:
         packs = self.packs_needed(item, deal)
         if packs is None:
-            return f"{self.weight_amount(item):g} kg".replace(".", ",")
-        if packs != 1 or item.unit in WEIGHT_UNITS:
-            return f"{packs} opak." if item.unit in WEIGHT_UNITS or packs != item.quantity else f"{packs} szt."
-        return None
+            return f"{round(self.weight_amount(item), 2):g} kg".replace(".", ",")
+        if packs != item.quantity or item.unit in WEIGHT_UNITS or (packs != 1 and (deal.pack_count or 1) > 1):
+            return f"{packs} opak."
+        return f"{packs} szt." if packs != 1 else None
 
     @staticmethod
     def pieces(item: BasketItemRequest) -> Optional[float]:
@@ -546,7 +617,7 @@ class DealHunterAgent:
                 # Klient podał wagę/objętość ('500 g sera') — liczy się cena za kg/l, nie wielkość opakowania
                 ref_unit = deal_size(reference)[0]
                 in_store = [d for d in in_store if deal_size(d)[0] == ref_unit]
-            else:
+            elif not wants_pieces(item):          # '10 jajek': pasuje opakowanie każdej wielkości
                 in_store = [d for d in in_store if are_comparable(reference, d)]
 
         usable = [d for d in in_store if self.applies(item, d)]
@@ -563,7 +634,13 @@ class DealHunterAgent:
             )
         in_store = usable
 
-        best_deal = min(in_store, key=lambda d: (price_per_unit(d), d.promo_price))
+        def cost(d: ProductDeal) -> float:
+            if not wants_pieces(item):
+                return price_per_unit(d)
+            covered = min(item.quantity, (self.packs_needed(item, d) or 1) * (d.pack_count or 0))
+            return self.price_for_quantity(item, d) / covered if covered else float("inf")
+
+        best_deal = min(in_store, key=lambda d: (cost(d), d.promo_price))
         return StoreBasketMatch(
             store=store,
             requested_query=item.query,
@@ -860,7 +937,7 @@ class DealHunterAgent:
         if reference is None:
             return None
         if self.pieces(item) is not None:
-            comparable = [d for d in candidates if are_comparable(reference, d)]
+            comparable = [d for d in candidates if wants_pieces(item) or are_comparable(reference, d)]
         else:
             # '2 l mleka': ta sama jednostka, a bez wybranej promocji także oferta bez podanej wielkości opakowania
             units = {"kg"} if item.unit in ("g", "kg") else {"l"}
@@ -934,7 +1011,7 @@ class DealHunterAgent:
         for p in plan:
             if p.bulk_tip:
                 t = p.bulk_tip
-                out.append(f"Opłaca się kupić więcej: {p.item.label} – {t.quantity} szt. w {t.store.value} po "
+                out.append(f"Opłaca się kupić więcej: {p.item.label} – {t.quantity} {'opak.' if (t.deal.pack_count or 1) > 1 else 'szt.'} w {t.store.value} po "
                            f"{t.each:.2f} zł ({t.deal.name}, razem {t.total:.2f} zł).")
         return out
 
