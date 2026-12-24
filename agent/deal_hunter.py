@@ -1,7 +1,8 @@
+import logging
 import math
 import re
 from datetime import date
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 from agent.price_history import price_note
 from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
@@ -26,6 +27,8 @@ from models import (
     WatchItem,
     WatchStatus,
 )
+
+log = logging.getLogger(__name__)
 
 # Domyślnie dodatkowy sklep w planie musi oszczędzać co najmniej tyle — inaczej kupujemy w sklepie,
 # który i tak odwiedzamy (klient zmienia próg w ustawieniach: UserSettings.trip_value)
@@ -703,25 +706,36 @@ class DealHunterAgent:
                            new_ids=[x for x in [d.id for d in deals] + [g.id for g in groups] if x in new])
 
     def watchlist(self) -> List[WatchStatus]:
-        return [self.watch_status(w) for w in self.db.list_watches()]
+        return [self._safe_watch(w, self.watch_status) for w in self.db.list_watches()]
+
+    @staticmethod
+    def _safe_watch(watch: WatchItem, check: Callable[[WatchItem], WatchStatus]) -> WatchStatus:
+        """Jedna zepsuta pozycja nie może zablokować całej listy ani synchronizacji."""
+        try:
+            return check(watch)
+        except Exception as e:
+            log.warning("Obserwowany produkt #%s: %s", watch.id, e)
+            return WatchStatus(item=watch, error="Nie udało się sprawdzić tego produktu. Usuń go i dodaj pod krótszą nazwą.")
 
     def add_watch(self, query: str, max_price: Optional[float] = None) -> WatchStatus:
         """Dodaje obserwowany produkt; obecne promocje to punkt odniesienia (nie są 'nowe')."""
+        query = self.db.check_watch_query(query)
+        # Najpierw dopasowanie, potem zapis: gdy coś się nie uda, nie zostaje zepsuta pozycja
+        self._watch_matches(WatchItem(id=0, query=query, max_price=max_price))
         watch = self.db.add_watch(query, max_price)
-        deals, groups, _ = self._watch_matches(watch)
+        deals, groups, above = self._watch_matches(watch)
         self.db.set_watch_seen(watch.id, {d.id for d in deals} | {g.id for g in groups}, set())
-        return self.watch_status(watch)
+        return WatchStatus(item=watch, deals=deals, group_offers=groups, above_max=above)
 
     def refresh_watchlist(self) -> List[WatchStatus]:
         """Po pobraniu gazetek: zapamiętuje, które promocje obserwowanych produktów są nowe."""
-        statuses = []
-        for watch in self.db.list_watches():
+        def refresh(watch: WatchItem) -> WatchStatus:
             deals, groups, _ = self._watch_matches(watch)
             current = {d.id for d in deals} | {g.id for g in groups}
             seen, _ = self.db.get_watch_seen(watch.id)
             self.db.set_watch_seen(watch.id, current, current - seen)
-            statuses.append(self.watch_status(watch))
-        return statuses
+            return self.watch_status(watch)
+        return [self._safe_watch(w, refresh) for w in self.db.list_watches()]
 
     def my_stores(self, settings: Optional[UserSettings] = None) -> List[StoreName]:
         """Sklepy z ofertami w bazie, zawężone do "moich sklepów" z ustawień (pusta lista = wszystkie)."""

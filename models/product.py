@@ -171,4 +171,5 @@ class WatchStatus(BaseModel):
     deals: List[ProductDeal] = Field(default_factory=list)          # od najtańszej
     new_ids: List[str] = Field(default_factory=list)                # oferty, które doszły przy ostatnim sync
     group_offers: List[GroupOffer] = Field(default_factory=list)
+    error: Optional[str] = None                                     # nie udało się sprawdzić tej pozycji
     above_max: int = 0                                              # ile promocji jest, ale powyżej max_price

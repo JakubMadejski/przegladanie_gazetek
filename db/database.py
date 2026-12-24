@@ -859,9 +859,18 @@ class Database:
 
     # ---------- Obserwowane produkty ----------
 
+    WATCH_QUERY_MAX = 120
+
+    def check_watch_query(self, query: str) -> str:
+        """Uporządkowana nazwa albo ValueError z komunikatem dla klienta (długa blokowała całą listę)."""
+        query = " ".join(query.split())
+        if len(query) > self.WATCH_QUERY_MAX:
+            raise ValueError(f"Nazwa produktu może mieć najwyżej {self.WATCH_QUERY_MAX} znaków.")
+        return query
+
     def add_watch(self, query: str, max_price: Optional[float] = None) -> WatchItem:
         """Dodaje produkt do obserwowanych (albo zmienia limit ceny, jeśli już jest)."""
-        query = " ".join(query.split())
+        query = self.check_watch_query(query)
         norm = normalize_polish_text(query)
         with self._connection() as conn:
             conn.execute(

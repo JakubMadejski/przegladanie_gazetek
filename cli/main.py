@@ -417,6 +417,9 @@ def print_watchlist(statuses, title="👀 Obserwowane produkty"):
         w = st.item
         limit = f" [dim](do {w.max_price:.2f} zł)[/dim]" if w.max_price is not None else ""
         new = set(st.new_ids)
+        if st.error:
+            console.print(f"  [dim]#{w.id}[/dim] [bold]{w.query[:60]}[/bold]: [red]{st.error}[/red] [dim](nie-obserwuj {w.id})[/dim]")
+            continue
         if not st.deals and not st.group_offers:
             extra = f" — {st.above_max} {'promocja' if st.above_max == 1 else 'promocje'} powyżej limitu" if st.above_max else ""
             console.print(f"  [dim]#{w.id}[/dim] [bold]{w.query}[/bold]{limit}: [dim]brak promocji{extra}[/dim]")
@@ -488,7 +491,11 @@ def handle_watch(args, agent: DealHunterAgent):
     if not query:
         console.print('[red]Użycie: python -m cli.main obserwuj "kawa lavazza" [--max 40][/red]')
         return
-    st = agent.add_watch(query, max_price)
+    try:
+        st = agent.add_watch(query, max_price)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        return
     console.print(f"[green]✓ Obserwujesz:[/green] [bold]{st.item.query}[/bold]" +
                   (f" do {max_price:.2f} zł" if max_price is not None else "") +
                   ". Po każdym [bold]sync[/bold] zobaczysz, co doszło.\n")
