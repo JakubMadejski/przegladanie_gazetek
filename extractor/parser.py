@@ -1,7 +1,7 @@
 import re
 import uuid
 from datetime import date
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from models import ProductDeal, StoreName
 from .normalizer import (
     UNIT_PRICE_FRAGMENT_RE,
@@ -9,8 +9,11 @@ from .normalizer import (
     parse_price,
     extract_unit_and_quantity,
     detect_category,
-    detect_conditions
+    detect_conditions,
+    detect_deposit,
+    pack_count,
 )
+from .taxonomy import classify
 
 
 PER_100G_RE = re.compile(r"(\d+[,.]\d{2})\s*(?:z[łl1])?\s*/\s*100\s*g", re.I)
@@ -64,7 +67,6 @@ _PACKAGING_ONLY_RE = re.compile(
 
 
 def looks_like_junk(name: str) -> bool:
-    from extractor.taxonomy import classify
     n = name.strip()
     if _DAYS_RE.search(n) or re.match(r"^(i|oraz|lub|albo|a|z|w|na|do|po)\s", n):
         return True
@@ -87,7 +89,34 @@ def implausible_price(name: str, price: float) -> bool:
     return price < 15 and bool(_APPLIANCE_RE.search(name))
 
 
-def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Optional[float]) -> Optional[float]:
+# Rodzaje, które z ceną "za 1 kg" leżą luzem albo na ladzie: "Papryka czerwona 1 kg", "Schab bez kości 1 kg"
+_LOOSE_KINDS = {"mieso", "wedliny", "ryby", "ryby_przetw", "owoce_warzywa"}
+_LOOSE_NAME_RE = re.compile(r"\b(kokos|flaki krojone)")
+# "1 kg; siatka", "9,99/opak." — kilogram w opakowaniu
+_PACKED_RE = re.compile(r"/\s*opak|\bopak\b|\bs[il]at(?:ka|ce)\b|\bkoszyk|\btack[ai]\b|\bwor(?:ek|ku|eczek)\b|\bwiader|\bskrzynk|\bkarton"
+                        r"|\bsloik|\bpuszk|\bmrozon|\bzl\s*/\s*szt")
+_PER_KG_TAG_RE = re.compile(r"/\s*(?:1\s*)?kg\b")
+_ONE_KG_RE = re.compile(r"(?<![\d,.])1\s*kg\b")
+
+
+def _loose_kilogram(name: str, raw_norm: str, promo: float) -> bool:
+    """Czy "1 kg" to cena za kilogram towaru na wagę, a nie kilogramowe opakowanie."""
+    # "Kaczka faszerowana … 1 kg - 17,99 zł, produkt zmiennowagowy"
+    if "zmiennowag" in raw_norm or re.search(r"\b1\s*kg,?\s*luz\b", raw_norm):
+        return True
+    m = re.search(r"\b1\s*kg\s*[-–=]\s*(\d+[.,]\d{2})", raw_norm)
+    if m and _close(float(m.group(1).replace(",", ".")), promo, 0.001) and not _pack_size_kg(strip_accents(name)):
+        return True
+    if classify(name) not in _LOOSE_KINDS and not _LOOSE_NAME_RE.search(strip_accents(name)):
+        return bool(re.match(r"\s*/\s*1\s*kg\b", raw_norm)) and "szt" not in raw_norm      # metka POLOmarketu "/ 1 kg"
+    if "mrozon" in raw_norm or "mrozon" in strip_accents(name):
+        return False
+    # Opis sklejony z sąsiednim kafelkiem bywa z cudzym "opak.", więc własne "zł/kg" jest ważniejsze
+    return bool(_PER_KG_TAG_RE.search(raw_norm)) or not _PACKED_RE.search(raw_norm)
+
+
+def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Optional[float],
+                         unit_info: str = "") -> Optional[float]:
     """Cena za kg towaru sprzedawanego na wagę, albo None dla towaru pakowanego.
 
     Gazetki podają takie ceny na dwa sposoby:
@@ -102,8 +131,7 @@ def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Opt
 
     if size is not None and _close(size, 0.1, 0.01):
         # Świeże mięso i ryby nie bywają w paczkach po 100 g: "Sandacz, filet 100 g 6,49" to cena z lady
-        from extractor.taxonomy import classify
-        per_100g_offer = (loose or bool(PER_100G_RE.search(raw_text or ""))
+            per_100g_offer = (loose or bool(PER_100G_RE.search(raw_text or ""))
                           or bool(re.search(r"cena\s*za\s*100\s*g", norm))
                           or classify(name) in ("mieso", "ryby"))
     else:
@@ -114,6 +142,19 @@ def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Opt
             return round(unit_price, 2)
         return round(promo * 10, 2)
 
+    if size is None:
+        if re.search(r"\bcena za (?:1 )?kg\b", raw_norm):                 # Aldi: "Gruszki Konferencja; cena za kg"
+            return round(promo, 2)
+        if classify(name) in _LOOSE_KINDS and not re.search(r"\d\s*(?:g|szt)\b|opak", raw_norm):
+            per_kg = [float(p.replace(",", ".")) for p in re.findall(r"(\d+[.,]\d{2})\s*z\w\s*/\s*kg", raw_norm)]
+            if any(_close(p, promo * 10, 0.011) for p in per_kg):
+                return round(promo * 10, 2)                               # "Filet z karpia 59,90 zł/kg" za 5,99 zł
+            if any(promo <= p <= promo * 2.5 for p in per_kg):
+                return round(promo, 2)                                    # "Szynka cygańska, cena regularna: 34,99 zł/kg"
+    one_kg = size == 1.0 or (size is None and bool(_ONE_KG_RE.search(f"{unit_info} {raw_norm}"))
+                             and _pack_size_kg(unit_info or "") in (None, 1.0))
+    if one_kg and _loose_kilogram(name, raw_norm, promo):
+        return round(promo, 2)
     if size is not None and not (loose and size == 1.0):
         return None                                      # towar pakowany: "Margaryna, 1 kg", "Masło 200 g"
     if loose:
@@ -126,6 +167,41 @@ def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Opt
         if per100 > 0 and _close(per100 * 10, promo, 0.12):
             return round(promo, 2)                       # cena za kg z przeliczeniem "1,50 zł/100 g"
     return None
+
+
+# Liczbę sztuk podaną tylko w opisie ("JAJA EKOLOGICZNE" / "10 szt.") bierzemy przy towarze liczonym na sztuki
+_COUNTED_RE = re.compile(r"\bjaj|papier\w* toal|recznik\w* pap|kapsulk|tabletk|chustecz|podpask|tampon|wkladk|pieluch|pielusz"
+                         r"|pampers|bulk[ai]\b|bulecz|kajzerk|worki|szczoteczk|saszet")
+_PRINTED_UNIT_RE = re.compile(r"(?:1\s*(kg|l|1)\s*=\s*(\d+[.,]\d{2}))|(?:(\d+[.,]\d{2})\s*z\w?\s*/\s*(kg|l)\b)", re.I)
+
+
+def pack_size(name: str, unit_info: str, raw_text: str, promo: float) -> Tuple[str, float, Optional[int]]:
+    """(jednostka, wielkość opakowania, ile sztuk w opakowaniu): 'Heineken 6 x 500 ml' → ('l', 3.0, 6)."""
+    unit, qty = extract_unit_and_quantity(f"{name} {unit_info}")
+    if unit == "szt.":
+        # Żabka, POLOmarket: gramatura tylko w opisie — "Pomidorki" / "1 opak. - 250 g"
+        packed = re.match(r".{0,90}?\b1 ?opak\.?\s*-\s*(\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l))\b", raw_text or "", re.I | re.S)
+        if packed:
+            unit, qty = extract_unit_and_quantity(packed.group(1))
+    count = pack_count(name)
+    if count is None and _COUNTED_RE.search(strip_accents(name)):
+        count = pack_count(raw_text)
+        # Bułki są na sztuki, więc "4 szt." obok to raczej próg promocji niż zawartość opakowania
+        if count and re.search(r"\bbul|kajzerk", strip_accents(name)) and "opak" not in raw_text.lower():
+            count = None
+    if classify(name) == "jaja" and not (count and 4 <= count <= 60):
+        count = None                                     # "6 szt." z limitu albo sąsiedniego kafelka
+    if unit in ("kg", "l"):
+        # "4-pak piwa 500 ml" za 3,48 zł: cena bywa za jedną puszkę — rozstrzyga wydrukowana cena za litr
+        printed = [float((a or b).replace(",", ".")) for _, a, b, _ in _PRINTED_UNIT_RE.findall(raw_text or "")]
+        if count and printed and not any(_close(promo / qty, p, 0.03) for p in printed) \
+                and any(_close(promo * count / qty, p, 0.03) for p in printed):
+            qty, count = qty / count, None
+        if qty < 0.01:
+            return "szt.", 1.0, count                    # "Lody 2,5 g" — śmieć z OCR, nie gramatura
+    elif count:
+        qty = float(count)
+    return unit, qty, count
 
 
 class DealParser:
@@ -164,16 +240,21 @@ class DealParser:
         raw_text = raw_data.get("raw_text", f"{name} {promo_price} zł {raw_data.get('conditions', '')}")
         conditions = raw_data.get("conditions") or detect_conditions(raw_text)
 
-        unit, qty = extract_unit_and_quantity(name + " " + raw_data.get("unit_info", ""))
+        deposit = detect_deposit(raw_text)
+        if deposit and classify(name) in ("napoje", "alkohol", "nabial", "kawa_herbata", None):
+            # Kaucję płaci się przy kasie i dostaje z powrotem — pokazujemy ją, ale nie wliczamy do ceny
+            conditions = f"{conditions}, {deposit}" if conditions else deposit
+
+        unit, qty, count = pack_size(name, raw_data.get("unit_info") or "", raw_text, promo_price)
         unit_price = raw_data.get("unit_price")
         if unit_price is None and qty > 0 and unit in ["kg", "l"]:
             unit_price = round(promo_price / qty, 2)
 
         # "Płat z karpia; 19,80 zł/kg" za 1,98 zł — parser gazetki potwierdził cenę za 100 g rachunkiem
         per_kg = (round(unit_price, 2) if raw_data.get("per_100g") and unit_price
-                  else sold_by_weight_price(name, raw_text, promo_price, unit_price))
+                  else sold_by_weight_price(name, raw_text, promo_price, unit_price, raw_data.get("unit_info") or ""))
         if per_kg is not None:
-            unit, unit_price = "kg", per_kg
+            unit, unit_price, count = "kg", per_kg, None
         # "Pomidory malinowe na wagę 1,70 zł/100 g" -> cena za 100 g nie jest częścią nazwy
         name = PER_100G_IN_NAME_RE.sub("", name).strip(" ,") or name
 
@@ -206,6 +287,7 @@ class DealParser:
             image_url=image_url,
             raw_text=raw_text,
             sold_by_weight=per_kg is not None,
+            pack_count=count,
             source_box=raw_data.get("box"),
         )
 

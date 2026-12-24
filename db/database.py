@@ -180,7 +180,8 @@ class Database:
                 )
             """)
 
-            for column in ("is_promo INTEGER DEFAULT 1", "sold_by_weight INTEGER DEFAULT 0", "source_box TEXT"):
+            for column in ("is_promo INTEGER DEFAULT 1", "sold_by_weight INTEGER DEFAULT 0", "source_box TEXT",
+                           "pack_count INTEGER"):
                 try:
                     cur.execute(f"ALTER TABLE product_deals ADD COLUMN {column}")
                 except Exception:
@@ -315,8 +316,8 @@ class Database:
                         id, leaflet_id, store, name, normalized_name, category,
                         brand, promo_price, regular_price, discount_percent,
                         unit, unit_price, conditions, valid_from, valid_to,
-                        page_number, image_url, raw_text, is_promo, sold_by_weight, source_box
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        page_number, image_url, raw_text, is_promo, sold_by_weight, source_box, pack_count
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     deal.id,
                     deal.leaflet_id,
@@ -339,6 +340,7 @@ class Database:
                     1 if deal.is_promo else 0,
                     1 if deal.sold_by_weight else 0,
                     deal.source_box,
+                    deal.pack_count,
                 ))
 
                 cur.execute("DELETE FROM deals_fts WHERE id = ?", (deal.id,))
@@ -926,4 +928,5 @@ class Database:
             is_promo=bool(r["is_promo"]) if "is_promo" in r.keys() else True,
             sold_by_weight=bool(r["sold_by_weight"]) if "sold_by_weight" in r.keys() else False,
             source_box=r["source_box"] if "source_box" in r.keys() else None,
+            pack_count=r["pack_count"] if "pack_count" in r.keys() else None,
         )

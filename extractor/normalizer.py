@@ -57,11 +57,42 @@ def parse_price(price_str: str) -> Optional[float]:
 UNIT_PRICE_FRAGMENT_RE = re.compile(r"\)?\d*[,.]?\d+\s*z[łl1]\s*/\s*(?:\d+\s*)?(?:kg|g|l|ml)\b")
 
 
+# "6 x 500 ml", "4x100g", "4 szt. x 85 g", "3*50 g"
+MULTIPACK_RE = re.compile(r"(?<![\d,.])(\d{1,3})\s*(?:szt\.?|torebek|saszetek)?\s*(?:[x×]\s*|\*(?=\d))(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b", re.I)
+# "4-pak 500 ml", "4-pak PIWO … 500 ml" — przy napojach podana jest pojemność jednej puszki
+N_PACK_RE = re.compile(r"(?<!\d)(\d{1,2})\s*-?\s*pak\b", re.I)
+# "A8x150l" (rolki x listki), "worki 35l", "11-17kg" (waga dziecka) — to nie litry i kilogramy
+PAPER_RE = re.compile(r"papier\w* toal|r[eę]cznik\w* pap|chusteczk|serwetk|\bworki na [sś]mieci", re.I)
+NAPPY_RE = re.compile(r"pieluch|pielusz|pampers|pants|huggies", re.I)
+_TO_BASE = {"kg": ("kg", 1.0), "g": ("kg", 0.001), "l": ("l", 1.0), "cl": ("l", 0.01), "ml": ("l", 0.001)}
+
+
+def multipack(text: str) -> Optional[Tuple[int, str, float]]:
+    """'Heineken 6 x 500 ml' → (6, 'l', 0.5); None, gdy to nie wielopak."""
+    if PAPER_RE.search(text):
+        return None
+    m = MULTIPACK_RE.search(text)
+    if not m or int(m.group(1)) < 2:
+        return None
+    unit, factor = _TO_BASE[m.group(3).lower()]
+    size = float(m.group(2).replace(",", ".")) * factor
+    if unit == "l" and size >= 10:
+        size /= 10                      # "6x15L" — OCR zgubił przecinek z "6 x 1,5 L"
+    return int(m.group(1)), unit, size
+
+
 def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
-    """Wyciąga jednostkę i ilość z nazwy produktu (np. '1kg', '500g', '1.5l', '10 szt')."""
+    """Wyciąga jednostkę i ilość z nazwy produktu (np. '1kg', '500g', '6 x 1.5l', '10 szt')."""
     if not text:
         return ("szt.", 1.0)
-    
+
+    if PAPER_RE.search(text) or NAPPY_RE.search(text):
+        count = pack_count(text)
+        return ("szt.", float(count or 1))
+    multi = multipack(text)
+    if multi:
+        count, unit, size = multi
+        return (unit, round(count * size, 4))
     # Ceny jednostkowe ("1,70 zł/100 g", "12,59 zł/kg") nie są gramaturą opakowania
     text_lower = UNIT_PRICE_FRAGMENT_RE.sub(" ", text.lower())
 
@@ -71,9 +102,9 @@ def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
         qty = float(kg_match.group(1).replace(",", "."))
         return ("kg", qty)
 
-    g_match = re.search(r"(\d+)\s*g\b", text_lower)
+    g_match = re.search(r"(?<![\d,.])(\d+(?:[.,]\d+)?)\s*g\b", text_lower)
     if g_match:
-        qty = float(g_match.group(1)) / 1000.0
+        qty = float(g_match.group(1).replace(",", ".")) / 1000.0
         return ("kg", qty)
 
     # Objętość w l lub ml
@@ -81,11 +112,15 @@ def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
     l_match = re.search(r"(\d+(?:[.,]\d+)?)\s*l\b", text_lower) or re.search(r"(\d+(?:[.,]\d+)?)\s*I\b", text)
     if l_match:
         qty = float(l_match.group(1).replace(",", "."))
-        return ("l", qty)
+        n_pack = N_PACK_RE.search(text_lower)
+        return ("l", qty * int(n_pack.group(1)) if n_pack and qty < 1 else qty)
 
     ml_match = re.search(r"(\d+)\s*ml\b", text_lower)
     if ml_match:
         qty = float(ml_match.group(1)) / 1000.0
+        n_pack = N_PACK_RE.search(text_lower)
+        if n_pack:
+            qty *= int(n_pack.group(1))
         return ("l", qty)
 
     # Dino: "Filet nacinany z karpia kg" — towar na wagę, cena za 1 kg
@@ -93,12 +128,43 @@ def extract_unit_and_quantity(text: str) -> Tuple[str, float]:
         return ("kg", 1.0)
 
     # Sztuki / jaja
-    szt_match = re.search(r"(\d+)\s*(?:szt|sztuk|jaj|opak)\b", text_lower)
-    if szt_match:
-        qty = float(szt_match.group(1))
-        return ("szt.", qty)
+    return ("szt.", float(pack_count(text) or 1))
 
-    return ("szt.", 1.0)
+
+# Liczby sztuk, które nie są zawartością opakowania: limity, progi promocji, ceny za sztukę, zakresy
+_NOT_COUNT_RE = re.compile(
+    r"limit\w*[^\d]{0,40}\d+\s*\w+|(?:przy\s+)?z?a?[kr]up\w*\s*(?:min\.?\s*)?\d+\s*(?:szt|opak)\w*\.?|wielokrotno\S+\s+\d+\s*\w+"
+    r"|\d+[,.]\d{2}\s*(?:z\S{1,2})?\s*/\s*\w+|\bza\s+\d+\s*szt\w*|\b\d+\s*szt\w*\.?\s*[-–=:]\s*[(€]?\d+[,.]\d{2}"
+    r"|\b1\s*(?:opak|szt|rolk)\w*\.?|\d+\s*-\s*\d+\s*szt", re.I)
+_COUNT_RE = re.compile(
+    r"(?<![\d,.\-–x])(\d{1,3})\s*(?:szt|jaj|role?k|rolki|tabl|kaps|saszet|toreb)\w*", re.I)
+# Dino: "Papier toalet. A8x150l" — 8 rolek; POLOmarket: "1 opak. - 4x 70 g" (także z nieczytelną jednostką)
+_ROLLS_RE = re.compile(r"(?:\ba|opak\.?\s*-\s*)(\d{1,2})\s*x\s*\d+", re.I)
+
+
+def pack_count(text: str) -> Optional[int]:
+    """Ile sztuk jest w opakowaniu: 'Jaja 10 szt.' → 10, '16 rolek' → 16, 'Heineken 6 x 500 ml' → 6; None = nie wiadomo."""
+    m = _ROLLS_RE.search(text)
+    if m:
+        return int(m.group(1))
+    multi = multipack(text)
+    if multi:
+        count, unit, size = multi
+        return count if unit == "l" or size >= 0.03 else None     # "20 x 2 g" to herbata, a nie 20 sztuk
+    m = _COUNT_RE.search(_NOT_COUNT_RE.sub(" ; ", re.sub(r"makaron\w* \d+ jaj", "makaron", text, flags=re.I)))
+    if m and int(m.group(1)) > 1:
+        return int(m.group(1))
+    m = N_PACK_RE.search(text)
+    return int(m.group(1)) if m and int(m.group(1)) > 1 else None
+
+
+def detect_deposit(text: str) -> Optional[str]:
+    """Kaucja za butelkę lub puszkę, doliczana przy kasie: '+ kaucja 0,50 zł' albo '+ kaucja'."""
+    norm = strip_accents(text or "")
+    m = re.search(r"\+\s*kaucj\w*(?:\s*(\d+[,.]\d{2}))?", norm)
+    if m:
+        return "+ kaucja" + (f" {m.group(1).replace('.', ',')} zł" if m.group(1) else "")
+    return "+ kaucja" if re.search(r"bez kaucji|nie zawiera\w* kaucji", norm) else None
 
 
 def detect_category(name: str) -> str:
