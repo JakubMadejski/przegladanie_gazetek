@@ -288,13 +288,23 @@
     body.shopping #results { padding-top: 22px; }
     .shop-progress { height: 8px; background: #ecebe6; border-radius: 99px; overflow: hidden; margin: 8px 0 18px; }
     .shop-progress span { display: block; height: 100%; background: var(--brand); transition: width .2s; }
-    .tick { display: grid; grid-template-columns: 30px 1fr auto; gap: 4px 12px; align-items: center; padding: 13px 16px; border-top: 1px solid var(--line); cursor: pointer; }
+    .tick { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 13px 16px; border-top: 1px solid var(--line); cursor: pointer; }
     .tick input { width: 24px; height: 24px; accent-color: var(--brand); margin: 0; grid-row: span 2; }
-    .tick .tl { font-weight: 650; font-size: 16px; }
+    .tick .tl { font-weight: 650; font-size: 16px; overflow-wrap: anywhere; }
     .tick .tp { grid-column: 2; font-size: 13px; color: var(--ink-3); }
     .tick .tr { grid-row: 1 / span 2; grid-column: 3; font-weight: 700; text-align: right; }
     .tick.done .tl, .tick.done .tp, .tick.done .tr { text-decoration: line-through; color: var(--ink-3); }
     .tick .tn { color: #a1261a; font-weight: 600; }
+    .own-row { display: flex; align-items: center; border-top: 1px solid var(--line); padding-right: 12px; }
+    .own-row .tick { flex: 1; min-width: 0; border-top: 0; }
+    .own-row .icon-btn { width: 40px; height: 40px; }
+    .own-form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+    .own-form .input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; font-size: 16px; }
+    .own-form .btn { width: auto; height: 46px; padding: 0 16px; }
+    .sync { position: relative; margin: 0 0 14px; padding-left: 16px; font-size: 13.5px; color: var(--ink-2); }
+    .sync::before { content: ""; position: absolute; left: 0; top: .5em; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+    .sync.on::before { background: var(--brand); }
+    .sync.off::before { background: #c77700; }
     details.hidden-list { margin-top: 18px; }
     details.hidden-list .row .conds { color: var(--ink-3); }
     /* obserwowane */
@@ -1738,7 +1748,7 @@
         const data = await serverJson('/api/lists', withJson('POST', phonePayload()));
         $('phoneBody').innerHTML = data.url ? `
           <div class="qr">${data.qr_svg}</div>
-          <p>Zeskanuj aparatem telefonu (ta sama sieć Wi-Fi). Na liście odhaczysz kupione produkty, sklep po sklepie.</p>
+          <p>Zeskanuj aparatem telefonu (ta sama sieć Wi-Fi). Na liście odhaczysz kupione produkty, sklep po sklepie. Ten sam kod mogą zeskanować inni domownicy: lista jest wspólna.</p>
           <div class="purl"><input readonly value="${esc(data.url)}" aria-label="Link do listy"><button type="button" data-copy="${esc(data.url)}">Kopiuj</button></div>` : `
           <p>Ten serwer działa tylko na tym komputerze, więc telefon go nie zobaczy.</p>
           <p>Uruchom go poleceniem <code>python -m cli.main serwer</code> i kliknij jeszcze raz.</p>
@@ -1896,7 +1906,7 @@
     }
 
     // Lista otwarta na telefonie zostaje w jego pamięci: w sklepie domowy serwer jest niedostępny.
-    // Zapisana lista nigdy się nie zmienia, więc kopia z telefonu jest zawsze aktualna.
+    // Zapisany plan nigdy się nie zmienia, więc kopia z telefonu jest zawsze aktualna (odhaczenia: „Wspólna lista” niżej).
     const phoneListKey = (id) => `lista-tel:${id}`;
     function storedPhoneList(id) {
       try { return JSON.parse(localStorage.getItem(phoneListKey(id)) || 'null')?.data || null; } catch (e) { return null; }
@@ -1915,12 +1925,12 @@
     async function runShoppingList(id) {
       document.body.classList.add('shopping');
       const stored = storedPhoneList(id);
-      if (stored) { drawShoppingList(id, stored); return; }
+      if (stored) { openPhoneList(id, stored); return; }
       swap($('resultsInner'), skeleton(3));
       try {
         const data = await serverJson(`/api/lists/${encodeURIComponent(id)}`);
         storePhoneList(id, data);
-        drawShoppingList(id, data);
+        openPhoneList(id, data);
       } catch (err) {
         swap($('resultsInner'), `<div class="card empty"><h3>Nie udało się otworzyć listy</h3><p>${esc(err.message)}</p>${err.status === 404 ? '' : `
           <p>Listę trzeba raz otworzyć w domu, w tej samej sieci Wi-Fi co komputer. Potem działa też w sklepie, bez zasięgu.</p>
@@ -1928,52 +1938,243 @@
         announce(`Nie udało się otworzyć listy. ${err.message}`);
       }
     }
-    function drawShoppingList(id, data) {
-      const key = `zakupy:${id}`;
-      let ticked = [];
-      try { ticked = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { /* brak dostępu do pamięci */ }
-      const done = new Set(ticked);
-      drawTicks(id, data, key, done);
+
+    // ---------- Wspólna lista: odhaczenia i dopisane pozycje ----------
+    // Telefon trzyma ostatni stan z serwera (known) i swoje niewysłane zmiany (queue: najwyżej jedna na pozycję).
+    // W sklepie domowy serwer jest zwykle nieosiągalny, więc kolejka czeka w telefonie i wychodzi, gdy lista jest
+    // na ekranie, a serwer znów odpowiada. Wysyłamy tylko pozycje zmienione na tym telefonie, nigdy całą listę.
+    const POLL_S = 5, POLL_MAX_S = 60, CHANGES_MAX = 200;   // CHANGES_MAX: jak LIST_CHANGES_MAX w api/validation.py
+    let phone = null;
+    const phoneShown = () => phone && document.body.classList.contains('shopping');
+    // crypto.randomUUID działa tylko przez HTTPS
+    const randomId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+    // Stan zawsze czytamy z pamięci telefonu: ta sama lista może być otwarta w dwóch kartach
+    function phoneState() {
+      if (!phone.memoryOnly) {
+        try {
+          const saved = JSON.parse(localStorage.getItem(`zakupy:${phone.id}`) || 'null');
+          if (Array.isArray(saved)) {   // sprzed wspólnej listy: same klucze odhaczonych, serwer ich jeszcze nie zna
+            phone.state = { known: { done: [], own: [] }, queue: Object.fromEntries(saved.map(k => [k, { id: randomId(), done: true }])) };
+            savePhoneState();
+          } else if (saved?.known && saved.queue) phone.state = saved;
+        } catch (e) { /* brak dostępu do pamięci: zostaje stan z tej strony */ }
+      }
+      return phone.state;
     }
-    function drawTicks(id, data, key, done) {
-      const all = [];
-      const row = (k, label, product, price, extra) => { all.push(k); return `
-        <label class="tick ${done.has(k) ? 'done' : ''}">
-          <input type="checkbox" data-tick="${esc(k)}" ${done.has(k) ? 'checked' : ''}>
+    function savePhoneState() {
+      try {
+        localStorage.setItem(`zakupy:${phone.id}`, JSON.stringify(phone.state));
+        phone.memoryOnly = false;
+      } catch (e) { phone.memoryOnly = true; }   // tryb prywatny albo brak miejsca
+    }
+    function phoneView() {
+      const { known, queue } = phoneState();
+      const done = new Set(known.done), own = known.own.filter(o => !queue[o.key]?.removed);
+      for (const [key, c] of Object.entries(queue)) {
+        if (c.label && !c.removed && !own.some(o => o.key === key)) own.push({ key, label: c.label });
+        if (c.done === true) done.add(key);
+        else if (c.done === false) done.delete(key);
+      }
+      return { done, own };
+    }
+    // Zmiana czeka w kolejce, dopóki serwer jej nie potwierdzi. Odhaczone i zaraz odznaczone bez zasięgu to brak zmiany:
+    // wysłane później skasowałoby odhaczenie kogoś innego. (tried: mogła już dotrzeć, więc cofnięcie też trzeba wysłać)
+    function queueChange(key, change) {
+      const state = phoneState(), before = state.queue[key], next = { ...before, ...change, id: randomId() };
+      const nothing = next.label ? next.removed : !next.removed && next.done === state.known.done.includes(key);
+      if (nothing && !before?.tried) delete state.queue[key];
+      else state.queue[key] = next;
+      savePhoneState();
+    }
+    function phoneChanged() {
+      drawPhone();
+      if (phone.online !== false) syncPhone(true);   // bez połączenia próbuje zegar, nie każde dotknięcie
+    }
+
+    // now: zaraz po odhaczeniu wysyłamy także wtedy, gdy ktoś już gasi ekran
+    async function syncPhone(now = false) {
+      const p = phone;
+      clearTimeout(p.timer);
+      if (p.busy) { p.again = true; return; }
+      if (document.hidden && !now) return;   // wznowi visibilitychange
+      p.busy = true;
+      p.again = false;
+      const sent = Object.entries(phoneState().queue).slice(0, CHANGES_MAX);
+      if (sent.length) { sent.forEach(([, c]) => { c.tried = true; }); savePhoneState(); }
+      const slow = setTimeout(() => { p.slow = true; if (phone === p) drawSync(); }, 1500);
+      let got = null, error = null;
+      try {
+        const body = sent.length ? withJson('POST', { changes: sent.map(([key, { id, done, label, removed }]) => ({ id, key, done, label, removed })) })
+          : { cache: 'no-store' };
+        got = await serverJson(`/api/lists/${encodeURIComponent(p.id)}/state`, body, 8);
+        // W obcej sieci pod tym samym adresem może odpowiadać coś innego
+        if (!Array.isArray(got.done) || !Array.isArray(got.own)) throw new Error('To nie jest odpowiedź GazetkoAgent.');
+      } catch (err) { error = err; }
+      clearTimeout(slow);
+      p.busy = p.slow = false;
+      if (phone !== p || !phoneShown()) return;
+      const was = p.online;
+      p.online = !error;
+      p.gone = error?.status === 404 && error.message.startsWith('Nie ma takiej listy');
+      p.refused = !p.gone && [400, 403, 413, 421, 422, 500].includes(error?.status) ? error.message : '';
+      if (error) {
+        p.fails++;
+        drawPhone();
+        if (was !== false) announce($('syncText').textContent);
+        if (!p.gone) p.timer = setTimeout(syncPhone, Math.min(POLL_MAX_S, POLL_S * 2 ** p.fails) * 1000);
+        return;
+      }
+      p.fails = 0;
+      const before = phoneView(), state = phoneState(), first = !state.at, rejected = got.rejected || [];
+      for (const [key, c] of sent) if (state.queue[key]?.id === c.id) delete state.queue[key];   // zmienione w trakcie zostają
+      state.known = { done: got.done, own: got.own };
+      state.at = Date.now();
+      savePhoneState();
+      drawPhone();
+      const news = first ? '' : othersNews(before, phoneView(), new Set(rejected.map(r => r.key)));
+      if (rejected.length) toast(`Nie dopisano: ${rejected.map(r => sent.find(([k]) => k === r.key)?.[1].label).join(', ')}. ${rejected[0].message}`);
+      else if (was === false || news) announce(`${was === false ? 'Znów jest połączenie z serwerem. ' : ''}${news}`);
+      if (p.again || Object.keys(state.queue).length) syncPhone(true);
+      else p.timer = setTimeout(syncPhone, POLL_S * 1000);
+    }
+    // Co zmienili inni (dla czytnika ekranu): nazwa przy jednej zmianie, przy większej liczbie tylko ile ich było
+    function othersNews(before, after, skip) {
+      const label = (view, key) => view.own.find(o => o.key === key)?.label || phone.labels[key];
+      const has = (view, key) => view.own.some(o => o.key === key), out = [];
+      for (const o of after.own) if (!has(before, o.key)) out.push(`dopisano ${o.label}`);
+      for (const o of before.own) if (!has(after, o.key) && !skip.has(o.key)) out.push(`usunięto ${o.label}`);
+      for (const key of [...Object.keys(phone.labels), ...after.own.map(o => o.key)]) {
+        if (before.done.has(key) !== after.done.has(key)) out.push(`${after.done.has(key) ? 'w koszyku' : 'odznaczono'} ${label(after, key)}`);
+      }
+      return !out.length ? '' : `Na innym telefonie: ${out.length === 1 ? out[0] : `${out.length} ${plural(out.length, 'zmiana', 'zmiany', 'zmian')} na liście`}.`;
+    }
+
+    const tickRow = (key, label, product = '', price = null, extra = '') => `
+        <label class="tick">
+          <input type="checkbox" data-tick="${esc(key)}">
           <span class="tl">${esc(label)}</span>
           <span class="tr num">${price != null ? money(price) : ''}</span>
-          <span class="tp">${esc(product || '')}${extra || ''}</span>
-        </label>`; };
-      const cards = (data.stores || []).map((st, si) => `
+          <span class="tp">${esc(product || '')}${extra}</span>
+        </label>`;
+    // Plan rysujemy raz; potem zmieniają się tylko odhaczenia, dopisane pozycje i stan połączenia.
+    // Dzięki temu cudze zmiany nie kasują wpisywanego właśnie tekstu ani fokusu.
+    function openPhoneList(id, data) {
+      if (phone) clearTimeout(phone.timer);
+      phone = { id, labels: {}, online: null, fails: 0, state: { known: { done: [], own: [] }, queue: {} } };
+      const row = (key, label, ...rest) => { phone.labels[key] = label; return tickRow(key, label, ...rest); };
+      const cards = (data.stores || []).map((st, si) => {
+        const items = st.items || [];
+        return `
         <section class="card trip">
           <div class="trip-head"><span class="name">${storeDot(st.store)}${esc(st.store)}</span>
-            <span class="cnt">${st.items.length} ${plural(st.items.length, 'produkt', 'produkty', 'produktów')}</span><span class="sum num">${money(st.total)}</span></div>
-          ${st.items.map((it, ii) => row(`${si}:${ii}`, it.label, it.product, it.price,
+            <span class="cnt">${items.length} ${plural(items.length, 'produkt', 'produkty', 'produktów')}</span><span class="sum num">${money(st.total)}</span></div>
+          ${items.map((it, ii) => row(it.key || `${si}:${ii}`, it.label, it.product, it.price,   // starsza kopia listy nie ma kluczy
             (it.amount ? ` · ${esc(it.amount)}` : '') + (it.conditions ? ` · ${esc(it.conditions)}` : '') + (it.note ? ` · <span class="tn">${esc(it.note)}</span>` : ''))).join('')}
-        </section>`).join('');
+        </section>`;
+      }).join('');
       const anywhere = (data.anywhere || []).length ? `
         <section class="card trip"><div class="trip-head"><span class="name">Gdziekolwiek</span><span class="cnt">bez promocji w gazetkach</span></div>
-          ${data.anywhere.map((a, i) => row(`any:${i}`, a, '', null, '')).join('')}</section>` : '';
-      const n = all.filter(k => done.has(k)).length;
+          ${data.anywhere.map((a, i) => row(data.anywhere_keys?.[i] || `any:${i}`, a)).join('')}</section>` : '';
       swap($('resultsInner'), `
-        <div class="results-head"><div><h2>${esc(data.title)}</h2><p>${n} z ${all.length} w koszyku</p></div>
+        <div class="results-head"><div><h2>${esc(data.title)}</h2><p id="tickCount"></p></div>
           <button class="btn btn-ghost" type="button" id="tickReset">Odznacz wszystko</button></div>
-        <div class="shop-progress"><span style="width:${all.length ? Math.round(100 * n / all.length) : 0}%"></span></div>
+        <div class="shop-progress"><span id="tickBar"></span></div>
+        <p class="sync" id="sync"><span id="syncText"></span> <button class="link" type="button" id="syncNow">Spróbuj teraz</button></p>
         ${cards}${anywhere}
-        ${storedPhoneList(id) ? '<p class="hint" style="text-align:center;margin:18px 0 0">Lista jest zapisana w tym urządzeniu — ten sam link otworzysz też w sklepie bez zasięgu.</p>' : ''}
+        <section class="card trip"><div class="trip-head"><h3 class="name" style="margin:0">Dopisane</h3><span class="cnt" id="ownCount"></span></div>
+          <div id="ownRows"></div>
+          <form class="own-form" id="ownForm">
+            <input class="input" id="ownInput" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="Dopisz do listy" placeholder="np. baterie AA">
+            <button class="btn" type="submit">+ Dopisz</button>
+          </form></section>
+        <p class="hint" style="margin:18px 4px 0">Lista jest wspólna dla wszystkich, którzy mają ten link. Telefony wymieniają się zmianami, gdy lista jest na ekranie i jest połączenie z domowym serwerem. <span id="phoneKept"></span></p>
         <p style="text-align:center;margin-top:18px"><a href="/">← Porównywarka promocji</a></p>`);
       $('resultsInner').onchange = (e) => {
-        const k = e.target.dataset.tick;
-        if (!k) return;
-        e.target.checked ? done.add(k) : done.delete(k);
-        try { localStorage.setItem(key, JSON.stringify([...done])); } catch (e2) { /* tryb prywatny */ }
-        drawTicks(id, data, key, done);
+        if (!e.target.dataset.tick) return;
+        queueChange(e.target.dataset.tick, { done: e.target.checked });
+        phoneChanged();
       };
-      $('tickReset').onclick = () => {
-        try { localStorage.removeItem(key); } catch (e2) { /* tryb prywatny */ }
-        drawTicks(id, data, key, new Set());
+      $('ownRows').onclick = (e) => {
+        const key = e.target.closest('[data-own-del]')?.dataset.ownDel;
+        if (key) removeOwn(key);
       };
+      $('ownForm').onsubmit = (e) => {
+        e.preventDefault();
+        const label = $('ownInput').value.replace(/\s+/g, ' ').trim();
+        if (label && phoneView().own.some(o => o.label.toLowerCase() === label.toLowerCase())) toast(`„${label}” już jest na liście.`);
+        else if (label) { addOwn(label); announce(`Dopisano: ${label}.`); }
+        $('ownInput').value = '';
+        $('ownInput').focus();
+      };
+      $('syncNow').onclick = wakePhone;
+      $('tickReset').onclick = resetTicks;
+      phoneState();
+      savePhoneState();   // od razu wiadomo, czy przeglądarka pozwala coś zapamiętać
+      drawPhone();
+      syncPhone();
     }
+    function addOwn(label, done) {
+      queueChange(`own:${randomId()}`, { label, ...(done ? { done } : {}) });
+      phoneChanged();
+    }
+    function removeOwn(key) {
+      const { own, done } = phoneView(), label = own.find(o => o.key === key)?.label;
+      queueChange(key, { removed: true });
+      phoneChanged();
+      if (label) toast(`Usunięto „${label}”.`, 'Cofnij', () => addOwn(label, done.has(key)));
+    }
+    // Odznaczamy tylko to, co widać: czego ten telefon jeszcze nie zna, zostaje w koszyku
+    function resetTicks() {
+      const keys = [...document.querySelectorAll('#resultsInner [data-tick]:checked')].map(x => x.dataset.tick), n = keys.length;
+      if (!n) { toast('Nic nie jest odhaczone.'); return; }
+      const later = phone.online === false ? '\nTeraz nie ma połączenia: inni zobaczą to, gdy ten telefon znów połączy się z serwerem.' : '';
+      if (!confirm(`Odznaczyć wszystko (${n} ${plural(n, 'pozycję', 'pozycje', 'pozycji')})?\n\nOdhaczenia znikną na wszystkich telefonach z tą listą.${later}`)) return;
+      keys.forEach(key => queueChange(key, { done: false }));
+      phoneChanged();
+      announce('Odznaczono wszystko.');
+    }
+
+    function drawPhone() {
+      const { done, own } = phoneView();
+      const rows = own.map(o => `<div class="own-row">${tickRow(o.key, o.label)}<button class="icon-btn" type="button" data-own-del="${esc(o.key)}" aria-label="Usuń z listy: ${esc(o.label)}" title="Usuń z listy">✕</button></div>`).join('');
+      if (phone.rows !== rows) { swap($('ownRows'), rows); phone.rows = rows; }
+      $('ownCount').textContent = own.length ? `${own.length} ${plural(own.length, 'pozycja', 'pozycje', 'pozycji')}` : 'czego nie ma w planie';
+      const ticks = [...document.querySelectorAll('#resultsInner [data-tick]')];
+      for (const box of ticks) {
+        box.checked = done.has(box.dataset.tick);
+        box.closest('.tick').classList.toggle('done', box.checked);
+      }
+      const n = ticks.filter(x => x.checked).length;
+      $('tickCount').textContent = `${n} z ${ticks.length} w koszyku`;
+      $('tickBar').style.width = `${ticks.length ? Math.round(100 * n / ticks.length) : 0}%`;
+      $('phoneKept').textContent = phone.memoryOnly || !storedPhoneList(phone.id)
+        ? 'Ta przeglądarka nie pozwala zapamiętać listy, więc nie zamykaj strony przed wyjściem do sklepu.'
+        : 'W sklepie bez połączenia lista też działa: zmiany zostają w telefonie i wyślą się, gdy otworzysz ją znowu w domu.';
+      drawSync();
+    }
+    function drawSync() {
+      const { queue, at } = phoneState(), n = Object.keys(queue).length;
+      const time = at ? new Date(at).toLocaleString('pl-PL', { hour: '2-digit', minute: '2-digit',
+        ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'numeric' }) }) : '';
+      const waiting = `${n} ${plural(n, 'zmianę', 'zmiany', 'zmian')}`;
+      $('syncText').textContent = phone.gone ? 'Tej listy nie ma już na serwerze (listy znikają po 30 dniach). Odhaczenia zostają tylko w tym telefonie.'
+        : phone.refused ? `Serwer nie przyjął zmian: ${phone.refused}`
+        : phone.online === false ? `Bez połączenia – ${n ? `${waiting} wyślę później` : 'odhaczenia wyślę później'}.${time ? ` Zmiany innych: stan z ${time}.` : ''}`
+        : !time || (phone.online === null && phone.slow) ? 'Łączę z serwerem…'
+        : phone.slow && n ? `Wysyłam ${waiting}…`
+        : `Zsynchronizowano ${time}`;
+      $('sync').className = `sync ${phone.online === false ? 'off' : phone.online ? 'on' : ''}`;
+      $('syncNow').hidden = phone.online !== false;
+    }
+    function wakePhone() {
+      if (!phoneShown()) return;
+      phone.fails = 0;
+      syncPhone();
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wakePhone(); });
+    window.addEventListener('online', wakePhone);
+    window.addEventListener('storage', (e) => { if (phoneShown() && e.key === `zakupy:${phone.id}`) drawPhone(); });
 
     async function hideDeal(btn, viaKeyboard) {
       const ok = confirm(`Ukryć „${btn.dataset.hname}” (${btn.dataset.hinfo})?\n\nOferta zniknie z wyszukiwarki, planu i obserwowanych — także po następnej aktualizacji gazetek. Przywrócisz ją w zakładce „Obserwowane”.`);
