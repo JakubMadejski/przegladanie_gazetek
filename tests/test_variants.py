@@ -33,6 +33,13 @@ class TestOrdinaryProduct(Base):
         deals = [self.deal(L, n, 5.0) for n in names]
         return [d.name for d in split_variants(query, deals)[0]]
 
+    def test_variant_with_polish_letters_in_query(self):
+        from extractor.variants import read_query
+        for query, name in (("kapusta pekińska", "Kapusta pekińska 1kg"), ("kapusta włoska", "Kapusta włoska kg"),
+                            ("mąka żytnia", "Mąka żytnia typ 720 1 kg"), ("herbata miętowa", "Herbata miętowa Lipton")):
+            self.assertTrue(read_query(query).matches(name), query)
+        self.assertFalse(read_query("kapusta").matches("Kapusta pekińska 1kg"))
+
     def test_marked_variant_is_not_the_ordinary_product(self):
         cases = [
             ("mleko", "Mleko UHT 3,2% 1l", "Mleko odtłuszczone w proszku 400 g"),

@@ -188,9 +188,9 @@ def read_query(query: str) -> Wanted:
         return Wanted(query, "", frozenset(), frozenset(), frozenset(), kind, None, None)
     if not cut and plain == rest:
         base = query
-    noun = head_noun(base) or base
+    noun = _norm(head_noun(base) or base)
     head, marked = next(((h, rx) for h, rx in _MARKED if h.match(noun)), (None, None))
-    if marked and marked.search(base):
+    if marked and marked.search(_norm(base)):   # wzorce są bez polskich znaków: "pekińska" → "pekinska"
         marked = None   # "ser camembert" może być "pleśniowy"
     return Wanted(base, " ".join(cut), percents, sizes, frozenset(features), kind, head, marked)
 
