@@ -1,6 +1,7 @@
 from .store import StoreName, StoreInfo, STORE_METADATA
 from .leaflet import Leaflet
-from .product import (ProductDeal, BasketItemRequest, StoreBasketMatch, StoreBasketSummary, CustomerBasketComparison,
+from .conditions import condition_kind, is_app_condition, other_conditions, points_cost
+from .product import (AppOffer, AppSaving, ProductDeal, BasketItemRequest, StoreBasketMatch, StoreBasketSummary, CustomerBasketComparison,
                       ItemPlan, StoreTrip, SkippedStore, BulkTip, GroupOffer, WatchItem, WatchStatus, UserSettings)
 
 __all__ = [
@@ -8,6 +9,12 @@ __all__ = [
     "StoreInfo",
     "STORE_METADATA",
     "Leaflet",
+    "is_app_condition",
+    "other_conditions",
+    "points_cost",
+    "condition_kind",
+    "AppOffer",
+    "AppSaving",
     "ProductDeal",
     "BasketItemRequest",
     "StoreBasketMatch",

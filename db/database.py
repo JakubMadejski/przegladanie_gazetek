@@ -7,8 +7,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from functools import wraps
 from pathlib import Path
-from typing import Generator, List, Optional, Set, Tuple
-from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem
+from typing import Generator, Iterable, List, Optional, Set, Tuple
+from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem, is_app_condition, points_cost
 
 from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, kind_brands, stem_polish_word
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
@@ -487,7 +487,7 @@ class Database:
             rows = conn.execute("SELECT key, value FROM settings").fetchall()
         raw = {r["key"]: json.loads(r["value"]) for r in rows}
         known = {s.value for s in StoreName}
-        for key in ("my_stores", "regular_stores"):   # sklep usunięty z aplikacji nie psuje ustawień
+        for key in ("my_stores", "regular_stores", "no_app_stores"):   # sklep usunięty z aplikacji nie psuje ustawień
             if key in raw:
                 raw[key] = [v for v in raw[key] if v in known]
         try:
@@ -786,8 +786,13 @@ class Database:
 
             return [], None
 
-    def get_suggestions(self, prefix: str, limit: int = 8) -> List[dict]:
-        """Zwraca inteligentne podpowiedzi produktów dla autouzupełniania (uwzględnia synonimy i literówki)."""
+    def get_suggestions(self, prefix: str, limit: int = 8, no_app_stores: Iterable[StoreName] = ()) -> List[dict]:
+        """Zwraca inteligentne podpowiedzi produktów dla autouzupełniania (uwzględnia synonimy i literówki).
+
+        no_app_stores: sklepy, których aplikacji klient nie ma — zamiast ceny z aplikacją cena regularna.
+        """
+        blocked = {s.value for s in no_app_stores}
+        rows_limit = 10 * limit if blocked else limit   # część wierszy może odpaść
         norm = normalize_polish_text(prefix)
         if len(norm) < 2:
             return []
@@ -809,13 +814,13 @@ class Database:
             today = date.today().isoformat()
             where_clause = "(" + " OR ".join(conditions) + ")" + current
             sql = f"""
-                SELECT DISTINCT name, store, promo_price, category
+                SELECT DISTINCT name, store, promo_price, category, conditions, regular_price
                 FROM product_deals
                 WHERE {where_clause}
                 ORDER BY promo_price ASC
                 LIMIT ?
             """
-            params += [today, limit]
+            params += [today, rows_limit]
             cur.execute(sql, params)
             rows = cur.fetchall()
 
@@ -826,23 +831,31 @@ class Database:
                 if typo_fix:
                     fix_expanded = expand_search_terms(typo_fix)
                     fix_cond = " OR ".join([WORD_MATCH_SQL for _ in fix_expanded])
-                    fix_params = [word_pattern(t) for t in fix_expanded] + [today, limit]
-                    cur.execute(f"SELECT DISTINCT name, store, promo_price, category FROM product_deals WHERE ({fix_cond}){current} ORDER BY promo_price ASC LIMIT ?", fix_params)
+                    fix_params = [word_pattern(t) for t in fix_expanded] + [today, rows_limit]
+                    cur.execute(f"SELECT DISTINCT name, store, promo_price, category, conditions, regular_price FROM product_deals WHERE ({fix_cond}){current} ORDER BY promo_price ASC LIMIT ?", fix_params)
                     rows = cur.fetchall()
             
             suggestions = []
             seen = set()
-            for r in rows:
+            prices = [(r["regular_price"] if points_cost(r["conditions"]) or (r["store"] in blocked and is_app_condition(r["conditions"]))
+                       else r["promo_price"], r) for r in rows]
+            for price, r in sorted((p for p in prices if p[0]), key=lambda p: p[0]):
                 name = r["name"]
                 if name not in seen:
                     seen.add(name)
                     suggestions.append({
                         "name": name,
                         "store": r["store"],
-                        "price": r["promo_price"],
+                        "price": price,
                         "category": r["category"]
                     })
-            return suggestions
+            return suggestions[:limit]
+
+    def stores_with_app_offers(self) -> Set[StoreName]:
+        """Sklepy, które mają teraz w bazie ceny z aplikacją lub kartą."""
+        with self._connection() as conn:
+            rows = conn.execute("SELECT DISTINCT store, conditions FROM product_deals WHERE conditions IS NOT NULL").fetchall()
+        return {StoreName(r["store"]) for r in rows if is_app_condition(r["conditions"])}
 
     def get_deals_by_store(self, store: StoreName, limit: int = 50) -> List[ProductDeal]:
         with self._connection() as conn:

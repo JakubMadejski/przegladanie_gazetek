@@ -1,7 +1,7 @@
 """Notatki z historii cen: czy promocja jest naprawdę dobra.
 
 Historia to wszystkie oferty widziane przy pobieraniu gazetek (ten sam sklep i ta sama nazwa produktu).
-Porównujemy tylko ceny tego samego rodzaju: z aplikacją z aplikacją, bez aplikacji bez aplikacji.
+Porównujemy tylko ceny tego samego rodzaju: z aplikacją z aplikacją, za punkty za punkty, zwykłe ze zwykłymi.
 """
 from datetime import date
 from typing import Callable, List, Optional
@@ -22,16 +22,16 @@ def _day(d: date) -> str:
     return f"{d:%d.%m}"
 
 
-def price_note(deal: ProductDeal, entries: List[dict], day: date, is_app: Callable[[Optional[str]], bool]) -> Optional[str]:
+def price_note(deal: ProductDeal, entries: List[dict], day: date, kind: Callable[[Optional[str]], str]) -> Optional[str]:
     """'od 24.12 taniej: 1,99 zł', 'było taniej: 3,99 zł (do 14.12)', 'najniższa cena od 5 tyg.' albo None.
 
     entries: wpisy historii tego produktu w tym sklepie (z Database.price_history),
-    is_app: funkcja mówiąca, czy warunki oferty (tekst) wymagają aplikacji/karty.
+    kind: rodzaj ceny odczytany z warunków oferty (models.condition_kind: aplikacja, punkty albo zwykła).
     """
-    app = is_app(deal.conditions)
+    same_kind = kind(deal.conditions)
     price = deal.promo_price
     others = [e for e in entries
-              if is_app(e["conditions"]) == app
+              if kind(e["conditions"]) == same_kind
               and not (abs(e["promo_price"] - price) < EPS and e["valid_from"] == deal.valid_from)]
 
     # 1) Ta sama oferta będzie wkrótce tańsza (nowa gazetka już jest w bazie)

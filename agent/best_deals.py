@@ -15,13 +15,14 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, Field
 
-from agent.deal_hunter import (DealHunterAgent, are_comparable, available_on, deal_size, is_app_condition, min_quantity,
-                               needs_app, open_stores, price_per_unit)
+from agent import apps
+from agent.deal_hunter import (DealHunterAgent, are_comparable, available_on, deal_size, min_quantity, needs_app,
+                               open_stores, price_per_unit)
 from agent.price_history import price_note
 from db.database import history_key
 from extractor.normalizer import strip_accents
 from extractor.taxonomy import classify, kind_label
-from models import BasketItemRequest, ProductDeal, StoreName
+from models import BasketItemRequest, ProductDeal, StoreName, condition_kind
 
 MIN_DISCOUNT = 15.0          # mniejsza obniżka to nie okazja…
 MIN_DISCOUNT_WANTED = 10.0   # …chyba że to produkt z listy klienta
@@ -171,7 +172,7 @@ def printed_proof(deal: ProductDeal) -> Optional[Proof]:
 def _same_terms(deal: ProductDeal, entry: dict) -> bool:
     """Czy wpis historii to ta sama cena „od ilu sztuk”, z aplikacją lub bez, i to samo opakowanie."""
     then = deal.model_copy(update={"conditions": entry["conditions"]})
-    if is_app_condition(entry["conditions"]) != needs_app(deal) or min_quantity(then) != min_quantity(deal):
+    if condition_kind(entry["conditions"]) != condition_kind(deal.conditions) or min_quantity(then) != min_quantity(deal):
         return False
     if deal.unit_price and entry["unit_price"]:
         return abs((deal.unit_price / entry["unit_price"]) / (deal.promo_price / entry["promo_price"]) - 1) < 0.1
@@ -245,7 +246,9 @@ def best_deals(agent: DealHunterAgent, day: Optional[date] = None, limit: int = 
     settings = agent.db.get_settings()
     day = day or agent.default_day(settings=settings)[0]
     mine = set(open_stores(agent.my_stores(settings), day))
-    everything = [d for d in agent.db.get_all_deals(limit=100_000) if d.is_promo]
+    # Cena z aplikacją, której klient nie ma, albo za punkty nie jest dla niego okazją ani tańszą ofertą gdzie indziej
+    everything = [d for d in agent.db.get_all_deals(limit=100_000)
+                  if d.is_promo and not apps.is_blocked(d, settings.no_app_stores)]
     today = [d for d in everything if d.store in mine and available_on(d, day)]
     wanted = wanted_deals(agent, day)
     history = agent.db.price_history(today)
@@ -270,7 +273,7 @@ def best_deals(agent: DealHunterAgent, day: Optional[date] = None, limit: int = 
             continue
         if not _holds_against_others(d, proof, by_kind[kind], mine, day):
             continue
-        note = price_note(d, entries, day, is_app_condition)
+        note = price_note(d, entries, day, condition_kind)
         if note and note.startswith("najniższa"):
             proof.reasons.append(note)
         found.append((d, proof, kind))
