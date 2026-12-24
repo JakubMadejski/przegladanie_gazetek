@@ -34,7 +34,9 @@ class NettoScraper(BaseScraper):
         with http_client() as client:
             catalogs = get_json(client, f"{API}/catalogs?dealer_ids={DEALER_ID}&limit=50")
             for c in catalogs:
-                if SKIP_RE.search(c.get("label") or ""):
+                label = c.get("label") or "Netto gazetka"
+                if SKIP_RE.search(label):
+                    self.skip(label, "bez jedzenia")
                     continue
                 valid_from, valid_to = _local_date(c.get("run_from")), _local_date(c.get("run_till"))
                 if not is_current(valid_to):
@@ -42,7 +44,7 @@ class NettoScraper(BaseScraper):
                 leaflets.append(Leaflet(
                     id=f"netto_{c['id']}",
                     store=self.store,
-                    title=c.get("label") or "Netto gazetka",
+                    title=label,
                     valid_from=valid_from,
                     valid_to=valid_to,
                     cover_image_url=(c.get("images") or {}).get("view"),

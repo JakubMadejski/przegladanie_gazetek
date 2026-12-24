@@ -369,6 +369,22 @@ class Database:
         self.save_group_offers(group_offers or [])
         self.record_prices(deals)
 
+    def get_leaflets(self, store: StoreName) -> List[Leaflet]:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT * FROM leaflets WHERE store = ? ORDER BY valid_from, id", (store.value,)).fetchall()
+        return [Leaflet(**dict(r)) for r in rows]
+
+    def purge_expired(self, today: Optional[date] = None) -> int:
+        """Usuwa oferty i gazetki, których ważność minęła — także sklepów, których sync się nie udał."""
+        day = (today or date.today()).isoformat()
+        with self._connection() as conn:
+            conn.execute("DELETE FROM deals_fts WHERE id IN (SELECT id FROM product_deals WHERE valid_to < ?)", (day,))
+            removed = conn.execute("DELETE FROM product_deals WHERE valid_to < ?", (day,)).rowcount
+            conn.execute("DELETE FROM group_offers WHERE valid_to < ?", (day,))
+            conn.execute("DELETE FROM leaflets WHERE valid_to < ? "
+                         "AND id NOT IN (SELECT leaflet_id FROM product_deals)", (day,))
+        return removed
+
     def save_shared_list(self, payload: dict, keep_days: int = 30) -> str:
         """Zapisuje listę zakupów na telefon i zwraca jej krótkie id (stare listy znikają po miesiącu)."""
         import secrets
@@ -524,8 +540,12 @@ class Database:
         store — jeden sklep; stores — tylko te sklepy (filtr w SQL, przed limitem wyników).
         """
         only = [store] if store else list(stores or [])
-        store_sql = f" AND store IN ({', '.join('?' * len(only))})" if only else ""
-        store_params = [s.value for s in only]
+        # Minione oferty nie mogą wyjść w wynikach ani zająć miejsca w limicie, nawet gdy sync od dni nie działa
+        store_sql = " AND (valid_to IS NULL OR valid_to >= ?)"
+        store_params = [date.today().isoformat()]
+        if only:
+            store_sql += f" AND store IN ({', '.join('?' * len(only))})"
+            store_params += [s.value for s in only]
         norm_query = normalize_polish_text(query)
         words = [w for w in norm_query.split() if len(w) > 1]
         if not words:
@@ -643,7 +663,9 @@ class Database:
                 conditions.append(WORD_MATCH_SQL)
                 params.append(word_pattern(term))
 
-            where_clause = " OR ".join(conditions)
+            current = " AND (valid_to IS NULL OR valid_to >= ?)"
+            today = date.today().isoformat()
+            where_clause = "(" + " OR ".join(conditions) + ")" + current
             sql = f"""
                 SELECT DISTINCT name, store, promo_price, category
                 FROM product_deals
@@ -651,7 +673,7 @@ class Database:
                 ORDER BY promo_price ASC
                 LIMIT ?
             """
-            params.append(limit)
+            params += [today, limit]
             cur.execute(sql, params)
             rows = cur.fetchall()
 
@@ -662,8 +684,8 @@ class Database:
                 if typo_fix:
                     fix_expanded = expand_search_terms(typo_fix)
                     fix_cond = " OR ".join([WORD_MATCH_SQL for _ in fix_expanded])
-                    fix_params = [word_pattern(t) for t in fix_expanded] + [limit]
-                    cur.execute(f"SELECT DISTINCT name, store, promo_price, category FROM product_deals WHERE {fix_cond} ORDER BY promo_price ASC LIMIT ?", fix_params)
+                    fix_params = [word_pattern(t) for t in fix_expanded] + [today, limit]
+                    cur.execute(f"SELECT DISTINCT name, store, promo_price, category FROM product_deals WHERE ({fix_cond}){current} ORDER BY promo_price ASC LIMIT ?", fix_params)
                     rows = cur.fetchall()
             
             suggestions = []
@@ -848,16 +870,19 @@ class Database:
     def get_stats(self) -> dict:
         with self._connection() as conn:
             cur = conn.cursor()
-            cur.execute("SELECT COUNT(*) FROM leaflets")
+            # Tylko to, co jeszcze obowiązuje: gazetka z wczoraj to nie jest "sklep w bazie"
+            current, day = "(valid_to IS NULL OR valid_to >= ?)", (date.today().isoformat(),)
+            cur.execute(f"SELECT COUNT(*) FROM leaflets WHERE {current} "
+                        f"OR id IN (SELECT leaflet_id FROM product_deals WHERE {current})", day * 2)
             leaflets_count = cur.fetchone()[0]
             
-            cur.execute("SELECT COUNT(*) FROM product_deals")
+            cur.execute(f"SELECT COUNT(*) FROM product_deals WHERE {current}", day)
             deals_count = cur.fetchone()[0]
 
-            cur.execute("SELECT store, COUNT(*) FROM product_deals GROUP BY store")
+            cur.execute(f"SELECT store, COUNT(*) FROM product_deals WHERE {current} GROUP BY store", day)
             store_counts = dict(cur.fetchall())
 
-            cur.execute("SELECT store, MIN(valid_from), MAX(valid_to) FROM leaflets GROUP BY store")
+            cur.execute(f"SELECT store, MIN(valid_from), MAX(valid_to) FROM leaflets WHERE {current} GROUP BY store", day)
             store_validity = {
                 store: {"valid_from": v_from, "valid_to": v_to}
                 for store, v_from, v_to in cur.fetchall()

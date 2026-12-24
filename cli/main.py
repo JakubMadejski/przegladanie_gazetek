@@ -1,6 +1,7 @@
 import re
 import sys
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
@@ -363,13 +364,27 @@ def handle_sync(store_names=None, notify_watch: bool = False):
 
     def report(store, res):
         if "error" in res:
-            console.print(f"  ❌ [cyan]{store.value}[/cyan]: {res['error']}")
+            console.print(f"  ❌ [cyan]{store.value}[/cyan]: {escape(res['error'])}")
         else:
-            console.print(f"  ✅ [cyan]{store.value}[/cyan]: {res['leaflets']} gazetek, {res['deals']} ofert, {res.get('group_offers', 0)} promocji na grupy produktów")
+            mark = "⚠️ " if res.get("warnings") else "✅"
+            console.print(f"  {mark} [cyan]{store.value}[/cyan]: {res['leaflets']} gazetek, {res['deals']} ofert, {res.get('group_offers', 0)} promocji na grupy produktów")
+        by_reason = {}
+        for name, why in res.get("skipped", {}).items():
+            by_reason.setdefault(why, []).append(name)
+        lines = [("yellow", f"możliwe braki: {t}") for t in res.get("warnings", [])]
+        lines += [("dim", t) for t in res.get("notes", [])]
+        lines += [("dim", f"pominięte — {why}: {', '.join(names)}") for why, names in by_reason.items()]
+        for style, text in lines:   # soft_wrap: w logu jedna informacja = jeden wiersz
+            console.print(f"      [{style}]{escape(text)}[/{style}]", soft_wrap=True)
 
     results = sm.sync_all(stores, on_result=report)
     stats = sm.db.get_stats()
     console.print(f"\n[bold green]Gotowe.[/bold green] W bazie: {stats['deals_count']} ofert z {stats['leaflets_count']} gazetek.")
+
+    incomplete = [name for name, res in results.items() if "error" in res or res.get("warnings")]
+    if incomplete:
+        console.print(f"[yellow]⚠️  Dane mogą być niepełne: {', '.join(incomplete)}.[/yellow] "
+                      "Spróbuj później: python -m cli.main sync " + " ".join(incomplete))
 
     agent = DealHunterAgent(db=sm.db)
     statuses = agent.refresh_watchlist()

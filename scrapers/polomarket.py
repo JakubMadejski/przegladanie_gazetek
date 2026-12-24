@@ -7,13 +7,16 @@ from urllib.parse import unquote
 
 from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
-from .common import get_text, http_client, is_current, ocr_leaflet
+from .common import ScraperError, get_text, http_client, is_current, ocr_leaflet
 
 LIST_URL = "https://polomarket.pl/gazetka"
 # Karta gazetki: link z adresem przeglądarki, tytuł i "21.12 - 23.12"
 CARD_RE = re.compile(
     r'<a href="/gazetka/\d+\?path=([^"]+)"[^>]*>.*?card__title[^>]*>([^<]+)</div>\s*'
     r'<div class="card__description"[^>]*>([^<]+)</div>', re.S)
+# Zakładka "Katalog" jest tylko w danych strony. Nie są to promocje do planu zakupów: ceny za punkty
+# "frikasy", nowości w cenach regularnych, fajerwerki, alkohole bez cen — pokazujemy, że je pominęliśmy
+CATALOG_RE = re.compile(r'\{id:\d+,catalogType:(?!"leaflet")[^,]+,name:"([^"]+)"')
 DATES_RE = re.compile(r"(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s*[-–]\s*(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?")
 VIEWER_HOST = "https://gazetki.polomarket.pl/"
 PAGE_IMG = "files/assets/common/page-html5-substrates/page{n:04d}_4.jpg"
@@ -27,28 +30,36 @@ class PolomarketScraper(BaseScraper):
         today = date.today()
         leaflets = []
         with http_client() as client:
-            for path, title, dates in CARD_RE.findall(get_text(client, LIST_URL)):
-                viewer = unquote(htmllib.unescape(path))
-                if not viewer.startswith(VIEWER_HOST):
-                    continue
-                viewer = viewer.rstrip("/") + "/"
+            html = get_text(client, LIST_URL)
+            cards = CARD_RE.findall(html)
+            if not cards and "/gazetka/" in html:
+                raise ScraperError("POLOmarket zmienił stronę z gazetkami — nie umiem jej odczytać")
+            for name in dict.fromkeys(CATALOG_RE.findall(html)):
+                self.skip(name, "katalog bez zwykłych promocji spożywczych")
+            for path, title, dates in cards:
+                viewer = unquote(htmllib.unescape(path)).rstrip("/") + "/"
+                title = htmllib.unescape(title).strip()
                 validity = parse_dates(dates, today)
-                if not validity or not is_current(validity[1]):
-                    continue
-                count = page_count(get_text(client, viewer))
-                if not count:
-                    continue
                 slug = viewer.rstrip("/").rsplit("/", 1)[-1]
-                leaflets.append(Leaflet(
-                    id=f"polomarket_{slug}",
-                    store=self.store,
-                    title=htmllib.unescape(title).strip(),
-                    valid_from=validity[0],
-                    valid_to=validity[1],
-                    source_url=viewer,
-                    page_urls=[viewer + PAGE_IMG.format(n=n) for n in range(1, count + 1)],
-                    pages_count=count,
-                ))
+                if validity and not is_current(validity[1]):
+                    self.skip(f"{title} {dates.strip()}", "skończyła się")
+                    continue
+                with self.guard(f"polomarket_{slug}", f"{title} {dates.strip()}"):
+                    if not viewer.startswith(VIEWER_HOST) or not validity:
+                        raise ScraperError(f"nieznany adres lub daty ({viewer})")
+                    count = page_count(get_text(client, viewer))
+                    if not count:
+                        raise ScraperError("gazetka bez stron")
+                    leaflets.append(Leaflet(
+                        id=f"polomarket_{slug}",
+                        store=self.store,
+                        title=title,
+                        valid_from=validity[0],
+                        valid_to=validity[1],
+                        source_url=viewer,
+                        page_urls=[viewer + PAGE_IMG.format(n=n) for n in range(1, count + 1)],
+                        pages_count=count,
+                    ))
         return leaflets
 
     def fetch_deals_for_leaflet(self, leaflet: Leaflet) -> List[ProductDeal]:

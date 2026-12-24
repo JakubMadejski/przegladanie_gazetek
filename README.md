@@ -160,16 +160,18 @@ Skąd są dane:
 
 | Sklep | Źródło | Jak czytamy oferty |
 |---|---|---|
-| Lidl | lidl.pl → API gazetek (leaflets.schwarz) | OCR stron (Apple Vision) |
+| Lidl | lidl.pl → API gazetek (leaflets.schwarz); jedzenie poznajemy po opisach stron, nie po nazwie gazetki | OCR stron (Apple Vision) |
 | Biedronka | biedronka.pl/gazetki → leaflet-api | OCR stron (Apple Vision) |
 | Dino | marketdino.pl (dane strony z produktami i cenami) | gotowe dane, OCR tylko dla warunków promocji |
 | Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR stron (Apple Vision) |
 | Netto | publiczne API Tjek (to samo, z którego korzysta netto.pl) | gotowe dane: nazwa, cena, gramatura, warunki — bez OCR |
 | Aldi | aldi.pl/gazetki → gazetki.aldi.pl (iPaper) | OCR stron, błędy liter poprawiane tekstem stron z przeglądarki |
-| Stokrotka | stokrotka.pl/oferta/gazetki-promocyjne | OCR stron (cena pod nazwą, w kafelkach) |
+| Stokrotka | stokrotka.pl/oferta/gazetki-promocyjne → PDF gazetki Supermarket i katalogów z datami (bez Express) | OCR stron z PDF (cena pod nazwą, w kafelkach), daty sekcji i kafelków |
 | POLOmarket | polomarket.pl/gazetka → gazetki.polomarket.pl (FlippingBook) | OCR stron |
 
 Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), a Auchan nie udostępnia gazetek w formie do odczytu — tych sklepów nie ma.
+
+**Gdy coś się nie pobierze.** Przerwane połączenia i błędy serwera (5xx) są ponawiane z rosnącą przerwą, a brakujące strony próbujemy pobrać jeszcze raz na końcu gazetki; odmowy (403) i zdjętych gazetek (404) nie ponawiamy. Wynik `sync` (i `data/sync.log`) pokazuje przy sklepie ⚠️ „możliwe braki”, gdy strony lub gazetki się nie udały albo ofert jest podejrzanie mało, a pod spodem — które gazetki pominięto i dlaczego. Oferty z nieudanych stron i gazetek zostają z poprzedniego razu do końca swojej ważności, a z gazetki zdjętej przez sklep przed terminem — najwyżej 2 dni. Oferty po terminie nie są pokazywane, nawet gdy sync od kilku dni nie działa.
 
 Przy synchronizacji poprawiamy typowe błędy OCR: cyfry w słowach („N1pój” → „Napój”, „Szynk1” → „Szynka”, tylko gdy poprawione słowo występuje w innych ofertach) i tę samą ofertę odczytaną kilka razy z różnymi literówkami.
 
@@ -208,6 +210,9 @@ python -m unittest discover -s tests -t . -v
 ├── scrapers/              # Moduły pobierające gazetki
 │   ├── base.py            # Interfejs BaseScraper
 │   ├── common.py          # HTTP, pobieranie stron, OCR → oferty
+│   ├── printed_dates.py   # Daty ważności wydrukowane na stronach
+│   ├── pdf_pages.py       # Strony z PDF → obrazy (Quartz, macOS)
+│   ├── carry_over.py      # Które poprzednie oferty zostają, gdy sync jest niepełny
 │   ├── biedronka.py       # Biedronka
 │   ├── lidl.py            # Lidl
 │   ├── dino.py            # Dino
