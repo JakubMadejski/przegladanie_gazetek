@@ -1,0 +1,60 @@
+{"leaflets": [
+{"id": "stokrotka_supermarket-1512", "store": "Stokrotka", "title": "Stokrotka Supermarket od 21.12", "valid_from": "2026-12-21", "valid_to": "2026-12-28", "pages": [
+  {"page": 7, "image_sha1": "585140209d7b", "dates": ["2026-12-21", "2026-12-28"], "offers": [
+    {"name": "Masło ekstra Polskie Mlekovita", "at": [0.16, 0.31], "price": 4.96, "n": 3, "regular": [5.99, 4.97], "size": [[0.2, "kg"]]},
+    {"name": "Śmietana 18% OSM Piątnica", "at": [0.64, 0.31], "price": 2.49, "n": 2, "regular": [2.69, 2.59], "size": [[0.2, "kg"]]},
+    {"name": "Lody Manhattan", "at": [0.59, 0.52], "price": 12.99, "regular": [15.99], "size": [[1.4, "l"]]},
+    {"name": "Mleko w proszku OSM Siedlce", "at": [0.14, 0.74], "price": 9.98, "n": 2, "regular": [14.99], "lowest30": 14.99, "size": [[0.4, "kg"]]},
+    {"name": "Kawa rozpuszczalna Nescafé Classic", "at": [0.58, 0.75], "price": 19.99, "lowest30": 35.99, "size": [[0.2, "kg"]]}
+  ]},
+  {"page": 17, "image_sha1": "ea03d2cd4563", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "Ćwiartka z kurczaka", "at": [0.14, 0.15], "price": 5.99, "regular": [8.99], "per": "kg"},
+    {"name": "Ćwiartka z kurczaka O!mięso", "at": [0.86, 0.73], "price": 4.99, "regular": [9.99], "per": "kg"}
+  ]},
+  {"page": 21, "image_sha1": "f2096d736cc2", "offers": [
+    {"name": "Filet pieczony z indyka Indykpol", "at": [0.32, 0.02], "price": 6.49, "regular": [6.99], "per": "100g"},
+    {"name": "Schab pieczony Karol", "at": [0.57, 0.02], "price": 1.99, "regular": [3.49], "per": "100g"},
+    {"name": "Boczek pieczony Karol", "at": [0.13, 0.29], "price": 1.99, "regular": [3.49], "per": "100g"},
+    {"name": "Karczek pieczony Karol", "at": [0.58, 0.29], "price": 1.99, "regular": [3.49], "per": "100g"},
+    {"name": "Szynka doskonała w smaku Duda", "at": [0.14, 0.51], "price": 3.99, "regular": [4.99], "per": "100g"},
+    {"name": "Zrazówka od wędzarza Hańderek", "at": [0.46, 0.51], "price": 3.49, "regular": [3.99], "per": "100g"},
+    {"name": "Kiełbasa polska wędzona Kier", "at": [0.72, 0.51], "price": 2.99, "regular": [3.59], "per": "100g"},
+    {"name": "Kiełbasa głogowska z szynki Madej & Wróbel", "at": [0.15, 0.73], "price": 2.59, "regular": [3.49], "per": "100g"},
+    {"name": "Szynka z indykiem prasowana Duda", "at": [0.43, 0.73], "price": 1.99, "regular": [2.49], "per": "100g"},
+    {"name": "Pasztet z borowikami, z żurawiną Indykpol", "at": [0.75, 0.73], "price": 1.69, "regular": [1.89], "per": "100g"}
+  ]}
+]},
+{"id": "stokrotka_karnawalowe-okazje-1513", "store": "Stokrotka", "title": "Stokrotka Karnawalowe okazje od 21.12", "valid_from": "2026-12-21", "valid_to": "2027-01-04", "pages": [
+  {"page": 4, "image_sha1": "b54cb8553fee", "offers": [
+    {"name": "Moonsy ziemniaczane Eurowafel", "at": [0.18, 0.27], "price": 4.99, "size": [[0.06, "kg"]]},
+    {"name": "Chipsy soczewicowe Moonsy Eurowafel", "at": [0.57, 0.27], "price": 4.99, "lowest30": 5.49, "size": [[0.06, "kg"]]},
+    {"name": "Chipsy Lay's Max", "at": [0.15, 0.61], "price": 7.99, "size": [[0.12, "kg"]]},
+    {"name": "Orzeszki Nic Nac's Cheese&Jalapeno Style", "at": [0.56, 0.55], "price": 7.49, "size": [[0.11, "kg"]]},
+    {"name": "Orzeszki Nic Nac's XXL Fun Pack", "at": [0.79, 0.63], "price": 11.99, "size": [[0.22, 0.25, "kg"]]},
+    {"name": "Chrupki Star ser i pomidor", "at": [0.13, 0.91], "price": 5.49, "lowest30": 6.29, "size": [[0.125, "kg"]]},
+    {"name": "Chrupki Cheetos Cheese XL", "at": [0.51, 0.92], "price": 5.99, "size": [[0.13, "kg"]]},
+    {"name": "Chrupki Star ser i ziemniak", "at": [0.78, 0.92], "price": 5.99, "size": [[0.125, "kg"]]}
+  ]},
+  {"page": 7, "image_sha1": "d3c7771ec37f", "offers": [
+    {"name": "Napój Tropical Duo Hortex", "at": [0.2, 0.43], "price": 3.99, "size": [[1.0, "l"]]},
+    {"name": "Napój Tropical Duo pomarańcza yuzu Hortex", "at": [0.84, 0.42], "price": 3.99, "size": [[1.0, "l"]]},
+    {"name": "Syrop suplement diety Łowicz", "at": [0.39, 0.91], "price": 6.99, "size": [[0.4, "l"]]},
+    {"name": "Napój Dr Witt", "at": [0.87, 0.91], "price": 3.99, "size": [[1.0, "l"]]}
+  ]}
+]},
+{"id": "stokrotka_katalog-boze-narodzenie-1069", "store": "Stokrotka", "title": "Stokrotka Katalog boze narodzenie od 10.12", "valid_from": "2026-12-10", "valid_to": "2026-12-28", "pages": [
+  {"page": 7, "image_sha1": "107dc48f4499", "offers": [
+    {"name": "Krakersy Artur", "at": [0.37, 0.37], "price": 1.49, "n": 2, "regular": [2.39], "lowest30": 2.19, "size": [[0.09, "kg"]]}
+  ]},
+  {"page": 39, "image_sha1": "13fffb403d5b", "offers": [
+    {"name": "Zupa Knorr Ulubione Smaki", "at": [0.31, 0.39], "price": 2.49, "n": 2, "regular": [3.29], "lowest30": 2.99, "size": [[0.045, 0.054, "kg"]]},
+    {"name": "Bulion Knorr", "at": [0.83, 0.27], "price": 3.79, "lowest30": 3.89, "size": [[0.06, "kg"]]},
+    {"name": "Zupka błyskawiczna Namdong Nudle", "at": [0.22, 0.84], "price": 5.49, "lowest30": 5.59, "size": [[0.12, "kg"]]},
+    {"name": "Danie Namdong", "at": [0.47, 0.85], "price": 6.49, "lowest30": 6.99, "size": [[0.083, 0.084, "kg"]]},
+    {"name": "Sos Knorr Ulubione Smaki", "at": [0.81, 0.82], "price": 2.49, "n": 2, "regular": [3.39], "lowest30": 2.79, "size": [[0.029, "kg"]]}
+  ]},
+  {"page": 69, "image_sha1": "63fc4b9d2be1", "offers": [
+    {"name": "Zestawy Old Spice, Gillette, Pantene", "at": [0.42, 0.3], "price": 25.99, "price_from": true, "unknown": ["size"]}
+  ]}
+]}
+]}

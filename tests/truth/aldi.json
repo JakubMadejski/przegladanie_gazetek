@@ -1,0 +1,68 @@
+{"leaflets": [
+{"id": "aldi_2026_cw52_mo", "store": "Aldi", "title": "Aldi gazetka od 21.12", "valid_from": "2026-12-21", "valid_to": "2026-12-27", "pages": [
+  {"page": 22, "image_sha1": "42fd53b9572e", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "DALLMAYR Kawa rozpuszczalna Gold", "at": [0.28, 0.24], "price": 36.99, "n": 2, "second": 0.0, "regular": [36.99], "size": [[0.2, "kg"]], "limit": "2szt"},
+    {"name": "EDUSCHO Kawa ziarnista Family", "at": [0.11, 0.69], "price": 49.99, "lowest30": 69.99, "size": [[1.0, "kg"]]},
+    {"name": "SUN SNACKS Chipsy karbowane", "at": [0.75, 0.69], "price": 3.99, "n": 2, "regular": [4.95], "size": [[0.15, "kg"]]}
+  ]},
+  {"page": 17, "image_sha1": "b4277eb38c42", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "MILSANI Ser Gouda", "at": [0.56, 0.26], "price": 8.99, "n": 2, "regular": [11.99], "size": [[0.5, "kg"]]},
+    {"name": "MILSANI Ser Zamkowy", "at": [0.11, 0.49], "price": 3.49, "lowest30": 3.99, "size": [[0.15, "kg"]]},
+    {"name": "MILSANI Ser Emmentaler", "at": [0.43, 0.49], "price": 7.49, "lowest30": 9.99, "size": [[0.25, "kg"]]},
+    {"name": "MILSANI Ser holenderski Mimolette", "at": [0.74, 0.49], "price": 13.99, "size": [[0.3, "kg"]]},
+    {"name": "MILSANI Ser maślany", "at": [0.11, 0.7], "price": 12.99, "lowest30": 17.99, "size": [[0.6, "kg"]]},
+    {"name": "MILSANI Ser Mozzarella tarty", "at": [0.43, 0.69], "price": 8.29, "n": 2, "second": 2.69, "regular": [8.29], "size": [[0.25, "kg"]]},
+    {"name": "MILSANI Ser tarty Tex Mex", "at": [0.75, 0.68], "price": 15.99, "size": [[0.5, "kg"]]},
+    {"name": "MILSANI Ser Camembert", "at": [0.12, 0.9], "price": 3.79, "lowest30": 4.49, "size": [[0.12, "kg"]]},
+    {"name": "MILSANI Serek twarogowy", "at": [0.44, 0.89], "price": 5.99, "n": 2, "second": 1.99, "regular": [5.99], "size": [[0.2, "kg"]]},
+    {"name": "MILSANI Bita śmietana w sprayu", "at": [0.76, 0.88], "price": 7.29, "n": 2, "second": 4.29, "regular": [7.29], "size": [[0.25, "l"]]}
+  ]},
+  {"page": 4, "image_sha1": "3a9dff915ce5", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "Awokado Hass", "at": [0.11, 0.34], "price": 3.99, "lowest30": 6.99, "size": [[1.0, "szt"]]},
+    {"name": "Kiwi", "at": [0.08, 0.61], "price": 9.99, "lowest30": 14.99, "size": [[1.0, "kg"]]},
+    {"name": "Truskawki", "at": [0.41, 0.6], "price": 13.99, "lowest30": 15.99, "size": [[0.25, "kg"]]},
+    {"name": "Mieszanka owoców suszonych i wędzonych", "at": [0.73, 0.58], "price": 4.99, "lowest30": 6.99, "size": [[0.25, "kg"]]},
+    {"name": "Marchew", "at": [0.09, 0.91], "price": 3.59, "lowest30": 3.99, "per": "kg"},
+    {"name": "Cebula żółta", "at": [0.41, 0.91], "price": 2.99, "lowest30": 3.99, "per": "kg"},
+    {"name": "Kapusta biała", "at": [0.73, 0.91], "price": 2.49, "lowest30": 2.99, "per": "kg"}
+  ]},
+  {"page": 15, "image_sha1": "b19a1b3bcc87", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "Krokiety z kapustą i grzybami / pieczarkami i serem", "at": [0.13, 0.48], "price": 7.29, "n": 2, "second": 3.49, "regular": [7.29], "size": [[0.4, "kg"]]},
+    {"name": "DAYLICIOUS Pierogi z kapustą i grzybami", "at": [0.43, 0.48], "price": 7.49, "n": 2, "second": 3.29, "regular": [7.49], "size": [[0.4, "kg"]]},
+    {"name": "Uszka z kapustą i grzybami", "at": [0.74, 0.49], "price": 6.99, "size": [[0.4, "kg"]]},
+    {"name": "CUCINA NOBILE Szynka Prosciutto Crudo", "at": [0.12, 0.69], "price": 10.49, "n": 2, "second": 4.49, "regular": [10.49], "size": [[0.1, "kg"]]},
+    {"name": "Szynka wieprzowa gotowana", "at": [0.44, 0.7], "price": 5.99, "n": 2, "second": 2.99, "regular": [5.99], "size": [[0.15, "kg"]]},
+    {"name": "Karp wędzony", "at": [0.73, 0.68], "price": 4.49, "lowest30": 5.99, "per": "100g"},
+    {"name": "Parówki z szynki", "at": [0.12, 0.92], "price": 12.99, "n": 2, "second": 2.59, "regular": [12.99], "size": [[0.44, "kg"]]},
+    {"name": "WĘDLINIARNIA Kiełbaski śląskie z szynki", "at": [0.43, 0.9], "price": 9.99, "n": 2, "second": 4.99, "regular": [9.99], "size": [[0.27, "kg"]]},
+    {"name": "MORLINY Kiełbasa morlińska z piersią kurczaka", "at": [0.89, 0.77], "price": 8.49, "lowest30": 10.79, "size": [[0.4, "kg"]]}
+  ]},
+  {"page": 14, "image_sha1": "56334ca1ca58", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Pieczeń z polędwiczką", "at": [0.41, 0.11], "price": 21.9, "lowest30": 28.9, "per": "kg"},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Szynka/Polędwica swojska", "at": [0.12, 0.45], "price": 5.59, "lowest30": 6.99, "size": [[0.1, "kg"]]},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Kiełbasa wiejska w plastrach", "at": [0.56, 0.36], "price": 5.19, "lowest30": 6.49, "size": [[0.1, "kg"]]},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Kiełbasa krakowska z piersią z gęsi", "at": [0.88, 0.36], "price": 5.49, "lowest30": 6.99, "size": [[0.1, "kg"]]},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Kiełbasa jałowcowa", "at": [0.27, 0.57], "price": 5.99, "lowest30": 7.99, "size": [[0.18, "kg"]]},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Kiełbasa z kaczką", "at": [0.58, 0.57], "price": 8.79, "lowest30": 10.99, "size": [[0.27, "kg"]]},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Kiełbasa z gęsią", "at": [0.89, 0.57], "price": 9.99, "lowest30": 12.99, "size": [[0.27, "kg"]]},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Kabanosy staropolskie", "at": [0.25, 0.79], "price": 9.59, "lowest30": 11.99, "size": [[0.17, "kg"]]},
+    {"name": "WĘDLINIARNIA JAK DAWNIEJ Boczek tradycyjny pieczony", "at": [0.58, 0.79], "price": 29.99, "lowest30": 37.99, "per": "kg"},
+    {"name": "WĘDLINIARNIA PREMIUM Szynka swojska z tłuszczykiem", "at": [0.74, 0.88], "price": 29.9, "lowest30": 39.9, "per": "kg"}
+  ]},
+  {"page": 31, "image_sha1": "f03bdf430732", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "Delicje Szampańskie", "at": [0.14, 0.4], "price": 9.99, "size": [[0.294, "kg"]]},
+    {"name": "BISCOTTO Biszkopty z galaretką w czekoladzie", "at": [0.6, 0.39], "price": 5.99, "size": [[0.3, "kg"]]},
+    {"name": "TAFT Lakier do włosów", "at": [0.12, 0.64], "price": 20.99, "size": [[0.25, "l"]]},
+    {"name": "LACURA Lakier do włosów", "at": [0.58, 0.64], "price": 9.69, "size": [[0.4, "l"]]},
+    {"name": "LISTERINE Płyn do płukania jamy ustnej", "at": [0.17, 0.88], "price": 15.49, "size": [[0.5, "l"]]},
+    {"name": "DENTITEX Płyn do płukania ust", "at": [0.6, 0.88], "price": 7.49, "size": [[0.75, "l"]]}
+  ]},
+  {"page": 11, "image_sha1": "dd0db7b8b27f", "offers": [
+    {"name": "VIZIR Kapsułki do prania", "at": [0.6, 0.28], "price": 23.99, "regular": [36.99], "size": [[19.0, "szt"]]},
+    {"name": "NIVEA Dezodorant w sprayu dla kobiet", "at": [0.18, 0.55], "price": 19.59, "regular": [19.99], "size": [[0.2, "l"]]},
+    {"name": "OSHEE Sport Napój Zero", "at": [0.59, 0.55], "price": 3.59, "regular": [3.99], "size": [[0.75, "l"]]},
+    {"name": "KNOPPERS Baton orzechowy", "at": [0.12, 0.86], "price": 2.99, "regular": [3.39], "size": [[0.04, "kg"]]},
+    {"name": "DELINUT / NUSSKATI Krem z orzechami laskowymi i kakao", "at": [0.64, 0.85], "price": 8.99, "regular": [9.99], "size": [[0.4, "kg"]]}
+  ]}
+]}
+]}

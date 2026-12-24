@@ -1,0 +1,66 @@
+{"leaflets": [
+{"id": "dino_388", "store": "Dino", "title": "Gazetka 52 / 2026", "valid_from": "2026-12-23", "valid_to": "2026-12-29", "pages": [
+  {"page": 11, "image_sha1": "c665254fbd31", "offers": [
+    {"name": "Baton Snickers, Mars, Twix", "at": [0.31, 0.38], "price": 2.65, "n": 3, "regular": [3.99], "lowest30": 2.66, "size": [[0.0365, 0.051, "kg"]]},
+    {"name": "Żelki Haribo", "at": [0.83, 0.64], "price": 4.79, "n": 3, "regular": [5.99], "lowest30": 5.99, "size": [[0.15, 0.175, "kg"]]},
+    {"name": "Mus Owolovo", "at": [0.82, 0.89], "price": 2.75, "regular": [3.45], "lowest30": 2.79, "size": [[0.2, "kg"]]}
+  ]},
+  {"page": 23, "image_sha1": "57a2a988bc94", "offers": [
+    {"name": "Koncentrat pomidorowy 30% Pudliszki", "at": [0.46, 0.36], "price": 3.95, "n": 3, "regular": [5.99], "lowest30": 3.99, "size": [[0.23, "kg"]]},
+    {"name": "Ananas plastry w soku Del Monte", "at": [0.86, 0.4], "price": 8.99, "regular": [9.99], "lowest30": 9.99, "size": [[0.565, "kg"], [0.35, "kg"]]},
+    {"name": "Majonez Dekoracyjny Winiary", "at": [0.61, 0.91], "price": 12.99, "regular": [14.45], "lowest30": 14.45, "size": [[0.88, "l"]]},
+    {"name": "Kajmak masa gostyńska SM Gostyń", "at": [0.85, 0.9], "price": 7.19, "regular": [7.99], "lowest30": 7.99, "size": [[0.51, "kg"]]}
+  ]},
+  {"page": 27, "image_sha1": "93ab78a23bf7", "offers": [
+    {"name": "Pasztet wieprzowy premium Łuków", "at": [0.41, 0.26], "price": 7.29, "regular": [8.17], "lowest30": 8.17, "size": [[0.3, "kg"]]},
+    {"name": "Kukurydza konserwowa Pudliszki", "at": [0.86, 0.28], "price": 2.99, "n": 3, "regular": [4.29], "lowest30": 4.05, "size": [[0.4, "kg"], [0.22, "kg"]]},
+    {"name": "Korniszony Vera", "at": [0.49, 0.74], "price": 5.49, "n": 2, "regular": [6.79], "lowest30": 6.79, "size": [[0.68, "kg"], [0.37, "kg"]]},
+    {"name": "Sałatka obiadowa", "at": [0.47, 0.86], "price": 3.99, "n": 2, "regular": [5.49], "lowest30": 5.49, "size": [[0.88, "kg"], [0.43, 0.55, "kg"]]},
+    {"name": "Oliwa z oliwek Extra Virgin Enzo Mucelli", "at": [0.71, 0.88], "price": 19.59, "regular": [21.99], "lowest30": 19.75, "size": [[0.5, "l"]]}
+  ]},
+  {"page": 48, "image_sha1": "1fb7ee4a7459", "offers": [
+    {"name": "Jagoda leśna polska mrożona Devaldano", "at": [0.13, 0.4], "price": 19.95, "regular": [24.99], "lowest30": 19.99, "size": [[0.5, "kg"]]},
+    {"name": "Uszka Proste Historie", "at": [0.87, 0.14], "price": 4.95, "regular": [5.99], "lowest30": 4.99, "size": [[0.3, "kg"]]},
+    {"name": "Szpinak rozdrobniony porcjowany Mroźny Ogród", "at": [0.28, 0.53], "price": 3.49, "n": 2, "regular": [4.59], "lowest30": 3.69, "size": [[0.6, "kg"]]},
+    {"name": "Frytki cienkie do piekarnika Proste Historie", "at": [0.1, 0.78], "price": 6.99, "n": 2, "regular": [9.29], "lowest30": 8.79, "size": [[1.0, "kg"]]}
+  ]},
+  {"page": 15, "image_sha1": "d2aa3351f0c6", "offers": [
+    {"name": "Chusteczki nawilżane 99% wody Gugu", "at": [0.81, 0.12], "price": 5.45, "n": 2, "regular": [6.99], "lowest30": 5.49, "size": [[60.0, "szt"]]},
+    {"name": "Kula do kąpieli z zabawką Bayabelle", "at": [0.81, 0.78], "price": 3.99, "regular": [4.99], "lowest30": 4.99, "size": [[0.14, "kg"]]},
+    {"name": "Pieluchomajtki Active Baby Pampers", "at": [0.85, 0.9], "price": 42.95, "regular": [47.99], "lowest30": 42.99, "size": [[29.0, 35.0, "szt"]]}
+  ]},
+  {"page": 32, "image_sha1": "618c80963a27", "offers": [
+    {"name": "Parówki Śląskie Agro Rydzyna", "at": [0.15, 0.1], "price": 11.99, "regular": [14.49], "per": "kg"},
+    {"name": "Kiełbasa żywiecka", "at": [0.87, 0.7], "price": 25.99, "regular": [32.99], "per": "kg"},
+    {"name": "Szynka Boryny", "at": [0.24, 0.93], "price": 38.99, "regular": [42.99], "per": "kg"}
+  ]},
+  {"page": 52, "image_sha1": "d6212fbe7fa4", "offers": [
+    {"name": "Serek Almette", "at": [0.4, 0.33], "price": 4.29, "n": 3, "regular": [6.49], "lowest30": 4.32, "size": [[0.15, "kg"]]},
+    {"name": "Śmietanka UHT 30% bez laktozy Mlekovita", "at": [0.39, 0.5], "price": 5.49, "size": [[0.33, "l"]]},
+    {"name": "Śmietanka 30% Polska Mlekovita", "at": [0.09, 0.91], "price": 4.89, "regular": [5.49], "size": [[0.33, "l"]]},
+    {"name": "Kefir naturalny", "at": [0.41, 0.91], "price": 2.75, "n": 2, "regular": [3.55], "lowest30": 2.79, "size": [[1.0, "kg"]]}
+  ]},
+  {"page": 26, "image_sha1": "860ba5d30090", "offers": [
+    {"name": "Rosół z kury w kostkach Nadir", "at": [0.47, 0.35], "price": 1.95, "n": 2, "regular": [2.59], "lowest30": 1.99, "size": [[0.12, "kg"]]},
+    {"name": "Szynka Drosed", "at": [0.73, 0.42], "price": 1.85, "n": 3, "regular": [2.59], "lowest30": 1.88, "size": [[0.11, "kg"]]},
+    {"name": "Zupa Gorący Kubek Knorr", "at": [0.16, 0.59], "price": 1.35, "n": 5, "regular": [1.99], "lowest30": 1.39, "size": [[0.012, 0.022, "kg"]]},
+    {"name": "Barszcz czerwony Dawtona", "at": [0.14, 0.88], "price": 3.95, "regular": [4.75], "lowest30": 3.99, "size": [[1.0, "l"]]},
+    {"name": "Bulion Winiary", "at": [0.75, 0.88], "price": 6.89, "regular": [7.69], "lowest30": 7.69, "size": [[0.16, "kg"]]}
+  ]},
+  {"page": 61, "image_sha1": "50b45542d004", "offers": [
+    {"name": "Ser Gorgonzola Dolce Temar", "at": [0.43, 0.05], "price": 6.65, "regular": [7.49], "lowest30": 6.69, "size": [[0.15, "kg"]]},
+    {"name": "Ser pleśniowy Camembert La Polle Mlekovita", "at": [0.36, 0.16], "price": 3.19, "n": 3, "regular": [4.79], "lowest30": 4.55, "size": [[0.12, "kg"]]},
+    {"name": "Ser Original Apetina w kostkach", "at": [0.43, 0.29], "price": 8.99, "regular": [9.99], "lowest30": 9.99, "size": [[0.2, "kg"]]},
+    {"name": "Ser pleśniowy Błękitny Lazur", "at": [0.69, 0.48], "price": 4.49, "regular": [4.99], "lowest30": 4.99, "size": [[0.1, "kg"]]},
+    {"name": "Salami naturalne Sokołów", "at": [0.17, 0.88], "price": 4.99, "n": 2, "regular": [6.99], "lowest30": 6.65, "size": [[0.15, "kg"]]},
+    {"name": "Ser Mozzarella", "at": [0.82, 0.88], "price": 1.99, "n": 3, "regular": [2.99], "size": [[0.125, "kg"]]}
+  ]},
+  {"page": 29, "image_sha1": "797e73b0e957", "offers": [
+    {"name": "Łosoś wędzony plastry Suempol", "at": [0.15, 0.34], "price": 8.99, "n": 3, "regular": [11.99], "size": [[0.1, "kg"]]},
+    {"name": "Filety śledziowe Marinus", "at": [0.83, 0.37], "price": 5.89, "regular": [6.65], "lowest30": 6.65, "size": [[0.2, "kg"]]},
+    {"name": "Filety śledziowe w sosie Lisner", "at": [0.15, 0.46], "price": 7.89, "n": 2, "regular": [9.99], "lowest30": 7.95, "size": [[0.28, "kg"]]},
+    {"name": "Filety śledziowe solone a'la matias Herring", "at": [0.61, 0.89], "price": 9.99, "regular": [11.99], "lowest30": 11.99, "size": [[0.8, "kg"], [0.5, "kg"]]},
+    {"name": "Płaty śledziowe Bismarck Marinus", "at": [0.87, 0.9], "price": 11.89, "regular": [14.99], "lowest30": 11.95, "size": [[0.7, "kg"], [0.375, "kg"]]}
+  ]}
+]}
+]}
