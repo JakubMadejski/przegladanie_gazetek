@@ -1,0 +1,5 @@
+# OCR i PDF poza macOS (darmowe, lokalne). Na Macu niepotrzebne: tam działa Apple Vision i Quartz z requirements.txt.
+# Wersje przypięte, bo od modeli w pakiecie zależy jakość odczytu cen (pomiary w README).
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pypdfium2==5.16.0          # strony gazetek z PDF (Stokrotka)

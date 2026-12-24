@@ -1,18 +1,48 @@
-"""Darmowy OCR stron gazetek przez wbudowany w macOS framework Apple Vision.
+"""Darmowy, lokalny OCR stron gazetek: Apple Vision na macOS, RapidOCR (extractor/ocr_rapidocr.py) gdzie indziej.
 
-Działa lokalnie, bez kluczy API i opłat. Wynik dla każdego obrazu jest zapisywany obok
-niego jako <obraz>.ocr.json, więc ponowne przetwarzanie tej samej gazetki nie powtarza OCR.
+Bez kluczy API i opłat. Silnik wybiera zmienna GAZETKI_OCR: auto (domyślnie), vision albo rapidocr.
+
+Wynik dla każdego obrazu jest zapisywany obok niego jako <obraz>.ocr.json razem z nazwą silnika, więc
+ponowne przetwarzanie tej samej gazetki nie powtarza OCR. Plik bez nazwy silnika pochodzi z Vision.
 """
+import importlib.util
 import json
+import logging
+import os
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import tempfile
 from typing import List, Optional, Tuple
 
+log = logging.getLogger(__name__)
+
+ENGINES = ("vision", "rapidocr")
+RAPIDOCR_HINT = "pip install -r requirements-ocr-linux.txt"
+
 
 class OcrUnavailable(RuntimeError):
-    """OCR wymaga macOS z zainstalowanym pakietem pyobjc-framework-Vision."""
+    """Żaden silnik OCR nie jest dostępny albo wybrany silnik nie działa na tym komputerze."""
+
+
+def _installed(module: str) -> bool:
+    return importlib.util.find_spec(module) is not None
+
+
+def engine_name() -> str:
+    """Silnik OCR dla tego komputera: z GAZETKI_OCR, a bez niej Vision na macOS i RapidOCR gdzie indziej."""
+    wanted = os.environ.get("GAZETKI_OCR", "").strip().lower() or "auto"
+    if wanted in ENGINES:
+        return wanted
+    if wanted != "auto":
+        raise OcrUnavailable(f"Nieznany silnik OCR: GAZETKI_OCR={wanted}. Możliwe: auto, {', '.join(ENGINES)}.")
+    if sys.platform == "darwin" and _installed("Vision"):
+        return "vision"
+    if _installed("rapidocr"):
+        return "rapidocr"
+    if sys.platform == "darwin":
+        raise OcrUnavailable("Brak silnika OCR. Zainstaluj Apple Vision: pip install -r requirements.txt")
+    raise OcrUnavailable(f"Brak silnika OCR. Zainstaluj RapidOCR (darmowy, lokalny): {RAPIDOCR_HINT}")
 
 
 @dataclass
@@ -51,7 +81,7 @@ class OcrPage:
 
 def _load_vision():
     if sys.platform != "darwin":
-        raise OcrUnavailable("OCR gazetek działa tylko na macOS (Apple Vision).")
+        raise OcrUnavailable("Apple Vision działa tylko na macOS. Ustaw GAZETKI_OCR=rapidocr albo auto.")
     try:
         import Quartz  # noqa: F401
         import Vision  # noqa: F401
@@ -97,18 +127,49 @@ def _run_vision(path: Path) -> OcrPage:
     return OcrPage(width=width, height=height, lines=lines)
 
 
+def _run(path: Path) -> Tuple[OcrPage, str]:
+    """OCR całego obrazu wybranym silnikiem; zwraca też nazwę silnika do zapisania w cache."""
+    engine = engine_name()
+    if engine == "vision":
+        _load_vision()
+        return _run_vision(path), engine
+    from PIL import Image
+
+    from . import ocr_rapidocr
+    with Image.open(path) as im:
+        return OcrPage(width=im.width, height=im.height, lines=ocr_rapidocr.read_image(im)), engine
+
+
+def _cache_usable(cached_engine: str, image: Path) -> bool:
+    """Czy gotowy wynik OCR nadaje się do użycia przy obecnym silniku.
+
+    Wyniki Vision są dobre wszędzie (np. data/ skopiowane z Maca na serwer), więc ich nie powtarzamy.
+    Wynik RapidOCR na Macu z Vision czytamy od nowa, żeby jedna gazetka nie mieszała obu silników.
+    """
+    if cached_engine == "vision":
+        return True
+    try:
+        current = engine_name()
+    except OcrUnavailable:
+        log.warning("Brak silnika OCR — używam gotowego wyniku %s: %s", cached_engine, image.name)
+        return True
+    return cached_engine == current
+
+
 def ocr_image(path: Path, use_cache: bool = True) -> OcrPage:
     path = Path(path)
     cache = path.with_name(path.name + ".ocr.json")
     if use_cache and cache.exists():
         data = json.loads(cache.read_text(encoding="utf-8"))
-        return OcrPage(data["width"], data["height"], [OcrLine(**l) for l in data["lines"]], path=path)
+        cached_engine = data.get("engine", "vision")
+        if _cache_usable(cached_engine, path):
+            return OcrPage(data["width"], data["height"], [OcrLine(**l) for l in data["lines"]], path=path)
+        log.info("OCR %s: wynik silnika %s zastępuję nowym", path.name, cached_engine)
 
-    _load_vision()
-    page = _run_vision(path)
+    page, engine = _run(path)
     page.path = path
     cache.write_text(json.dumps(
-        {"width": page.width, "height": page.height, "lines": [asdict(l) for l in page.lines]},
+        {"engine": engine, "width": page.width, "height": page.height, "lines": [asdict(l) for l in page.lines]},
         ensure_ascii=False
     ), encoding="utf-8")
     return page
@@ -118,10 +179,14 @@ def ocr_region(path: Path, box: Tuple[int, int, int, int], scale: int = 3) -> Li
     """OCR powiększonego wycinka obrazu (x1, y1, x2, y2) — drobne/ozdobne cyfry czyta pewniej."""
     from PIL import Image
 
-    _load_vision()
+    if engine_name() == "rapidocr":
+        # RapidOCR czyta ceny dwoma modelami już na całej stronie; na wycinkach mylił się o rząd wielkości
+        # ("199" → 19,99), więc parser zostaje przy pierwszym odczycie
+        return []
     with Image.open(path) as im:
         crop = im.crop(box).convert("L")
         crop = crop.resize((max(1, crop.width * scale), max(1, crop.height * scale)))
+    _load_vision()
     with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
         crop.save(tmp.name)
         return _run_vision(Path(tmp.name)).lines
