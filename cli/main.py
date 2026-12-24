@@ -403,6 +403,9 @@ def handle_sync(store_names=None, notify_watch: bool = False):
         if message:
             notify(message)
 
+    from cli.alerts_cmd import after_sync
+    after_sync(agent)   # telefon/e-mail — tylko gdy klient je włączył
+
 
 def _price_label(d) -> str:
     if d.sold_by_weight and d.unit_price:
@@ -535,6 +538,10 @@ def main():
     if command == "automat":
         handle_automation(sys.argv[2:])
         return
+    if command == "powiadomienia":
+        from cli.alerts_cmd import handle_alerts
+        handle_alerts(sys.argv[2:], agent)
+        return
     if command in ("obserwuj", "watch"):
         handle_watch(sys.argv[2:], agent)
         return
@@ -589,6 +596,14 @@ def main():
         exclude_app = "--bez-aplikacji" in rest
         query = " ".join(a for a in rest if a != "--bez-aplikacji")
         handle_basket(query, agent, exclude_app=exclude_app, day=day)
+    elif command == "okazje":
+        from cli.best_cmd import handle_best
+        try:
+            _, day = _take_day(sys.argv[2:])
+        except ValueError as e:
+            console.print(f"[red]{escape(str(e))}[/red]")
+            return
+        handle_best(agent, day or _default_day(agent))
     elif command in ("serwer", "server", "serve"):
         handle_server(sys.argv[2:])
     elif command in ("historia", "history"):

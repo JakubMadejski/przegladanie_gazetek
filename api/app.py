@@ -198,6 +198,21 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
     }
 
 
+@app.get("/api/best")
+def best_offers(day: Optional[date] = None, limit: int = Query(20, ge=1, le=60)):
+    """Najlepsze okazje z moich sklepów na dany dzień — tylko obniżki, które da się sprawdzić (agent/best_deals.py)."""
+    from agent.best_deals import best_deals
+    default, reason = agent.default_day()
+    offers = best_deals(agent, day or default, limit)
+    return {
+        "day": (day or default).isoformat(),
+        "day_label": day_label(day or default),
+        "closed": closed_reason(day or default),
+        "default_reason": None if day else reason,   # „Dziś Wigilia, otwarte tylko Żabki”
+        "offers": [o.model_dump(mode="json") for o in offers],
+    }
+
+
 @app.post("/api/basket", response_model=CustomerBasketComparison)
 def compare_basket(request: BasketRequest):
     """Plan zakupów: gdzie kupić każdą pozycję z listy w promocji, a co kupić gdziekolwiek."""
