@@ -1,14 +1,14 @@
 from fastapi import FastAPI, Query, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, Response
-from pydantic import Field
-from typing import Dict, List, Optional
+from pydantic import Field, field_validator
+from typing import Annotated, Dict, List, Optional
 from pathlib import Path
 from datetime import date, timedelta
 import os
 from api import security
-from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, QUERY_MAX, Body, RowId, check_numbers,
-                            validation_error)
+from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, LIST_CHANGES_MAX, QUERY_MAX, Body, RowId,
+                            check_numbers, validation_error)
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
@@ -299,6 +299,9 @@ def deal_leaflet(deal_id: str, full: bool = False):
     return Response(crop_jpeg(path, deal.source_box), media_type="image/jpeg", headers=headers)
 
 
+NO_LIST = "Nie ma takiej listy (listy znikają po 30 dniach)."
+
+
 class PhoneListRequest(Body):
     title: str
     day: Optional[date] = None
@@ -327,8 +330,51 @@ def share_list(request: PhoneListRequest, http: Request):
 def get_list(list_id: str):
     data = db.get_shared_list(list_id)
     if data is None:
-        raise HTTPException(status_code=404, detail="Nie ma takiej listy (listy znikają po 30 dniach).")
+        raise HTTPException(status_code=404, detail=NO_LIST)
     return data
+
+
+class ListChange(Body):
+    """Zmiana jednej pozycji listy na telefonie. Pozycje dopisane na telefonie mają klucz "own:…"."""
+    id: str = Field(pattern=r"^[0-9a-z]{8,32}$")   # ta sama zmiana wysłana drugi raz niczego nie zmieni
+    key: str = Field(pattern=r"^(\d{1,4}|any|own):[0-9a-z]{1,32}$")
+    done: Optional[bool] = None                    # w koszyku czy nie (bez podania: bez zmian)
+    label: Optional[str] = Field(None, max_length=ITEM_MAX)   # dopisana pozycja
+    removed: bool = False                          # usuń (tylko dopisaną)
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, value: Optional[str], info) -> Optional[str]:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Wpisz, co dopisać do listy.")
+        if not str(info.data.get("key", "")).startswith("own:"):
+            raise ValueError("Nie można zmienić nazwy produktu z planu.")
+        return value
+
+
+class ListChanges(Body):
+    changes: Annotated[List[ListChange], Field(max_length=LIST_CHANGES_MAX)]
+
+
+@app.get("/api/lists/{list_id}/state")
+def get_list_state(list_id: str):
+    """Wspólne odhaczenia i dopisane pozycje (telefon pyta o nie co kilka sekund, gdy lista jest na ekranie)."""
+    state = db.shared_list_state(list_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail=NO_LIST)
+    return state
+
+
+@app.post("/api/lists/{list_id}/state")
+def change_list_state(list_id: str, request: ListChanges):
+    """Odhaczenia z jednego telefonu, także zebrane bez zasięgu. Zwraca stan listy po zmianach."""
+    state = db.change_shared_list(list_id, [c.model_dump() for c in request.changes])
+    if state is None:
+        raise HTTPException(status_code=404, detail=NO_LIST)
+    return state
 
 
 class SavedListRequest(Body):

@@ -20,6 +20,11 @@ DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gazetki.db"
 # baza bywa kopiowana jako jeden plik, a WAL nie działa bezpiecznie, gdy dzieli ją Mac z kontenerem.
 BUSY_TIMEOUT_S = 15
 
+# Wspólna lista na telefonach: ile pozycji można dopisać i ile usuniętych pamiętamy (żeby spóźnione
+# "dopisz" z telefonu bez zasięgu nie przywróciło czegoś, co inni już usunęli)
+OWN_ITEMS_MAX = 100
+OWN_ITEMS_EVER_MAX = 500
+
 
 def one_transaction(method):
     """Cała metoda w jednej transakcji: albo zapisze się wszystko, albo nic (także to, co wołają metody w środku)."""
@@ -105,6 +110,34 @@ def _stem(word: str) -> str:
         if word.endswith(suf) and len(word) - len(suf) >= 3:
             return word[:-len(suf)]
     return word
+
+
+def with_item_keys(payload: dict, fresh: bool = False) -> dict:
+    """Lista na telefon z kluczem przy każdej pozycji: "sklep:pozycja" albo "any:pozycja".
+
+    Tak samo telefony numerowały pozycje, zanim klucze trafiły do listy — dzięki temu pasują do siebie
+    stare listy, stare odhaczenia i nowa strona. Klucz już zapisany w liście zostaje;
+    fresh: nowa lista, klucze nadajemy od zera (cokolwiek przysłano).
+    """
+    def key(saved, group, i: int) -> str:
+        return saved if saved and not fresh else f"{group}:{i}"
+
+    stores = []
+    for si, trip in enumerate(payload.get("stores") or []):
+        items = trip.get("items")
+        if isinstance(items, list):
+            items = [{**it, "key": key(it.get("key"), si, ii)} if isinstance(it, dict) else it
+                     for ii, it in enumerate(items)]
+            trip = {**trip, "items": items}
+        stores.append(trip)
+    anywhere = [f"any:{i}" for i in range(len(payload.get("anywhere") or []))]
+    return {**payload, "stores": stores, "anywhere_keys": (not fresh and payload.get("anywhere_keys")) or anywhere}
+
+
+def item_keys(payload: dict) -> Set[str]:
+    payload = with_item_keys(payload)
+    keys = {it["key"] for trip in payload["stores"] for it in (trip.get("items") or []) if isinstance(it, dict)}
+    return keys | set(payload["anywhere_keys"])
 
 
 def strip_accents_simple(text: str) -> str:
@@ -263,6 +296,19 @@ class Database:
                     id TEXT PRIMARY KEY,
                     created_at TEXT NOT NULL,
                     payload TEXT NOT NULL
+                )
+            """)
+            # Wspólne odhaczenia i dopisane pozycje listy na telefonie. label: tylko pozycje dopisane na telefonie;
+            # changes: ostatnie zmiany (id), żeby ponowione wysłanie nie zadziałało drugi raz
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS shared_list_items (
+                    list_id TEXT NOT NULL,
+                    key TEXT NOT NULL,
+                    done INTEGER NOT NULL DEFAULT 0,
+                    label TEXT,
+                    deleted INTEGER NOT NULL DEFAULT 0,
+                    changes TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (list_id, key)
                 )
             """)
             # Zapisane listy zakupów ("Co tydzień") — sync ich nie kasuje
@@ -430,8 +476,10 @@ class Database:
         with self._connection() as conn:
             conn.execute("DELETE FROM shared_lists WHERE created_at < ?",
                          ((now - timedelta(days=keep_days)).isoformat(timespec="seconds"),))
+            conn.execute("DELETE FROM shared_list_items WHERE list_id NOT IN (SELECT id FROM shared_lists)")
             conn.execute("INSERT INTO shared_lists (id, created_at, payload) VALUES (?, ?, ?)",
-                         (list_id, now.isoformat(timespec="seconds"), json.dumps(payload, ensure_ascii=False)))
+                         (list_id, now.isoformat(timespec="seconds"),
+                          json.dumps(with_item_keys(payload, fresh=True), ensure_ascii=False)))
         return list_id
 
     def get_settings(self) -> UserSettings:
@@ -461,7 +509,61 @@ class Database:
             r = conn.execute("SELECT payload, created_at FROM shared_lists WHERE id = ?", (list_id,)).fetchone()
         if not r:
             return None
-        return {**json.loads(r["payload"]), "id": list_id, "created_at": r["created_at"]}
+        return {**with_item_keys(json.loads(r["payload"])), "id": list_id, "created_at": r["created_at"]}
+
+    def shared_list_state(self, list_id: str) -> Optional[dict]:
+        """Co jest w koszyku i co dopisano na telefonach: {"done": [klucze], "own": [{key, label}]}."""
+        with self._connection() as conn:
+            if not conn.execute("SELECT 1 FROM shared_lists WHERE id = ?", (list_id,)).fetchone():
+                return None
+            rows = conn.execute("SELECT key, done, label FROM shared_list_items WHERE list_id = ? AND NOT deleted "
+                                "ORDER BY rowid", (list_id,)).fetchall()
+        return {"done": [r["key"] for r in rows if r["done"]],
+                "own": [{"key": r["key"], "label": r["label"]} for r in rows if r["label"] is not None]}
+
+    def change_shared_list(self, list_id: str, changes: List[dict]) -> Optional[dict]:
+        """Zapisuje zmiany z telefonu i zwraca stan listy (jak shared_list_state) oraz odrzucone pozycje.
+
+        Zmiana dotyczy jednej pozycji: {id, key, label?, done?, removed?}, więc dwie osoby odhaczające różne
+        produkty niczego sobie nie nadpiszą. Przy tej samej pozycji wygrywa zmiana, która dotarła później.
+        Zmiany nieznanych albo usuniętych pozycji pomijamy: błąd zablokowałby całą kolejkę telefonu.
+        """
+        rejected = []
+        with self._transaction() as conn:
+            conn.execute("BEGIN IMMEDIATE")   # od razu blokada zapisu: niżej najpierw czytamy, potem zapisujemy
+            r = conn.execute("SELECT payload FROM shared_lists WHERE id = ?", (list_id,)).fetchone()
+            if not r:
+                return None
+            planned = item_keys(json.loads(r["payload"]))
+            for change in changes:
+                error = self._change_shared_item(conn, list_id, planned, change)
+                if error:
+                    rejected.append({"key": change["key"], "message": error})
+            return {**self.shared_list_state(list_id), "rejected": rejected}
+
+    @staticmethod
+    def _change_shared_item(conn: sqlite3.Connection, list_id: str, planned: Set[str], change: dict) -> Optional[str]:
+        key, label = change["key"], change.get("label")
+        row = conn.execute("SELECT done, label, deleted, changes FROM shared_list_items WHERE list_id = ? AND key = ?",
+                           (list_id, key)).fetchone()
+        if row is None and key not in planned:
+            if label is None or change.get("removed"):
+                return None
+            live, ever = conn.execute("SELECT COALESCE(SUM(NOT deleted), 0), COUNT(*) FROM shared_list_items "
+                                      "WHERE list_id = ? AND label IS NOT NULL", (list_id,)).fetchone()
+            if live >= OWN_ITEMS_MAX or ever >= OWN_ITEMS_EVER_MAX:
+                return f"Do listy można dopisać najwyżej {OWN_ITEMS_MAX} pozycji."
+        own = key not in planned
+        past = row["changes"].split() if row else []
+        if change["id"] in past or (row and row["deleted"]):
+            return None
+        done = row["done"] if row and change.get("done") is None else int(bool(change.get("done")))
+        conn.execute("INSERT INTO shared_list_items (list_id, key, done, label, deleted, changes) "
+                     "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(list_id, key) DO UPDATE SET "
+                     "done = excluded.done, deleted = excluded.deleted, changes = excluded.changes",
+                     (list_id, key, done, label if own else None, int(own and bool(change.get("removed"))),
+                      " ".join((past + [change["id"]])[-20:])))
+        return None
 
     def record_prices(self, deals: List[ProductDeal], seen: Optional[date] = None):
         """Dopisuje oferty do historii cen (ta sama oferta przy kolejnym pobraniu tylko odświeża last_seen)."""

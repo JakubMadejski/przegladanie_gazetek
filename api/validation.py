@@ -12,6 +12,7 @@ QUERY_MAX = 120      # nazwa produktu w wyszukiwarce (najdłuższe nazwy w gazet
 ITEM_MAX = 120       # jedna pozycja listy zakupów
 BASKET_MAX = 5000    # cała lista zakupów
 BASKET_ITEMS_MAX = 150
+LIST_CHANGES_MAX = 200   # zmiany listy na telefonie w jednym żądaniu (większą kolejkę telefon wysyła w częściach)
 
 # Numer wiersza w bazie (SQLite: liczba 64-bitowa)
 RowId = Annotated[int, PathParam(ge=0, le=2**63 - 1)]
