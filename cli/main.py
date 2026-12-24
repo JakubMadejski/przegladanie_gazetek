@@ -7,6 +7,7 @@ from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
 from rich.prompt import Prompt
+from agent import apps
 from agent.deal_hunter import DealHunterAgent
 from db.database import Database
 from scrapers.manager import ScraperManager
@@ -53,15 +54,20 @@ def handle_search(query: str, agent: DealHunterAgent, day=None):
     day = day or _default_day(agent)
     when = f" ({day_label(day)})" if day else ""
     console.print(f"[bold cyan]🔍 Szukanie promocji{when} dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
-    deals = agent.search_single_product(query, day=day)
+    deals, only_app = agent.search_with_apps(query, day=day)
     corrected = agent.correction(query)
     if corrected:
         console.print(f"[yellow]Nie znamy „{query}” – pokazujemy „{corrected}”.[/yellow]")
     if deals and not agent.same_kind(corrected or query, deals)[0]:
         console.print("[yellow]Dokładnie tego nie ma w promocji. Inne warianty i podobne produkty:[/yellow]")
 
+    def print_only_app():
+        for d in only_app:
+            console.print(f"[blue]📱 {escape(apps.app_offer(d).text)}[/blue] – {escape(d.name)}")
+
     if not deals:
         console.print("[red]❌ Nie znaleziono żadnych aktualnych promocji dla tego produktu.[/red]")
+        print_only_app()
         return
 
     table = Table(title=f"Wyniki dla: {query}", show_header=True, header_style="bold magenta")
@@ -79,6 +85,7 @@ def handle_search(query: str, agent: DealHunterAgent, day=None):
         reg_display = f"{d.regular_price:.2f} zł" if d.regular_price else "-"
         disc_display = f"-{d.discount_percent:.0f}%" if d.discount_percent else "-"
         conditions = d.conditions or "Brak warunków"
+        conditions += "".join(f"\n📱 {a.text}" for a in d.app_offers)
 
         table.add_row(
             store_display,
@@ -90,6 +97,7 @@ def handle_search(query: str, agent: DealHunterAgent, day=None):
         )
 
     console.print(table)
+    print_only_app()
     cheapest = deals[0]
     console.print(f"\n[bold green]🏆 Najniższa cena:[/bold green] [bold white]{cheapest.name}[/bold white] w [bold yellow]{cheapest.store.value}[/bold yellow] za [bold green]{cheapest.promo_price:.2f} zł[/bold green]!\n")
 
@@ -146,11 +154,15 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
         console.print(f"\n[yellow]Bez promocji w gazetkach ({where}):[/yellow] {', '.join(result.not_on_promo)}")
     for tip in agent._tips_text(result.plan):
         console.print(f"[bold yellow]💡[/bold yellow] {tip}")
+    for a in result.app_savings:
+        console.print(f"[bold blue]📱 {a.text}[/bold blue]")
     for sk in (sk for sk in result.skipped_stores if sk.extra_cost >= 0.005):
         console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {agent.skip_reason(sk.extra_cost, result.trip_value)}.[/dim]")
-    summary = f"\n[bold]Razem w promocjach: {result.promo_total:.2f} zł[/bold]"
+    in_trips = [result.plan[i].choice.matched_deal for t in result.trips for i in t.item_indexes]
+    on_promo = sum(not d.without_app for d in in_trips)
+    what = "Razem w promocjach" if on_promo == len(in_trips) else "Razem z cenami regularnymi"
+    summary = f"\n[bold]{what}: {result.promo_total:.2f} zł[/bold]"
     if result.savings_vs_regular >= 0.5:
-        on_promo = sum(len(t.item_indexes) for t in result.trips)
         known = f", policzone dla {result.regular_known} z {on_promo}" if result.regular_known < on_promo else ""
         summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie{known})"
     console.print(summary)
@@ -169,14 +181,15 @@ def handle_settings(args, db: Database):
              "  python -m cli.main sklepy                         pokaż ustawienia\n"
              "  python -m cli.main sklepy moje lidl biedronka dino  tylko te sklepy (albo: moje wszystkie)\n"
              "  python -m cli.main sklepy zawsze biedronka        chodzę tam i tak (albo: zawsze nic)\n"
-             "  python -m cli.main sklepy prog 5                  dodatkowy sklep tylko, gdy oszczędza min. 5 zł")
+             "  python -m cli.main sklepy prog 5                  dodatkowy sklep tylko, gdy oszczędza min. 5 zł\n"
+             "  python -m cli.main sklepy bez-aplikacji biedronka  nie mam aplikacji ani karty tego sklepu (albo: bez-aplikacji nic)")
     settings = db.get_settings()
     if args:
         action, values = args[0].lower(), args[1:]
-        if action in ("moje", "zawsze") and not values:
+        if action in ("moje", "zawsze", "bez-aplikacji") and not values:
             console.print(usage)
             return
-        if action in ("moje", "zawsze"):
+        if action in ("moje", "zawsze", "bez-aplikacji"):
             stores = []
             if not (len(values) == 1 and values[0].lower() in ("wszystkie", "nic", "brak", "zadne", "żadne")):
                 for v in values:
@@ -189,6 +202,8 @@ def handle_settings(args, db: Database):
             if action == "moje":
                 settings.my_stores = stores
                 settings.regular_stores = [s for s in settings.regular_stores if not stores or s in stores]
+            elif action == "bez-aplikacji":
+                settings.no_app_stores = stores
             else:
                 settings.regular_stores = stores
                 if settings.my_stores:
@@ -210,9 +225,11 @@ def handle_settings(args, db: Database):
     mine = ", ".join(s.value for s in settings.my_stores) or "wszystkie"
     regular = ", ".join(s.value for s in settings.regular_stores) or "—"
     value = f"{settings.trip_value:.2f}".replace(".", ",")
+    no_app = ", ".join(f"{s.value} ({apps.app_name(s)})" for s in settings.no_app_stores) or "— (liczymy wszystkie ceny z aplikacją)"
     console.print(f"[bold]Moje sklepy:[/bold] {mine}\n"
                   f"[bold]Chodzę tam i tak:[/bold] {regular}\n"
-                  f"[bold]Dodatkowy sklep, gdy oszczędza min.:[/bold] {value} zł")
+                  f"[bold]Dodatkowy sklep, gdy oszczędza min.:[/bold] {value} zł\n"
+                  f"[bold]Nie mam aplikacji ani karty:[/bold] {no_app}")
     present = db.get_stats()["store_counts"]
     missing = [s.value for s in settings.my_stores + settings.regular_stores if s.value not in present]
     if missing:
@@ -418,6 +435,12 @@ def print_watchlist(statuses, title="👀 Obserwowane produkty"):
         console.print('[dim]Nic nie obserwujesz. Dodaj produkt:[/dim] python -m cli.main obserwuj "kawa lavazza" --max 40')
         return
     console.print(f"[bold cyan]{title}[/bold cyan]")
+
+    def print_app_offers(st):   # tylko z aplikacją, której klient nie ma
+        for a in st.app_offers[:3]:
+            name = "" if a.price is None else f" – {a.name}"
+            console.print(f"       [blue]📱 {escape(a.text + name)}[/blue]")
+
     for st in statuses:
         w = st.item
         limit = f" [dim](do {w.max_price:.2f} zł)[/dim]" if w.max_price is not None else ""
@@ -428,6 +451,7 @@ def print_watchlist(statuses, title="👀 Obserwowane produkty"):
         if not st.deals and not st.group_offers:
             extra = f" — {st.above_max} {'promocja' if st.above_max == 1 else 'promocje'} powyżej limitu" if st.above_max else ""
             console.print(f"  [dim]#{w.id}[/dim] [bold]{w.query}[/bold]{limit}: [dim]brak promocji{extra}[/dim]")
+            print_app_offers(st)
             continue
         badge = f" [bold black on yellow] {len(new)} NOWE [/bold black on yellow]" if new else ""
         console.print(f"  [dim]#{w.id}[/dim] [bold]{w.query}[/bold]{limit}{badge}")
@@ -435,11 +459,14 @@ def print_watchlist(statuses, title="👀 Obserwowane produkty"):
             mark = "[yellow]★[/yellow] " if d.id in new else "  "
             cond = f" [italic blue]{d.conditions}[/italic blue]" if d.conditions else ""
             console.print(f"     {mark}[cyan]{d.store.value:<10}[/cyan] [bold green]{_price_label(d):>13}[/bold green]  {d.name}{cond}")
+            for a in d.app_offers:
+                console.print(f"       [blue]📱 {escape(a.text)}[/blue]")
         if len(st.deals) > 5:
             console.print(f"       [dim]…i {len(st.deals) - 5} więcej[/dim]")
         for g in st.group_offers:
             mark = "[yellow]★[/yellow] " if g.id in new else "  "
             console.print(f"     {mark}[cyan]{g.store.value:<10}[/cyan] [bold red]{g.mechanic:>13}[/bold red]  {g.title}")
+        print_app_offers(st)
 
 
 def handle_automation(args):

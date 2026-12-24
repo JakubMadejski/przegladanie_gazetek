@@ -14,6 +14,7 @@ from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
 from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus
 from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores
+from agent import apps
 from agent.shop_days import closed_reason
 
 app = FastAPI(
@@ -34,7 +35,7 @@ agent = DealHunterAgent(db=db)
 class BasketRequest(Body):
     query: str = Field(max_length=BASKET_MAX)
     stores: Optional[List[str]] = None
-    exclude_app: bool = False  # pomiń ceny wymagające aplikacji lub karty
+    exclude_app: bool = False  # ten jeden raz bez żadnej aplikacji i karty (ustawienia: no_app_stores)
     day: Optional[date] = None  # dzień zakupów (domyślnie dziś, a w święto najbliższy dzień z otwartymi sklepami)
     trip_value: Optional[float] = Field(None, ge=0, le=100)  # bez podania — z ustawień klienta
     regular_stores: Optional[List[str]] = None               # bez podania — z ustawień klienta
@@ -57,6 +58,7 @@ class SettingsRequest(Body):
     regular_stores: List[str] = []
     trip_value: float = Field(3.0, ge=0, le=100)
     preferences: Optional[Dict[str, str]] = None   # bez podania — zapisane warianty zostają
+    no_app_stores: Optional[List[str]] = None      # sklepy, których aplikacji nie mam; bez podania — bez zmian
 
 
 @app.get("/api/settings", response_model=UserSettings)
@@ -73,6 +75,8 @@ def put_settings(request: SettingsRequest):
         my += [s for s in regular if s not in my]
     settings = db.get_settings().model_copy(update={
         "my_stores": my, "regular_stores": regular, "trip_value": request.trip_value})
+    if request.no_app_stores is not None:
+        settings.no_app_stores = parse_stores(request.no_app_stores)
     if request.preferences is not None:
         merged: Dict[str, str] = {}
         for word, variant in request.preferences.items():   # "mleka" i "mleko" to jeden wpis (ostatni wygrywa)
@@ -89,6 +93,7 @@ def get_stats():
     """Zwraca statystyki bazy danych i podsumowanie sklepów."""
     stats = db.get_stats()
     stores_info = []
+    with_apps = db.stores_with_app_offers() | set(db.get_settings().no_app_stores)
     for s_name in [s for s in StoreName if s.value in stats["store_counts"]]:
         meta = STORE_METADATA.get(s_name)
         count = stats["store_counts"].get(s_name.value, 0)
@@ -97,6 +102,8 @@ def get_stats():
             "name": s_name.value,
             "emoji": meta.logo_emoji if meta else "🏪",
             "loyalty_card": meta.loyalty_card_name if meta else None,
+            # Nazwa aplikacji (karty) sklepu; null, gdy sklep nie ma dla niej osobnych cen
+            "app": apps.app_name(s_name) if (meta and meta.loyalty_card_name) or s_name in with_apps else None,
             "deals_count": count,
             "valid_from": validity.get("valid_from"),
             "valid_to": validity.get("valid_to")
@@ -131,7 +138,7 @@ def shopping_days(days: int = Query(7, ge=1, le=14)):
 @app.get("/api/suggestions")
 def get_suggestions(q: str = Query(..., min_length=2, max_length=QUERY_MAX)):
     """Zwraca podpowiedzi produktów do autouzupełniania podczas pisania."""
-    suggestions = db.get_suggestions(q, limit=8)
+    suggestions = db.get_suggestions(q, limit=8, no_app_stores=db.get_settings().no_app_stores)
     return {
         "query": q,
         "suggestions": suggestions
@@ -140,10 +147,11 @@ def get_suggestions(q: str = Query(..., min_length=2, max_length=QUERY_MAX)):
 
 @app.get("/api/search")
 def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store: Optional[str] = None, day: Optional[date] = None,
-                 all_stores: bool = False):
+                 all_stores: bool = False, exclude_app: bool = False):
     """Wyszukuje promocje dla podanego hasła (z automatyczną korektą literówek), ważne w dniu zakupów.
 
     Domyślnie tylko w "moich sklepach" z ustawień; all_stores=true pokazuje wszystkie.
+    Ceny z aplikacją, której klient nie ma (ustawienia, a przy exclude_app=true: żadnej), są osobno w app_deals.
     """
     target_store = None
     if store:
@@ -156,6 +164,7 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
     term = q
     open_now = set(open_stores(list(StoreName), day))
     settings = db.get_settings()
+    blocked = agent.blocked_apps(exclude_app, settings)
     mine = set(agent.my_stores(settings)) if settings.my_stores and not target_store else None
     if mine == set(agent.my_stores(UserSettings())):
         mine = None   # żaden z "moich" sklepów nie ma gazetki — szukamy wszędzie
@@ -169,7 +178,7 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
             rest = [s for s in StoreName if s in open_now and s not in mine]
             found, corrected = db.search_deals_with_info(wanted.base, limit=5000, stores=rest) if rest else ([], None)
             found = agent.same_kind(wanted.restore(corrected), [d for d in found if available_on(d, day)])[0]
-            other_stores_count = len(found)
+            other_stores_count = len(apps.for_listing(found, blocked)[0])
             # Osobne zapytanie tylko w moich sklepach: limit wyników nie obcina ich ofert
             deals, corrected_query = db.search_deals_with_info(wanted.base, limit=120, stores=sorted(mine, key=list(StoreName).index))
             deals = [d for d in deals if available_on(d, day) and d.store in open_now]
@@ -181,7 +190,12 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
     deals, others = agent.same_kind(term, deals)
     kind = classify(term)
     groups = agent.matching_group_offers(term, day, store=target_store)
-    groups = [g for g in groups if g.store in open_now]
+    groups, app_groups = apps.split([g for g in groups if g.store in open_now], blocked)
+    # Wiersze z cenami dla tego klienta; oferty tylko z aplikacją osobno (z podobnych produktów, gdy nie ma nic lepszego)
+    deals, app_deals = apps.for_listing(deals, blocked)
+    others, app_others = apps.for_listing(others, blocked)
+    if not deals:
+        app_deals += app_others
     agent.annotate_history(deals[:30] + others[:30], day)
     return {
         "query": q,
@@ -193,6 +207,8 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
         "deals": [d.model_dump() for d in deals[:30]],
         "other_deals": [d.model_dump() for d in others[:30]],
         "group_offers": [g.model_dump() for g in groups],
+        "app_deals": [d.model_dump() for d in app_deals[:15]],
+        "app_group_offers": [g.model_dump() for g in app_groups],
         "my_stores_only": mine is not None and not all_stores,
         "other_stores_count": other_stores_count,
     }
