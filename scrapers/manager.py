@@ -1,12 +1,14 @@
 import logging
 import shutil
+from datetime import date, datetime
 from typing import Callable, Dict, Iterable, List, Optional
 
 from db.database import Database
 from models import Leaflet, StoreName
 from .base import BaseScraper
 from extractor.ocr_fix import fix_ocr_digits, merge_ocr_duplicates, word_counts
-from .common import dedupe, group_offers_for_leaflets
+from .carry_over import SUSPICIOUS_DROP, carry_over, ended_note
+from .common import dedupe, group_offers_for_leaflets, is_current
 
 log = logging.getLogger(__name__)
 
@@ -60,24 +62,52 @@ class ScraperManager:
         self.prune_files = scrapers is None
         self.scrapers = scrapers if scrapers is not None else live_scrapers()
 
-    def sync_store(self, store: StoreName) -> Dict[str, int]:
+    def sync_store(self, store: StoreName) -> Dict:
+        """Pobiera gazetki sklepu. Zwraca liczby oraz:
+        warnings — dane mogą być niepełne (nieudane strony, gazetki, podejrzany spadek),
+        notes — wyjaśnienia (co się skończyło, od kiedy obowiązuje nowa gazetka),
+        skipped — gazetki pominięte celowo, z powodem.
+        """
         scraper = self.scrapers.get(store)
         if not scraper:
             raise ValueError(f"Brak scrapera dla sklepu {store.value}")
+        today = date.today()
+        old_leaflets, old_deals = self.db.get_leaflets(store), self.db.get_deals_by_store(store, limit=100000)
         leaflets, deals = scraper.sync_all()
+        fetched_at = datetime.now().isoformat(timespec="seconds")
+        for l in leaflets:
+            l.scraped_at = fetched_at
         deals = dedupe(deals)  # ta sama oferta w dwóch gazetkach sklepu (np. poniedziałkowej i czwartkowej)
         # Błędy OCR: "N1pój" → "Napój" i ta sama oferta odczytana kilka razy z różnymi literówkami
         vocab = word_counts([d.name for d in deals] + [d.name for d in self.db.get_all_deals(100000)])
         deals = merge_ocr_duplicates(fix_ocr_digits(deals, vocab), vocab)
-        if not deals:
-            # Nie kasujemy działających danych, gdy źródło chwilowo nic nie zwróciło
-            raise RuntimeError("nie znaleziono żadnych ofert — zostawiam poprzednie dane")
+        kept = carry_over(old_leaflets, old_deals, leaflets, deals, scraper.failed_ids, today)
+        if not deals and not kept.deals:
+            # Nie kasujemy działających danych, gdy źródło chwilowo nic nie zwróciło (minione usuwa purge_expired)
+            raise RuntimeError("; ".join(["nie znaleziono żadnych ofert — zostawiam poprzednie, wciąż ważne",
+                                          *scraper.problems]))
+        warnings = list(scraper.problems)
+        for l in leaflets:
+            if l.missing_pages:
+                warnings.append(f"nie pobrano stron {', '.join(map(str, l.missing_pages))} z {l.pages_count} ({l.title})")
+        still_valid = sum(is_current(d.valid_to, today) for d in old_deals)
+        if len(deals) + len(kept.deals) < still_valid * SUSPICIOUS_DROP:
+            warnings.append(f"dużo mniej ofert niż ostatnio: {len(deals)}, a z poprzednich wciąż ważnych było {still_valid}")
+        warnings += kept.warnings
+        notes = [n for n in (ended_note(old_deals, today),) if n] + kept.notes
+        starts = [d.valid_from for d in deals + kept.deals]
+        if all(s and s > today for s in starts):
+            notes.append(f"nowe oferty dopiero od {min(starts):%d.%m}")
+
+        all_leaflets = leaflets + kept.leaflets
         # Promocje "wszystkie X" czytamy z już zrobionego OCR stron (tylko przy prawdziwych gazetkach)
-        groups = group_offers_for_leaflets(leaflets) if self.prune_files else []
-        self.db.replace_store_data(store, leaflets, deals, groups)
+        groups = group_offers_for_leaflets(all_leaflets) if self.prune_files else []
+        deals = dedupe(deals + kept.deals)
+        self.db.replace_store_data(store, all_leaflets, deals, groups)
         if self.prune_files:
-            prune_leaflet_files(store, leaflets)
-        return {"leaflets": len(leaflets), "deals": len(deals), "group_offers": len(groups)}
+            prune_leaflet_files(store, all_leaflets)
+        return {"leaflets": len(all_leaflets), "deals": len(deals), "group_offers": len(groups),
+                "warnings": warnings, "notes": notes, "skipped": dict(scraper.skipped)}
 
     def sync_all(
         self,
@@ -100,4 +130,6 @@ class ScraperManager:
             results[store.value] = res
             if on_result:
                 on_result(store, res)
+        # Także sklepy, których sync się nie udał albo nie był uruchomiony: po terminie nic nie zostaje
+        self.db.purge_expired()
         return results
