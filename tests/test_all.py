@@ -1,4 +1,7 @@
+import os
+import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from db.database import Database
 from models import ProductDeal, StoreName
@@ -12,6 +15,7 @@ from extractor.normalizer import (
 from agent.deal_hunter import DealHunterAgent, parse_amount
 from scrapers.manager import ScraperManager
 from scrapers.snapshot import snapshot_scrapers
+from tests.helpers import DealFixtures, setUpModule, tearDownModule  # noqa: F401  ("dziś" = 21.12.2026)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "snapshots"
 
@@ -48,7 +52,7 @@ class TestNormalizer(unittest.TestCase):
 
 class TestDatabaseAndAgent(unittest.TestCase):
     def setUp(self):
-        self.db_path = Path("/tmp/test_gazetki_run.db")
+        self.db_path = Path(tempfile.gettempdir()) / f"test_gazetki_run_{os.getpid()}.db"
         if self.db_path.exists():
             self.db_path.unlink()
         self.db = Database(db_path=self.db_path)
@@ -384,16 +388,8 @@ class TestMatching(unittest.TestCase):
         self.assertTrue(are_comparable(deal("Kawa mielona 500 g"), deal("Kawa mielona Lavazza 400 g")))
 
 
-class TestWeightAndQuantityRules(unittest.TestCase):
+class TestWeightAndQuantityRules(DealFixtures, unittest.TestCase):
     """Towar na wagę, promocje 'przy zakupie N szt.' i produkty pochodne ('nuggetsy z kurczaka')."""
-
-    @staticmethod
-    def raw(name, promo, raw_text="", unit_price=None, conditions=None, regular=None):
-        from extractor.parser import DealParser
-        return DealParser.parse_raw_deal(
-            {"name": name, "promo_price": promo, "raw_text": raw_text or name, "unit_price": unit_price,
-             "conditions": conditions, "regular_price": regular},
-            leaflet_id="t", store=StoreName.LIDL)
 
     def test_sold_by_weight_prices(self):
         # Biedronka: cena za kg, w nazwie przeliczenie na 100 g — nie 169,90 zł/kg
@@ -417,22 +413,6 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         # Pakowane: zostają pakowane, nawet z ceną za 100 g na metce
         self.assertFalse(self.raw("Margaryna Flora, 1 kg", 12.59, raw_text="Margaryna Flora, 1 kg 1,26 zł/100 g").sold_by_weight)
         self.assertFalse(self.raw("Czekolada gorzka Meltié, 100 g", 4.89, raw_text="Czekolada, 100 g 48,90 zł/kg").sold_by_weight)
-
-    def agent_with(self, deals):
-        from models import Leaflet
-        path = Path("/tmp/test_gazetki_rules.db")
-        if path.exists():
-            path.unlink()
-        self.addCleanup(lambda: path.exists() and path.unlink())
-        db = Database(db_path=path)
-        for store in {d.store for d in deals}:
-            db.replace_store_data(store, [Leaflet(id=f"t_{store.value}", store=store, title="t", source_url="x")],
-                                  [d for d in deals if d.store == store])
-        return DealHunterAgent(db=db)
-
-    def deal(self, store, name, promo, conditions=None, regular=None, raw_text=""):
-        d = self.raw(name, promo, raw_text=raw_text, conditions=conditions, regular=regular)
-        return d.model_copy(update={"store": store, "leaflet_id": f"t_{store.value}", "id": f"{store.value}_{name}_{promo}"})
 
     def test_watchlist_marks_new_offers_after_sync(self):
         from models import Leaflet
@@ -606,11 +586,8 @@ class TestWeightAndQuantityRules(unittest.TestCase):
         self.assertFalse(p.alternatives)
 
 
-class TestShoppingDay(unittest.TestCase):
+class TestShoppingDay(DealFixtures, unittest.TestCase):
     """Plan na konkretny dzień: tylko promocje ważne tego dnia, święta i niedziele niehandlowe."""
-    raw = staticmethod(TestWeightAndQuantityRules.raw)
-    deal = TestWeightAndQuantityRules.deal
-    agent_with = TestWeightAndQuantityRules.agent_with
 
     def dated(self, store, name, promo, start, end, regular=None):
         return self.deal(store, name, promo, regular=regular).model_copy(update={"valid_from": start, "valid_to": end})
@@ -652,11 +629,202 @@ class TestShoppingDay(unittest.TestCase):
         self.assertIsNone(parse_day("kiedyś", mon))
 
 
-class TestHonestPrices(unittest.TestCase):
+class TestMyStores(DealFixtures, unittest.TestCase):
+    """Moje sklepy, sklepy odwiedzane i tak oraz próg opłacalności dodatkowej wizyty."""
+
+    def plan(self, agent, query, **settings):
+        from models import UserSettings
+        items = agent.parse_customer_query_to_items(query)
+        res = agent.compare_basket(items, settings=UserSettings(**settings))
+        return res, {it.query: (p.choice.store if p.choice else None) for it, p in zip(items, res.plan)}
+
+    def test_trip_value_decides_about_extra_store(self):
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 5.99),
+            self.deal(StoreName.BIEDRONKA, "Kawa ziarnista Lavazza 1 kg", 49.99),
+        ])
+        res, where = self.plan(agent, "masło, kawa ziarnista")          # domyślnie 3 zł: 2 zł to za mało
+        self.assertEqual(where["masło"], StoreName.BIEDRONKA)
+        self.assertEqual([sk.store for sk in res.skipped_stores], [StoreName.LIDL])
+        self.assertIn("Twój próg: 3.00 zł", res.recommendation)
+        _, where = self.plan(agent, "masło, kawa ziarnista", trip_value=1.5)
+        self.assertEqual(where["masło"], StoreName.LIDL)
+        res, where = self.plan(agent, "masło, kawa ziarnista", trip_value=0)
+        self.assertEqual(where["masło"], StoreName.LIDL)
+        self.assertEqual(res.trip_value, 0)
+
+    def test_store_visited_anyway_takes_items_and_is_never_skipped(self):
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 5.99),
+            self.deal(StoreName.DINO, "Kawa ziarnista Lavazza 1 kg", 49.99),
+            self.deal(StoreName.LIDL, "Mleko UHT 3,2% 1 l", 2.99),
+            self.deal(StoreName.BIEDRONKA, "Mleko UHT 3,2% 1 l", 2.99),
+        ])
+        # Bez ustawień: Lidl (masło) i Dino (kawa); Biedronki w planie nie ma
+        _, where = self.plan(agent, "masło, kawa ziarnista")
+        self.assertEqual(where["masło"], StoreName.LIDL)
+        # Do Biedronki i tak idziemy: masło 2 zł drożej, ale bez dodatkowej wizyty w Lidlu
+        res, where = self.plan(agent, "masło, kawa ziarnista", regular_stores=[StoreName.BIEDRONKA])
+        self.assertEqual(where, {"masło": StoreName.BIEDRONKA, "kawa ziarnista": StoreName.DINO})
+        self.assertEqual(res.regular_stores, [StoreName.BIEDRONKA])
+        # Ta sama cena w dwóch sklepach: wybieramy ten, do którego i tak chodzimy
+        _, where = self.plan(agent, "mleko", regular_stores=[StoreName.BIEDRONKA])
+        self.assertEqual(where["mleko"], StoreName.BIEDRONKA)
+        _, where = self.plan(agent, "mleko", regular_stores=[StoreName.LIDL])
+        self.assertEqual(where["mleko"], StoreName.LIDL)
+        # Pozycje bez promocji: "kup przy okazji" w sklepie odwiedzanym i tak
+        res, _ = self.plan(agent, "masło, chleb", regular_stores=[StoreName.BIEDRONKA])
+        self.assertIn("kup przy okazji w: Biedronka", res.recommendation)
+
+    def test_my_stores_limit_plan_and_settings_are_saved(self):
+        from models import UserSettings
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 5.99),
+        ])
+        db = agent.db
+        self.assertEqual(db.get_settings(), UserSettings())
+        res, where = self.plan(agent, "masło", my_stores=[StoreName.BIEDRONKA])
+        self.assertEqual(where["masło"], StoreName.BIEDRONKA)
+        self.assertEqual([s.store for s in res.store_summaries], [StoreName.BIEDRONKA])
+        # Moje sklepy bez aktualnych gazetek (np. Kaufland) — plan dla wszystkich, nie pusty
+        _, where = self.plan(agent, "masło", my_stores=[StoreName.KAUFLAND])
+        self.assertEqual(where["masło"], StoreName.LIDL)
+
+        db.save_settings(UserSettings(my_stores=[StoreName.BIEDRONKA], trip_value=7.5))
+        self.assertEqual(db.get_settings().trip_value, 7.5)
+        items = agent.parse_customer_query_to_items("masło")
+        self.assertEqual(agent.compare_basket(items).plan[0].choice.store, StoreName.BIEDRONKA)  # z zapisanych
+        with db._connection() as conn:   # sklep, którego już nie ma w aplikacji, nie psuje ustawień
+            conn.execute("UPDATE settings SET value = '[\"Tesco\", \"Lidl\"]' WHERE key = 'my_stores'")
+        self.assertEqual(db.get_settings().my_stores, [StoreName.LIDL])
+
+    def test_promotions_not_worth_a_trip_are_explained(self):
+        # Do Biedronki i tak idziemy; masło w Lidlu oszczędza 2 zł — poniżej progu 3 zł
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99, regular=5.99),
+            self.deal(StoreName.BIEDRONKA, "Kawa ziarnista Lavazza 1 kg", 49.99),
+        ])
+        res, where = self.plan(agent, "masło", regular_stores=[StoreName.BIEDRONKA])
+        self.assertEqual((res.trips, where["masło"]), ([], None))
+        self.assertIn("nie są warte osobnej wizyty — kup przy okazji w: Biedronka: masło", res.recommendation)
+        self.assertIn("Pomijamy sklep Lidl: masło – tam taniej tylko o 2.00 zł (Twój próg: 3.00 zł)", res.recommendation)
+        self.assertNotIn("Żadnej pozycji", res.recommendation)
+        # Bez sklepu odwiedzanego i tak pierwsza wizyta jest "za darmo": idziemy do Lidla
+        _, where = self.plan(agent, "masło")
+        self.assertEqual(where["masło"], StoreName.LIDL)
+
+    def test_promotion_without_known_saving_uses_the_free_visit(self):
+        # Cena promocyjna = regularna: remis, ale pierwsza wizyta nic nie kosztuje — pokazujemy promocję
+        agent = self.agent_with([self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99, regular=3.99)])
+        for d in agent.db.get_all_deals(10):
+            self.assertIn(d.regular_price, (None, 3.99))
+        _, where = self.plan(agent, "masło")
+        self.assertEqual(where["masło"], StoreName.LIDL)
+
+    def test_my_stores_used_lists_only_stores_with_leaflets(self):
+        from models import UserSettings
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 5.99),
+        ])
+        items = agent.parse_customer_query_to_items("masło")
+        # Moje sklepy obejmują wszystkie z gazetkami + Kaufland bez gazetki: to nie jest "brak gazetek"
+        res = agent.compare_basket(items, settings=UserSettings(
+            my_stores=[StoreName.LIDL, StoreName.BIEDRONKA, StoreName.KAUFLAND]))
+        self.assertEqual((res.my_stores_applied, res.my_stores_used), (False, [StoreName.LIDL, StoreName.BIEDRONKA]))
+        res = agent.compare_basket(items, settings=UserSettings(my_stores=[StoreName.KAUFLAND]))
+        self.assertEqual((res.my_stores_applied, res.my_stores_used), (False, []))
+
+    def test_saving_equal_to_threshold_is_worth_the_trip(self):
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 13.99),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 16.99),   # 16,99 - 13,99 = dokładnie 3 zł
+            self.deal(StoreName.BIEDRONKA, "Kawa ziarnista Lavazza 1 kg", 49.99),
+        ])
+        _, where = self.plan(agent, "masło, kawa ziarnista", trip_value=3)
+        self.assertEqual(where["masło"], StoreName.LIDL)
+        _, where = self.plan(agent, "masło, kawa ziarnista", trip_value=3.01)
+        self.assertEqual(where["masło"], StoreName.BIEDRONKA)
+
+    def test_skipped_stores_report_the_real_loss_once(self):
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.00),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 4.00),
+            self.deal(StoreName.DINO, "Masło ekstra 82% 200g", 5.00),
+            self.deal(StoreName.BIEDRONKA, "Kawa ziarnista Lavazza 1 kg", 40.00),
+            self.deal(StoreName.DINO, "Kawa ziarnista Lavazza 1 kg", 41.50),
+            self.deal(StoreName.DINO, "Ser gouda plastry 150 g", 4.99),
+        ])
+        res, where = self.plan(agent, "masło, kawa ziarnista, ser gouda", trip_value=3)
+        self.assertEqual(set(where.values()), {StoreName.DINO})
+        skipped = {sk.store: (sk.extra_cost, sk.items) for sk in res.skipped_stores}
+        # Masło kupione w Dino jest o 2 zł droższe niż w Lidlu (a nie o 1 zł "do Biedronki")
+        self.assertEqual(skipped, {StoreName.LIDL: (2.0, ["masło"]), StoreName.BIEDRONKA: (1.5, ["kawa ziarnista"])})
+
+    def test_cli_search_and_settings_command(self):
+        from models import UserSettings
+        from cli.main import handle_settings
+        self.enterContext(mock.patch("cli.main.console"))
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 5.99),
+        ])
+        self.assertEqual({d.store for d in agent.search_single_product("masło")}, {StoreName.LIDL, StoreName.BIEDRONKA})
+        handle_settings(["moje", "biedr"], agent.db)
+        self.assertEqual(agent.db.get_settings().my_stores, [StoreName.BIEDRONKA])
+        self.assertEqual({d.store for d in agent.search_single_product("masło")}, {StoreName.BIEDRONKA})
+        handle_settings(["moje"], agent.db)                    # bez nazw sklepów: tylko podpowiedź, bez zmian
+        handle_settings(["prog", "5,5"], agent.db)
+        handle_settings(["zawsze", "żabka"], agent.db)        # trafia też do moich sklepów
+        self.assertEqual(agent.db.get_settings(), UserSettings(
+            my_stores=[StoreName.BIEDRONKA, StoreName.ZABKA], regular_stores=[StoreName.ZABKA], trip_value=5.5))
+
+    def test_settings_api_and_search_in_my_stores(self):
+        from fastapi.testclient import TestClient
+        import api.app as api_module
+        agent = self.agent_with([
+            self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99),
+            self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 5.99),
+            self.deal(StoreName.DINO, "Masło ekstra 82% 200g", 4.49),
+        ])
+        with mock.patch.object(api_module, "db", agent.db), mock.patch.object(api_module, "agent", agent):
+            client = TestClient(api_module.app)
+            self.assertEqual(client.get("/api/settings").json()["trip_value"], 3.0)
+            res = client.put("/api/settings", json={"my_stores": ["lidl", "Biedronka"], "regular_stores": ["Dino"],
+                                                    "trip_value": 4})
+            self.assertEqual(res.status_code, 200)
+            # Sklep "chodzę tam i tak" trafia też do moich sklepów
+            self.assertEqual(res.json()["my_stores"], ["Lidl", "Biedronka", "Dino"])
+            self.assertEqual(client.put("/api/settings", json={"my_stores": ["Tesco"]}).status_code, 400)
+            self.assertEqual(client.put("/api/settings", json={"trip_value": -1}).status_code, 422)
+            client.put("/api/settings", json={"my_stores": ["Lidl", "Biedronka"], "trip_value": 4})
+
+            data = client.get("/api/search", params={"q": "masło"}).json()
+            self.assertEqual({d["store"] for d in data["deals"]}, {"Lidl", "Biedronka"})
+            self.assertTrue(data["my_stores_only"])
+            self.assertEqual(data["other_stores_count"], 1)
+            data = client.get("/api/search", params={"q": "masło", "all_stores": "true"}).json()
+            self.assertEqual({d["store"] for d in data["deals"]}, {"Lidl", "Biedronka", "Dino"})
+            self.assertFalse(data["my_stores_only"])
+
+            res = client.post("/api/basket", json={"query": "masło"}).json()
+            self.assertEqual(res["trip_value"], 4)
+            self.assertEqual({s["store"] for s in res["store_summaries"]}, {"Lidl", "Biedronka"})
+            # Wartości z żądania mają pierwszeństwo przed zapisanymi
+            res = client.post("/api/basket", json={"query": "masło", "trip_value": 0, "regular_stores": ["biedronka"]}).json()
+            self.assertEqual((res["trip_value"], res["regular_stores"]), (0, ["Biedronka"]))
+            self.assertTrue(res["my_stores_applied"])
+            # Sklep "chodzę tam i tak" spoza moich sklepów i tak jest brany pod uwagę
+            res = client.post("/api/basket", json={"query": "masło", "trip_value": 3, "regular_stores": ["Dino"]}).json()
+            self.assertEqual(res["regular_stores"], ["Dino"])
+            self.assertEqual(res["plan"][0]["choice"]["store"], "Dino")    # w Lidlu tylko 0,50 zł taniej
+
+
+class TestHonestPrices(DealFixtures, unittest.TestCase):
     """Porównujemy to samo: cena za kg towaru na wagę, właściwy rodzaj produktu, odmiany nazw."""
-    raw = staticmethod(TestWeightAndQuantityRules.raw)
-    deal = TestWeightAndQuantityRules.deal
-    agent_with = TestWeightAndQuantityRules.agent_with
 
     def test_condensed_milk_is_not_milk(self):
         from agent.deal_hunter import BasketItemRequest
@@ -680,11 +848,8 @@ class TestHonestPrices(unittest.TestCase):
         self.assertEqual(agent.db.search_deals("ser"), [])               # ale 'ser' to nie 'seria'
 
 
-class TestPriceHistory(unittest.TestCase):
+class TestPriceHistory(DealFixtures, unittest.TestCase):
     """Historia cen z kolejnych pobrań: 'od 22.12 taniej', 'było taniej', 'najniższa cena od N tyg.'."""
-    raw = staticmethod(TestWeightAndQuantityRules.raw)
-    deal = TestWeightAndQuantityRules.deal
-    agent_with = TestWeightAndQuantityRules.agent_with
 
     def offer(self, price, start, end, conditions=None, store=StoreName.NETTO, name="Świeży płat z karpia SoNa 100 g"):
         d = self.deal(store, name, price, conditions=conditions)
@@ -867,7 +1032,7 @@ class TestSync(unittest.TestCase):
                                     normalized_name=strip_accents(n), promo_price=1.0)
                         for i, n in enumerate(self.names)]
 
-        db_path = Path("/tmp/test_gazetki_sync.db")
+        db_path = Path(tempfile.gettempdir()) / f"test_gazetki_sync_{os.getpid()}.db"
         db_path.unlink(missing_ok=True)
         db = Database(db_path=db_path)
         try:

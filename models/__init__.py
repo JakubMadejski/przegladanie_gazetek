@@ -1,7 +1,7 @@
 from .store import StoreName, StoreInfo, STORE_METADATA
 from .leaflet import Leaflet
 from .product import (ProductDeal, BasketItemRequest, StoreBasketMatch, StoreBasketSummary, CustomerBasketComparison,
-                      ItemPlan, StoreTrip, SkippedStore, BulkTip, GroupOffer, WatchItem, WatchStatus)
+                      ItemPlan, StoreTrip, SkippedStore, BulkTip, GroupOffer, WatchItem, WatchStatus, UserSettings)
 
 __all__ = [
     "StoreName",
@@ -20,5 +20,6 @@ __all__ = [
     "GroupOffer",
     "WatchItem",
     "WatchStatus",
+    "UserSettings",
 ]
 

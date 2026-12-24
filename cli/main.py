@@ -8,7 +8,7 @@ from rich.prompt import Prompt
 from agent.deal_hunter import DealHunterAgent
 from db.database import Database
 from scrapers.manager import ScraperManager
-from models import STORE_METADATA
+from models import STORE_METADATA, StoreName
 from extractor.normalizer import strip_accents
 
 console = Console()
@@ -103,17 +103,85 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
         console.print(table)
 
     if result.not_on_promo:
-        console.print(f"\n[yellow]Bez promocji w gazetkach (kup gdziekolwiek):[/yellow] {', '.join(result.not_on_promo)}")
+        where = (f"kup przy okazji w: {', '.join(s.value for s in result.regular_stores)}"
+                 if result.regular_stores else "kup gdziekolwiek")
+        console.print(f"\n[yellow]Bez promocji w gazetkach ({where}):[/yellow] {', '.join(result.not_on_promo)}")
     for tip in agent._tips_text(result.plan):
         console.print(f"[bold yellow]💡[/bold yellow] {tip}")
     for sk in (sk for sk in result.skipped_stores if sk.extra_cost >= 0.005):
-        console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {agent.skip_reason(sk.extra_cost)}.[/dim]")
+        console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {agent.skip_reason(sk.extra_cost, result.trip_value)}.[/dim]")
     summary = f"\n[bold]Razem w promocjach: {result.promo_total:.2f} zł[/bold]"
     if result.savings_vs_regular >= 0.5:
         on_promo = sum(len(t.item_indexes) for t in result.trips)
         known = f", policzone dla {result.regular_known} z {on_promo}" if result.regular_known < on_promo else ""
         summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie{known})"
     console.print(summary)
+
+
+def _store_from_text(text: str):
+    """'zabka' → Żabka, 'polo' → POLOmarket (bez polskich znaków i wielkości liter, wystarczy początek)."""
+    t = strip_accents(text.lower())
+    matches = [s for s in StoreName if strip_accents(s.value.lower()).startswith(t)]
+    return matches[0] if len(matches) == 1 else None
+
+
+def handle_settings(args, db: Database):
+    """Moje sklepy, sklepy odwiedzane i tak oraz próg opłacalności dodatkowej wizyty."""
+    usage = ("Użycie:\n"
+             "  python -m cli.main sklepy                         pokaż ustawienia\n"
+             "  python -m cli.main sklepy moje lidl biedronka dino  tylko te sklepy (albo: moje wszystkie)\n"
+             "  python -m cli.main sklepy zawsze biedronka        chodzę tam i tak (albo: zawsze nic)\n"
+             "  python -m cli.main sklepy prog 5                  dodatkowy sklep tylko, gdy oszczędza min. 5 zł")
+    settings = db.get_settings()
+    if args:
+        action, values = args[0].lower(), args[1:]
+        if action in ("moje", "zawsze") and not values:
+            console.print(usage)
+            return
+        if action in ("moje", "zawsze"):
+            stores = []
+            if not (len(values) == 1 and values[0].lower() in ("wszystkie", "nic", "brak", "zadne", "żadne")):
+                for v in values:
+                    store = _store_from_text(v.strip(","))
+                    if store is None:
+                        console.print(f"[red]Nie znam sklepu: {v}[/red] (dostępne: {', '.join(s.value for s in StoreName)})")
+                        return
+                    if store not in stores:
+                        stores.append(store)
+            if action == "moje":
+                settings.my_stores = stores
+                settings.regular_stores = [s for s in settings.regular_stores if not stores or s in stores]
+            else:
+                settings.regular_stores = stores
+                if settings.my_stores:
+                    settings.my_stores += [s for s in stores if s not in settings.my_stores]
+        elif action in ("prog", "próg") and values:
+            try:
+                value = float(values[0].replace(",", ".").removesuffix("zł").strip())
+            except ValueError:
+                value = -1
+            if not 0 <= value <= 100:
+                console.print("[red]Próg to kwota w zł od 0 do 100, np. 5[/red]")
+                return
+            settings.trip_value = value
+        else:
+            console.print(usage)
+            return
+        db.save_settings(settings)
+        console.print("[green]✓ Zapisano.[/green]")
+    mine = ", ".join(s.value for s in settings.my_stores) or "wszystkie"
+    regular = ", ".join(s.value for s in settings.regular_stores) or "—"
+    value = f"{settings.trip_value:.2f}".replace(".", ",")
+    console.print(f"[bold]Moje sklepy:[/bold] {mine}\n"
+                  f"[bold]Chodzę tam i tak:[/bold] {regular}\n"
+                  f"[bold]Dodatkowy sklep, gdy oszczędza min.:[/bold] {value} zł")
+    present = db.get_stats()["store_counts"]
+    missing = [s.value for s in settings.my_stores + settings.regular_stores if s.value not in present]
+    if missing:
+        console.print(f"[yellow]Brak aktualnych gazetek: {', '.join(dict.fromkeys(missing))}[/yellow]"
+                      + (" — plan liczymy dla wszystkich sklepów." if all(s.value not in present for s in settings.my_stores) and settings.my_stores else ""))
+    if not args:
+        console.print(f"\n[dim]{usage}[/dim]")
 
 
 def handle_server(args):
@@ -315,6 +383,9 @@ def main():
         return
     if command in ("obserwuj", "watch"):
         handle_watch(sys.argv[2:], agent)
+        return
+    if command in ("sklepy", "ustawienia", "settings"):
+        handle_settings(sys.argv[2:], db)
         return
     if command in ("obserwowane", "watchlist"):
         print_watchlist(agent.watchlist())

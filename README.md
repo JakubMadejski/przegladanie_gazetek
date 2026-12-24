@@ -16,7 +16,7 @@ Autonomiczny agent AI analizujący gazetki promocyjne najpopularniejszych sieci 
 3. **Mózg Agenta Zakupowego (`DealHunterAgent`)**:
    - Rozpoznawanie intencji użytkownika z dowolnego tekstu (np. *„Gdzie najtaniej kupię masło, banany i filet z kurczaka?”*).
    - Ekstrakcja produktów, ilości i wag (*„2x masło”*, *„1kg kurczaka”*).
-   - Plan zakupów: dla każdej pozycji z listy najtańsza porównywalna promocja; sklep, który oszczędza mniej niż 3 zł, jest pomijany, a pozycje bez promocji trafiają na listę „kup gdziekolwiek”. Gazetki zawierają tylko promocje, więc nie wskazujemy „najtańszego sklepu na cały koszyk”.
+   - Plan zakupów: dla każdej pozycji z listy najtańsza porównywalna promocja; sklep, który oszczędza mniej niż Twój próg (domyślnie 3 zł), jest pomijany, a pozycje bez promocji trafiają na listę „kup gdziekolwiek”. Gazetki zawierają tylko promocje, więc nie wskazujemy „najtańszego sklepu na cały koszyk”.
    - Cena „przy zakupie 3 szt.” / „drugi 50% taniej” liczy się tylko, gdy na liście jest tyle sztuk (`3x masło`); dla jednej sztuki plan pokazuje podpowiedź „kup 3 szt. po 1,99 zł” z przyciskiem, który zmienia ilość.
    - Towar na wagę (luzem, „na wagę”, ryby i mięso „za 100 g”) jest liczony za kilogram: „karp” to 1 kg, „500 g karpia” to pół kilo. Towar pakowany liczymy w całych opakowaniach: „1,5 l mleka” to 2 kartony, „10 jajek” to jedno opakowanie 10 szt.
    - Promocje na całe grupy produktów bez jednej ceny („Wszystkie parówki Tarczyński — 2+2 gratis”, „Wszystkie kawy Lavazza — drugi 60% taniej”) są czytane z OCR stron i pokazywane w wyszukiwarce oraz przy pasujących pozycjach planu.
@@ -60,6 +60,18 @@ Każde pobranie gazetek dopisuje ceny do historii, a wyniki pokazują np. „od 
 ```bash
 python -m cli.main historia "karp"
 ```
+
+#### 🏪 Moje sklepy i opłacalność dodatkowej wizyty
+W przeglądarce: „⚙️ Moje sklepy” w prawym górnym rogu. W terminalu:
+```bash
+python -m cli.main sklepy                              # pokaż ustawienia
+python -m cli.main sklepy moje lidl biedronka dino     # wyszukiwarka i plan tylko w tych sklepach (albo: moje wszystkie)
+python -m cli.main sklepy zawsze biedronka             # tam chodzę i tak (albo: zawsze nic)
+python -m cli.main sklepy prog 5                       # dodatkowy sklep tylko, gdy oszczędza min. 5 zł
+```
+Sklep, do którego chodzisz i tak, nie jest liczony jako dodatkowa wizyta: przy tej samej cenie plan wybiera ten sklep,
+a pozycje z innych sklepów, które oszczędzają mniej niż Twój próg, przenosi właśnie tam. Próg 0 zł oznacza, że każda
+pozycja trafia tam, gdzie jest najtaniej. Ustawienia są zapisane w bazie (tabela `settings`).
 
 #### 📄 Oferta „W gazetce”
 Przy każdej ofercie odczytanej ze strony gazetki (wszystkie sklepy poza Netto) jest przycisk „📄 W gazetce”:
@@ -137,7 +149,7 @@ OCR działa lokalnie na macOS (framework Vision przez `pyobjc`), bez kluczy API 
 
 Projekt posiada pełny zestaw testów jednostkowych i integracyjnych uruchamianych jednym poleceniem:
 ```bash
-python -m unittest tests/test_all.py -v
+python -m unittest discover -s tests -t ..py -v
 ```
 
 ---

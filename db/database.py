@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Generator, List, Optional, Set, Tuple
-from models import GroupOffer, Leaflet, ProductDeal, StoreName, WatchItem
+from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem
 
 from extractor.synonyms import expand_search_terms, stem_polish_word
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
@@ -230,6 +230,13 @@ class Database:
                     payload TEXT NOT NULL
                 )
             """)
+            # Ustawienia klienta (moje sklepy, próg opłacalności dodatkowej wizyty)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
             # Historia cen: każda oferta widziana przy pobieraniu gazetek (produkt = sklep + nazwa)
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS price_history (
@@ -364,6 +371,28 @@ class Database:
                          (list_id, now.isoformat(timespec="seconds"), json.dumps(payload, ensure_ascii=False)))
         return list_id
 
+    def get_settings(self) -> UserSettings:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT key, value FROM settings").fetchall()
+        raw = {r["key"]: json.loads(r["value"]) for r in rows}
+        known = {s.value for s in StoreName}
+        for key in ("my_stores", "regular_stores"):   # sklep usunięty z aplikacji nie psuje ustawień
+            if key in raw:
+                raw[key] = [v for v in raw[key] if v in known]
+        try:
+            return UserSettings(**{k: v for k, v in raw.items() if k in UserSettings.model_fields})
+        except ValueError:
+            return UserSettings()
+
+    def save_settings(self, settings: UserSettings) -> UserSettings:
+        data = settings.model_dump(mode="json")
+        with self._connection() as conn:
+            for key, value in data.items():
+                conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                             (key, json.dumps(value, ensure_ascii=False)))
+        return settings
+
     def get_shared_list(self, list_id: str) -> Optional[dict]:
         with self._connection() as conn:
             r = conn.execute("SELECT payload, created_at FROM shared_lists WHERE id = ?", (list_id,)).fetchone()
@@ -473,12 +502,20 @@ class Database:
                         words.add(w)
             return words
 
-    def search_deals(self, query: str, store: Optional[StoreName] = None, limit: int = 20) -> List[ProductDeal]:
-        deals, _ = self.search_deals_with_info(query, store=store, limit=limit)
+    def search_deals(self, query: str, store: Optional[StoreName] = None, limit: int = 20,
+                     stores: Optional[List[StoreName]] = None) -> List[ProductDeal]:
+        deals, _ = self.search_deals_with_info(query, store=store, limit=limit, stores=stores)
         return deals
 
-    def search_deals_with_info(self, query: str, store: Optional[StoreName] = None, limit: int = 20) -> Tuple[List[ProductDeal], Optional[str]]:
-        """Wyszukuje promocje z automatyczną korektą literówek (np. enrgetyki -> energetyki)."""
+    def search_deals_with_info(self, query: str, store: Optional[StoreName] = None, limit: int = 20,
+                               stores: Optional[List[StoreName]] = None) -> Tuple[List[ProductDeal], Optional[str]]:
+        """Wyszukuje promocje z automatyczną korektą literówek (np. enrgetyki -> energetyki).
+
+        store — jeden sklep; stores — tylko te sklepy (filtr w SQL, przed limitem wyników).
+        """
+        only = [store] if store else list(stores or [])
+        store_sql = f" AND store IN ({', '.join('?' * len(only))})" if only else ""
+        store_params = [s.value for s in only]
         norm_query = normalize_polish_text(query)
         words = [w for w in norm_query.split() if len(w) > 1]
         if not words:
@@ -497,10 +534,8 @@ class Database:
                 conditions.append("(" + " OR ".join([WORD_MATCH_SQL] * len(forms)) + ")")
                 params.extend(word_pattern(f) for f in forms)
 
-            where_clause = " AND ".join(conditions)
-            if store:
-                where_clause += " AND store = ?"
-                params.append(store.value)
+            where_clause = " AND ".join(conditions) + store_sql
+            params.extend(store_params)
 
             sql = f"""
                 SELECT * FROM product_deals 
@@ -531,10 +566,8 @@ class Database:
                 syn_params.append(word_pattern(term))
 
             if syn_conditions:
-                syn_where = " OR ".join(syn_conditions)
-                if store:
-                    syn_where = f"({syn_where}) AND store = ?"
-                    syn_params.append(store.value)
+                syn_where = f"({' OR '.join(syn_conditions)}){store_sql}"
+                syn_params.extend(store_params)
                 syn_params.append(limit)
                 cur.execute(f"SELECT * FROM product_deals WHERE {syn_where} ORDER BY promo_price ASC LIMIT ?", syn_params)
                 rows = cur.fetchall()
@@ -575,7 +608,7 @@ class Database:
             if has_corrections and corrected_query != norm_query:
                 # Poprawione zapytanie przechodzi przez te same, ścisłe etapy co oryginał
                 # (a nie luźne OR, które dla 'męso mielone' dawało kawę mieloną)
-                deals, _ = self.search_deals_with_info(corrected_query, store=store, limit=limit)
+                deals, _ = self.search_deals_with_info(corrected_query, store=store, limit=limit, stores=stores)
                 if deals:
                     return deals, corrected_query
 

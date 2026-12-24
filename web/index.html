@@ -244,6 +244,22 @@
     dialog.leaflet .lfoot { display: flex; justify-content: space-between; gap: 10px; padding: 10px 16px; font-size: 12.5px; color: var(--ink-3); }
     dialog.leaflet .lfoot a { color: var(--info); font-weight: 600; }
     dialog.phone { width: min(420px, 94vw); }
+    .topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .settings-btn { cursor: pointer; font: inherit; font-size: 12.5px; }
+    .settings-btn:hover { border-color: var(--ink-3); }
+    dialog.settings { width: min(520px, 94vw); }
+    dialog.settings .sbody { padding: 14px 20px 6px; font-size: 14px; color: var(--ink-2); overflow: auto; max-height: calc(92vh - 130px); }
+    dialog.settings h4 { margin: 4px 0 4px; font-size: 14px; color: var(--ink); }
+    dialog.settings .shint { font-size: 12.5px; color: var(--ink-3); margin: 0 0 10px; }
+    .srow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+    .srow label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .srow .toggle { margin-left: 0; font-size: 12.5px; }
+    .srow.off .toggle { opacity: .35; pointer-events: none; }
+    .trip-input { display: flex; align-items: center; gap: 8px; margin: 6px 0 14px; }
+    .trip-input input { width: 90px; height: 38px; font-size: 15px; text-align: right; }
+    dialog.settings .lfoot { align-items: center; }
+    .srow input[type=checkbox]:not(.toggle input) { accent-color: var(--brand); width: 16px; height: 16px; }
+    .link { border: 0; background: none; color: var(--info); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
     dialog.phone .pbody { padding: 18px 20px; text-align: center; font-size: 14px; color: var(--ink-2); }
     dialog.phone .qr svg { width: 240px; height: 240px; }
     dialog.phone .purl { display: flex; gap: 6px; margin-top: 10px; }
@@ -252,6 +268,7 @@
     dialog.phone code { background: #f0efea; padding: 2px 6px; border-radius: 6px; font-size: 12.5px; }
     /* Lista zakupów na telefonie: duże pola do odhaczania, sklep po sklepie */
     body.shopping .hero { display: none; }
+    body.shopping .settings-btn { display: none; }
     body.shopping #results { padding-top: 22px; }
     .shop-progress { height: 8px; background: #ecebe6; border-radius: 99px; overflow: hidden; margin: 8px 0 18px; }
     .shop-progress span { display: block; height: 100%; background: var(--brand); transition: width .2s; }
@@ -336,6 +353,7 @@
       .wrap { padding: 0 14px; }
       .hero { padding-top: 28px; }
       .freshness .long { display: none; }
+      #settingsBtnText { display: none; }
       .logo small { display: none; }
       .field { flex-direction: column; }
       .btn { width: 100%; }
@@ -363,7 +381,10 @@
         </span>
         GazetkoAgent <small>porównywarka promocji</small>
       </a>
-      <span id="freshness" class="freshness" hidden><span class="dot"></span><span id="freshnessText"></span></span>
+      <div class="topbar-right">
+        <span id="freshness" class="freshness" hidden><span class="dot"></span><span id="freshnessText"></span></span>
+        <button type="button" class="freshness settings-btn" id="settingsBtn" data-settings="1" title="Moje sklepy i opłacalność dodatkowej wizyty">⚙️ <span id="settingsBtnText">Moje sklepy</span></button>
+      </div>
     </div>
   </header>
 
@@ -459,6 +480,12 @@
     <div class="lhead"><b id="leafletTitle"></b><button type="button" id="leafletClose" aria-label="Zamknij">✕</button></div>
     <div class="lbody"><img id="leafletImg" alt="Fragment gazetki z ofertą"></div>
     <div class="lfoot"><span id="leafletInfo"></span><a id="leafletFull" target="_blank" rel="noopener">Cała strona gazetki ↗</a></div>
+  </dialog>
+
+  <dialog class="leaflet settings" id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="lhead"><b id="settingsTitle">Moje sklepy</b><button type="button" data-close="settingsDialog" aria-label="Zamknij">✕</button></div>
+    <div class="sbody" id="settingsBody"></div>
+    <div class="lfoot"><span id="settingsInfo"></span><button class="btn" type="button" id="settingsSave">Zapisz</button></div>
   </dialog>
 
   <dialog class="leaflet phone" id="phoneDialog" aria-labelledby="phoneTitle">
@@ -565,6 +592,8 @@
       watches: [],         // /api/watchlist
       day: null,           // dzień zakupów 'RRRR-MM-DD' (null = dziś)
       days: [],            // z /api/days
+      settings: { my_stores: [], regular_stores: [], trip_value: 3 },  // /api/settings
+      allStores: false,    // wyszukiwarka: pokaż też sklepy spoza "moich"
     };
 
     // ---------- Dzień zakupów ----------
@@ -824,9 +853,10 @@
       if (q.length < 2) { input.focus(); return; }
       if (push) pushUrl({ q });
       const seq = ++searchSeq;
+      if (state.search && state.search.query !== q) state.allStores = false;
       setResults('search', skeleton(4));
       try {
-        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&day=${shopDay()}`);
+        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&day=${shopDay()}${state.allStores ? '&all_stores=true' : ''}`);
         if (!res.ok) throw new Error(`Serwer zwrócił błąd ${res.status}`);
         const data = await res.json();
         if (seq !== searchSeq) return;
@@ -857,6 +887,15 @@
           ${groupOffersHtml(groupList)}
         </section>` : '';
 
+      const myNote = data.my_stores_only && data.other_stores_count ? `
+        <div class="notice info" style="margin:0 0 14px">
+          <span aria-hidden="true">⚙️</span>
+          <span>Tylko Twoje sklepy. W pozostałych jest jeszcze ${data.other_stores_count} ${plural(data.other_stores_count, 'oferta', 'oferty', 'ofert')} — <button class="link" type="button" data-allstores="1">pokaż wszystkie sklepy</button>.</span>
+        </div>` : (state.allStores && state.settings.my_stores.length ? `
+        <div class="notice info" style="margin:0 0 14px">
+          <span aria-hidden="true">⚙️</span>
+          <span>Pokazujemy wszystkie sklepy — <button class="link" type="button" data-allstores="0">tylko moje sklepy</button>.</span>
+        </div>` : '');
       if (!all.length && (data.other_deals || []).length) {
         // Nic tego rodzaju — pokazujemy to, co jest (np. tylko 'Bułka z serem' dla 'ser')
         state.search.data = Object.assign({}, data, { deals: data.other_deals, other_deals: [] });
@@ -864,15 +903,18 @@
         return drawSearch();
       }
       if (!all.length && groupList.length) {
-        setResults('search', `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Brak konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div></div>` + groupsCard);
+        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Brak konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div></div>` + groupsCard);
         return;
       }
       if (!all.length) {
+        const elsewhere = data.my_stores_only && data.other_stores_count;
         setResults('search', `
           <div class="card empty">
             <div class="big">🔎</div>
-            ${data.closed ? `<p><b>${esc(fmtDate(data.day))} (${esc(data.closed)}) większość sklepów jest zamknięta.</b></p>` : ''}<h3>Brak ofert dla „${esc(term)}”</h3>
-            <p>Żadna gazetka nie ma ${esc(whenText())} tego produktu w promocji. Spróbuj ogólniejszej nazwy${state.day ? ' albo innego dnia' : ''}.</p>
+            ${data.closed ? `<p><b>${esc(fmtDate(data.day))} (${esc(data.closed)}) większość sklepów jest zamknięta.</b></p>` : ''}<h3>Brak ofert dla „${esc(term)}”${elsewhere ? ' w Twoich sklepach' : ''}</h3>
+            ${elsewhere
+              ? `<p>W pozostałych sklepach ${plural(data.other_stores_count, 'jest', 'są', 'jest')} ${data.other_stores_count} ${plural(data.other_stores_count, 'oferta', 'oferty', 'ofert')} — <button class="link" type="button" data-allstores="1">pokaż wszystkie sklepy</button>.</p>`
+              : `<p>Żadna gazetka nie ma ${esc(whenText())} tego produktu w promocji. Spróbuj ogólniejszej nazwy${state.day ? ' albo innego dnia' : ''}.</p>`}
             <div class="examples">${['masło', 'kawa', 'kurczak', 'piwo', 'jaja'].map(x => `<button class="chip" type="button" data-q2="${x}">${x}</button>`).join('')}</div>
           </div>`);
         return;
@@ -916,7 +958,7 @@
           <span>${esc(fmtDate(data.day))} (${esc(data.closed)}) większość sklepów jest zamknięta — pokazujemy tylko Żabkę.</span>
         </div>` : '';
       const head = `
-        ${closedNote}${typo}${onlyOthers}
+        ${closedNote}${typo}${onlyOthers}${myNote}
         <div class="results-head">
           <div>
             <h2>„${esc(term)}”</h2>
@@ -1096,12 +1138,19 @@
             <div class="nopromo-list">
               ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${esc(plan[i].item.query)}</span>${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}<div>${watchButton(plan[i].item.query, 'watch-btn', '🔔 Daj znać, gdy będzie w promocji')}</div></div>`).join('')}
             </div>
-            <p>Tego nie ma w gazetkach w tej ilości (albo promocja nie jest warta osobnej wizyty) — kup w którymkolwiek sklepie z planu.</p>
+            <p>Tego nie ma w gazetkach w tej ilości (albo promocja nie jest warta osobnej wizyty) — ${(data.regular_stores || []).length ? `kup przy okazji w: <b>${data.regular_stores.map(esc).join(', ')}</b>` : 'kup w którymkolwiek sklepie z planu'}.</p>
           </div>
         </section>` : '';
 
+      const skippedNotes = (data.skipped_stores || []).filter(sk => sk.extra_cost >= 0.005).map(sk => `
+            <div class="plan-note"><span aria-hidden="true">💡</span><span>Pomijamy sklep <b>${esc(sk.store)}</b> (${sk.items.map(esc).join(', ')}): tam taniej tylko o <b class="num">${money(sk.extra_cost)}</b> — nie warto iść do dodatkowego sklepu (Twój próg: ${money(data.trip_value)}).</span></div>`).join('');
+      if (!trips.length && (data.skipped_stores || []).length) {
+        setResults('basket', head + `<section class="card"><div class="plan-top"><div class="stat"><b>0 z ${n}</b><span>promocji wartych osobnej wizyty</span></div></div>${skippedNotes}${tripNote(data, trips)}</section>` + noPromo);
+        return;
+      }
       if (!trips.length) {
-        setResults('basket', head + `<div class="card empty"><div class="big">🧺</div><h3>Żadnej pozycji nie ma ${esc(whenText())} w promocji</h3><p>Gazetki zawierają tylko promocje — te produkty kupisz tam, gdzie zwykle. Możesz też spróbować prostszych nazw, np. „masło”, „kurczak”.</p></div>` + noPromo);
+        const inMine = data.my_stores_applied ? ' w Twoich sklepach' : '';
+        setResults('basket', head + `<div class="card empty"><div class="big">🧺</div><h3>Żadnej pozycji nie ma ${esc(whenText())} w promocji${inMine}</h3><p>Gazetki zawierają tylko promocje — te produkty kupisz tam, gdzie zwykle. Możesz też spróbować prostszych nazw, np. „masło”, „kurczak”${inMine ? ' albo <button class="link" type="button" data-settings="1">dodać sklepy</button>' : ''}.</p></div>` + noPromo);
         return;
       }
 
@@ -1115,8 +1164,8 @@
             <div class="stat total"><b class="num">${money(data.promo_total)}</b><span>za produkty w promocji</span></div>
             ${data.savings_vs_regular >= 0.5 ? `<div class="stat"><b class="num">${data.regular_known < onPromo ? 'min. ' : ''}${money(data.savings_vs_regular)}</b><span>taniej niż normalnie${data.regular_known < onPromo ? ` <span title="Gazetka nie zawsze podaje cenę regularną — oszczędność policzona tylko tam, gdzie ją znamy">(znana cena dla ${data.regular_known} z ${onPromo})</span>` : ''}</span></div>` : ''}
           </div>
-          ${(data.skipped_stores || []).filter(sk => sk.extra_cost >= 0.005).map(sk => `
-            <div class="plan-note"><span aria-hidden="true">💡</span><span>Pomijamy sklep <b>${esc(sk.store)}</b>: ${sk.items.map(esc).join(', ')} ${sk.extra_cost < 0.005 ? `${sk.items.length > 1 ? 'kosztują' : 'kosztuje'} tyle samo w sklepie z planu` : `${sk.items.length > 1 ? 'były' : 'było'} tam tańsze tylko o <b class="num">${money(sk.extra_cost)}</b>`} — nie warto iść do dodatkowego sklepu.</span></div>`).join('')}
+          ${skippedNotes}
+          ${tripNote(data, trips)}
           ${appCount ? `<div class="plan-note"><span aria-hidden="true">📱</span><span>${appCount} ${plural(appCount, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} aplikacji lub karty sklepu. Nie masz? Włącz „Bez aplikacji i kart”.</span></div>` : ''}
         </section>`;
 
@@ -1249,7 +1298,87 @@
         alert(`Nie udało się zapisać listy (${err.message}).`);
       } finally { btn.disabled = false; }
     }
+    // ---------- Moje sklepy ----------
+    function tripNote(data, trips) {
+      const mine = data.my_stores_used || [];
+      const reg = data.regular_stores || [];
+      const parts = [data.trip_value > 0
+        ? `Dodatkowy sklep tylko, gdy oszczędza min. <b class="num">${money(data.trip_value)}</b>`
+        : 'Każda pozycja tam, gdzie najtaniej'];
+      if (reg.length) parts.push(`chodzisz i tak do: <b>${reg.map(esc).join(', ')}</b>`);
+      if (mine.length && data.my_stores_applied) parts.push(`tylko Twoje sklepy (${mine.length})`);
+      else if (!mine.length && (state.settings.my_stores || []).length) parts.push('Twoje sklepy nie mają teraz gazetek — plan dla wszystkich sklepów');
+      return `<div class="plan-note"><span aria-hidden="true">⚙️</span><span>${parts.join(' · ')} — <button class="link" type="button" data-settings="1">zmień</button></span></div>`;
+    }
+    async function loadSettings() {
+      try {
+        const res = await fetch(`${API_BASE}/api/settings`);
+        if (res.ok) state.settings = await res.json();
+      } catch (e) { /* domyślne ustawienia */ }
+      drawSettingsBtn();
+    }
+    function drawSettingsBtn() {
+      const n = state.settings.my_stores.length;
+      $('settingsBtnText').textContent = n ? `Moje sklepy (${n})` : 'Moje sklepy';
+    }
+    function openSettings() {
+      const st = state.settings;
+      const names = [...new Set([...state.stores.map(s => s.name), ...st.my_stores, ...st.regular_stores])];
+      const mine = new Set(st.my_stores.length ? st.my_stores : names);
+      const reg = new Set(st.regular_stores);
+      $('settingsBody').innerHTML = `
+        <h4>W których sklepach robisz zakupy?</h4>
+        <p class="shint">Wyszukiwarka i plan pokażą tylko zaznaczone sklepy.</p>
+        ${names.map(n => `
+          <div class="srow ${mine.has(n) ? '' : 'off'}" data-srow="${esc(n)}">
+            <label><input type="checkbox" data-mine="${esc(n)}" ${mine.has(n) ? 'checked' : ''}>${storeDot(n)}${esc(n)}</label>
+            <label class="toggle" title="Ten sklep masz po drodze — plan nie liczy go jako dodatkowej wizyty"><input type="checkbox" data-reg="${esc(n)}" ${reg.has(n) ? 'checked' : ''}> chodzę tam i tak</label>
+          </div>`).join('')}
+        <h4 style="margin-top:16px">Kiedy warto iść do dodatkowego sklepu?</h4>
+        <p class="shint">Gdy sklep oszczędza mniej, jego produkty kupisz tam, gdzie i tak idziesz. 0 zł — zawsze tam, gdzie najtaniej.</p>
+        <div class="trip-input"><span>Gdy oszczędza co najmniej</span><input class="input num" id="tripValue" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${st.trip_value}"><span>zł</span></div>`;
+      $('settingsInfo').textContent = '';
+      $('settingsDialog').showModal();
+    }
+    $('settingsBody').addEventListener('change', (e) => {
+      const m = e.target.dataset.mine;
+      if (m !== undefined) {
+        const row = e.target.closest('.srow');
+        row.classList.toggle('off', !e.target.checked);
+        if (!e.target.checked) row.querySelector('[data-reg]').checked = false;
+      }
+    });
+    $('settingsSave').addEventListener('click', async () => {
+      const all = [...document.querySelectorAll('#settingsBody [data-mine]')];
+      const mine = all.filter(i => i.checked).map(i => i.dataset.mine);
+      const reg = [...document.querySelectorAll('#settingsBody [data-reg]')].filter(i => i.checked).map(i => i.dataset.reg);
+      const trip = Number(String($('tripValue').value).replace(',', '.'));
+      if (!mine.length) { $('settingsInfo').textContent = 'Zaznacz co najmniej jeden sklep.'; return; }
+      if (!(trip >= 0 && trip <= 100)) { $('settingsInfo').textContent = 'Kwota od 0 do 100 zł.'; return; }
+      const btn = $('settingsSave');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/settings`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ my_stores: mine.length === all.length ? [] : mine, regular_stores: reg, trip_value: trip })
+        });
+        if (!res.ok) throw new Error(`błąd ${res.status}`);
+        state.settings = await res.json();
+        drawSettingsBtn();
+        $('settingsDialog').close();
+        state.allStores = false;
+        if (state.mode === 'search' && state.search) runSearch({ push: false });
+        else if (state.mode === 'basket' && state.basket) runBasket({ push: false });
+      } catch (err) {
+        $('settingsInfo').textContent = `Nie udało się zapisać (${err.message}).`;
+      } finally { btn.disabled = false; }
+    });
+
     document.addEventListener('click', (e) => {
+      const so = e.target.closest('[data-settings]');
+      if (so) { openSettings(); return; }
+      const as = e.target.closest('[data-allstores]');
+      if (as) { state.allStores = as.dataset.allstores === '1'; runSearch({ push: false }); return; }
       const c = e.target.closest('[data-close]');
       if (c) $(c.dataset.close).close();
       const cp = e.target.closest('[data-copy]');
@@ -1524,6 +1653,7 @@
     });
 
     loadStats();
+    loadSettings();
     loadDays();
     loadWatches();
     runFromUrl();

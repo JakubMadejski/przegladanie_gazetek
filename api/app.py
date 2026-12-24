@@ -1,13 +1,13 @@
 from fastapi import FastAPI, Query, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
 from pathlib import Path
 from datetime import date, timedelta
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
-from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, WatchStatus
+from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus
 from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores
 from agent.shop_days import closed_reason
 
@@ -36,6 +36,41 @@ class BasketRequest(BaseModel):
     stores: Optional[List[str]] = None
     exclude_app: bool = False  # pomiń ceny wymagające aplikacji lub karty
     day: Optional[date] = None  # dzień zakupów (domyślnie dziś)
+    trip_value: Optional[float] = Field(None, ge=0, le=100)  # bez podania — z ustawień klienta
+    regular_stores: Optional[List[str]] = None               # bez podania — z ustawień klienta
+
+
+def parse_stores(names: Optional[List[str]]) -> List[StoreName]:
+    """Nazwy sklepów z żądania (wielkość liter bez znaczenia); nieznane nazwy to błąd 400."""
+    out = []
+    for name in names or []:
+        store = next((s for s in StoreName if s.value.lower() == name.strip().lower()), None)
+        if store is None:
+            raise HTTPException(status_code=400, detail=f"Nieznany sklep: {name}")
+        if store not in out:
+            out.append(store)
+    return out
+
+
+class SettingsRequest(BaseModel):
+    my_stores: List[str] = []
+    regular_stores: List[str] = []
+    trip_value: float = Field(3.0, ge=0, le=100)
+
+
+@app.get("/api/settings", response_model=UserSettings)
+def get_settings():
+    """Moje sklepy, sklepy odwiedzane i tak oraz próg opłacalności dodatkowej wizyty."""
+    return db.get_settings()
+
+
+@app.put("/api/settings", response_model=UserSettings)
+def put_settings(request: SettingsRequest):
+    my = parse_stores(request.my_stores)
+    regular = parse_stores(request.regular_stores)
+    if my:   # sklep "i tak tam chodzę" musi być wśród moich sklepów
+        my += [s for s in regular if s not in my]
+    return db.save_settings(UserSettings(my_stores=my, regular_stores=regular, trip_value=request.trip_value))
 
 
 @app.get("/api/stats")
@@ -92,8 +127,12 @@ def get_suggestions(q: str = Query(..., min_length=2)):
 
 
 @app.get("/api/search")
-def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None, day: Optional[date] = None):
-    """Wyszukuje promocje dla podanego hasła (z automatyczną korektą literówek), ważne w dniu zakupów."""
+def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None, day: Optional[date] = None,
+                 all_stores: bool = False):
+    """Wyszukuje promocje dla podanego hasła (z automatyczną korektą literówek), ważne w dniu zakupów.
+
+    Domyślnie tylko w "moich sklepach" z ustawień; all_stores=true pokazuje wszystkie.
+    """
     day = day or date.today()
     target_store = None
     if store:
@@ -103,9 +142,26 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None,
                 break
 
     term = q
-    deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=120)
     open_now = set(open_stores(list(StoreName), day))
-    deals = [d for d in deals if available_on(d, day) and d.store in open_now][:60]
+    settings = db.get_settings()
+    mine = set(agent.my_stores(settings)) if settings.my_stores and not target_store else None
+    if mine == set(agent.my_stores(UserSettings())):
+        mine = None   # żaden z "moich" sklepów nie ma gazetki — szukamy wszędzie
+    deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=120)
+    deals = [d for d in deals if available_on(d, day) and d.store in open_now]
+    other_stores_count = 0
+    if mine is not None:
+        if not all_stores:
+            # Ile jest gdzie indziej: osobne zapytanie, bo limit wyników zaniżałby liczbę
+            rest = [s for s in StoreName if s in open_now and s not in mine]
+            found, corrected = db.search_deals_with_info(q, limit=5000, stores=rest) if rest else ([], None)
+            found = agent.same_kind(corrected or q, [d for d in found if available_on(d, day)])[0]
+            other_stores_count = len(found)
+            # Osobne zapytanie tylko w moich sklepach: limit wyników nie obcina ich ofert
+            deals, corrected_query = db.search_deals_with_info(q, limit=120, stores=sorted(mine, key=list(StoreName).index))
+            deals = [d for d in deals if available_on(d, day) and d.store in open_now]
+            open_now &= mine
+    deals = deals[:60]
     term = corrected_query or q
     # Najpierw produkty tego rodzaju, o który chodzi ('parówki' → wędliny); reszta osobno
     deals, others = agent.same_kind(term, deals)
@@ -123,6 +179,8 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None,
         "deals": [d.model_dump() for d in deals[:30]],
         "other_deals": [d.model_dump() for d in others[:30]],
         "group_offers": [g.model_dump() for g in groups],
+        "my_stores_only": mine is not None and not all_stores,
+        "other_stores_count": other_stores_count,
     }
 
 
@@ -133,16 +191,14 @@ def compare_basket(request: BasketRequest):
     if not items:
         raise HTTPException(status_code=400, detail="Nie udało się rozpoznać produktów w podanym zapytaniu.")
 
-    target_stores = None
-    if request.stores:
-        target_stores = []
-        for s_str in request.stores:
-            for s_enum in StoreName:
-                if s_enum.value.lower() == s_str.lower():
-                    target_stores.append(s_enum)
-                    break
-
-    return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app, day=request.day)
+    target_stores = parse_stores(request.stores) or None
+    settings = db.get_settings()
+    if request.trip_value is not None:
+        settings.trip_value = request.trip_value
+    if request.regular_stores is not None:
+        settings.regular_stores = parse_stores(request.regular_stores)
+    return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app, day=request.day,
+                                settings=settings)
 
 
 class WatchRequest(BaseModel):

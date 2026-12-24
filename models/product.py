@@ -104,6 +104,13 @@ class SkippedStore(BaseModel):
     items: List[str]
 
 
+class UserSettings(BaseModel):
+    """Ustawienia klienta: w których sklepach robi zakupy i ile musi zyskać, by iść do kolejnego."""
+    my_stores: List[StoreName] = Field(default_factory=list)       # pusto = wszystkie sklepy
+    regular_stores: List[StoreName] = Field(default_factory=list)  # sklepy, do których i tak chodzi
+    trip_value: float = Field(3.0, ge=0, le=100)                   # min. oszczędność warta osobnej wizyty (zł)
+
+
 class CustomerBasketComparison(BaseModel):
     items_requested: List[BasketItemRequest]
     day: Optional[date] = None                               # dzień zakupów, na który liczony jest plan
@@ -115,6 +122,10 @@ class CustomerBasketComparison(BaseModel):
     promo_total: float = 0.0
     savings_vs_regular: float = 0.0
     regular_known: int = 0                                   # dla ilu pozycji z planu gazetka podaje cenę regularną
+    trip_value: float = 3.0                                  # próg opłacalności dodatkowego sklepu (zł)
+    regular_stores: List[StoreName] = Field(default_factory=list)  # sklepy, do których klient i tak chodzi
+    my_stores_applied: bool = False                          # plan zawężony do "moich sklepów" z ustawień
+    my_stores_used: List[StoreName] = Field(default_factory=list)  # moje sklepy, które mają teraz gazetki
     store_summaries: List[StoreBasketSummary]                # pełna tabela: każda pozycja w każdym sklepie
     recommendation: str
 
