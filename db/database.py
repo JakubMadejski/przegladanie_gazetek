@@ -1,9 +1,11 @@
 import json
 import re
 import sqlite3
+import threading
 import unicodedata
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from functools import wraps
 from pathlib import Path
 from typing import Generator, List, Optional, Set, Tuple
 from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem
@@ -13,6 +15,19 @@ from extractor.fuzzy import correct_query_typos, find_best_typo_match
 from extractor.taxonomy import classify
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gazetki.db"
+
+# Ile sekund czekać, gdy inny proces (sync) właśnie zapisuje. Zostajemy przy zwykłym dzienniku SQLite, bez WAL:
+# baza bywa kopiowana jako jeden plik, a WAL nie działa bezpiecznie, gdy dzieli ją Mac z kontenerem.
+BUSY_TIMEOUT_S = 15
+
+
+def one_transaction(method):
+    """Cała metoda w jednej transakcji: albo zapisze się wszystko, albo nic (także to, co wołają metody w środku)."""
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._transaction():
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 # Dopasowanie od początku słowa: 'ser' trafia w 'ser gouda', ale nie w 'banany deserowe'
@@ -122,17 +137,35 @@ class Database:
     def __init__(self, db_path: Optional[Path] = None):
         self.db_path = db_path or DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._local = threading.local()   # połączenie otwartej transakcji (osobne dla każdego wątku)
         self._init_db()
 
     @contextmanager
     def _connection(self) -> Generator[sqlite3.Connection, None, None]:
-        conn = sqlite3.connect(self.db_path)
+        outer = getattr(self._local, "conn", None)
+        if outer is not None:   # w środku _transaction(): zatwierdzi ją dopiero najbardziej zewnętrzny poziom
+            yield outer
+            return
+        conn = sqlite3.connect(self.db_path, timeout=BUSY_TIMEOUT_S)
         conn.row_factory = sqlite3.Row
         try:
             with conn:
                 yield conn
         finally:
             conn.close()
+
+    @contextmanager
+    def _transaction(self) -> Generator[sqlite3.Connection, None, None]:
+        """Wszystkie _connection() w środku to jedno połączenie i jedna transakcja."""
+        with self._connection() as conn:
+            if getattr(self._local, "conn", None) is not None:
+                yield conn
+                return
+            self._local.conn = conn
+            try:
+                yield conn
+            finally:
+                self._local.conn = None
 
     def _init_db(self):
         with self._connection() as conn:
@@ -357,6 +390,7 @@ class Database:
                     deal.conditions or ""
                 ))
 
+    @one_transaction
     def replace_store_data(self, store: StoreName, leaflets: List[Leaflet], deals: List[ProductDeal],
                            group_offers: Optional[List[GroupOffer]] = None):
         """Zastępuje wszystkie gazetki i oferty sklepu nowymi (stare gazetki znikają z bazy)."""
