@@ -580,6 +580,14 @@ def main():
         exclude_app = "--bez-aplikacji" in rest
         query = " ".join(a for a in rest if a != "--bez-aplikacji")
         handle_basket(query, agent, exclude_app=exclude_app, day=day)
+    elif command == "okazje":
+        from cli.best_cmd import handle_best
+        try:
+            _, day = _take_day(sys.argv[2:])
+        except ValueError as e:
+            console.print(f"[red]{escape(str(e))}[/red]")
+            return
+        handle_best(agent, day or _default_day(agent))
     elif command in ("serwer", "server", "serve"):
         handle_server(sys.argv[2:])
     elif command in ("historia", "history"):

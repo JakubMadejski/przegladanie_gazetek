@@ -77,6 +77,17 @@ Każde pobranie gazetek dopisuje ceny do historii, a wyniki pokazują np. „od 
 python -m cli.main historia "karp"
 ```
 
+#### 🏷️ Najlepsze okazje
+```bash
+python -m cli.main okazje                   # najlepsze sprawdzone obniżki na najbliższy dzień zakupów
+python -m cli.main okazje --dzien sobota
+```
+Jedzenie i chemia z „Moich sklepów”; produkty obserwowane i z zapisanych list są na początku („z Twojej listy”). OCR się myli,
+więc pokazujemy tylko obniżki, które da się sprawdzić: cena regularna stoi w opisie tej oferty i zgadza się z wydrukowanym
+procentem albo ta sama oferta była niedawno droższa w historii cen. Odpadają rabaty ponad 70%, ceny regularne oderwane od historii
+lub innych sklepów, oferty, które niedawno były tańsze albo są tańsze w innym Twoim sklepie, i alkohol. To samo zwraca
+`GET /api/best?day=2026-12-28&limit=20`. Reguły: `agent/best_deals.py`.
+
 #### 🏪 Moje sklepy i opłacalność dodatkowej wizyty
 W przeglądarce: „⚙️ Ustawienia” w prawym górnym rogu. W terminalu:
 ```bash
@@ -192,7 +203,8 @@ python -m unittest discover -s tests -t . -v
 
 ```
 ├── agent/                 # Logika asystenta: wyszukiwanie, dopasowanie produktów, plan zakupów
-│   └── deal_hunter.py     # DealHunterAgent (NLP, matching, scoring)
+│   ├── deal_hunter.py     # DealHunterAgent (NLP, matching, scoring)
+│   └── best_deals.py      # „Najlepsze w tym tygodniu”: tylko sprawdzone obniżki
 ├── cli/                   # Narzędzie wiersza poleceń z kolorowym interfejsem rich
 │   └── main.py            # Punkty wejścia CLI (search, basket, chat, sync)
 ├── db/                    # Warstwa danych i SQLite
