@@ -148,6 +148,12 @@ class RapidOcrPricesTest(unittest.TestCase):
         self.assertEqual(clean_text("-30%"), "-30%")
         self.assertEqual(clean_text("Żółta gęś"), "Żółta gęś")
 
+    def test_glued_labels(self):
+        self.assertEqual(clean_text("przedobniżką/"), "przed obniżką/")
+        self.assertEqual(clean_text("cenaprzed obniżką, pozapromocją:"), "cena przed obniżką, poza promocją:")
+        self.assertEqual(clean_text("Przyzakupie 2 szt. Limitdzienny 3"), "Przy zakupie 2 szt. Limit dzienny 3")
+        self.assertEqual(clean_text("Sprzedaż przypraw"), "Sprzedaż przypraw")
+
     def test_split_price_is_joined(self):
         lines = assemble([RawLine(100, 100, 150, 200, ("6", 0.9)), RawLine(145, 102, 190, 150, ("50*", 0.8)),
                           RawLine(400, 100, 700, 120, ("Baton 50 g", 0.99))])

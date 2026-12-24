@@ -44,8 +44,15 @@ SEPARATOR_RE = re.compile(r"\d\s?[,.]\s?\d")
 UNSURE = 0.6             # niżej parser czyta grosze jeszcze raz z powiększonego wycinka, a to tu pogarsza ceny
 
 
+# "przedobniżką/", "pozapromocją:", "Cenaza 1 szt." — po tych etykietach parser poznaje cenę regularną i warunki
+GLUED_LABEL_RE = re.compile(
+    r"(cena|przed|poza|przy|limit)(?=za|przed|poza|obni|promoc|zestaw|pierwsz|zakup|dzienn|łączn)", re.I)
+
+
 def clean_text(text: str) -> str:
-    """Model ogólny zna też chiński i czyta tak drobne "zł/" przy cenie: "549%日" → "549"."""
+    """Poprawia to, co model ogólny robi inaczej niż Vision: skleja słowa etykiet, a drobne "zł/" przy cenie
+    czyta po chińsku ("549%日" → "549")."""
+    text = GLUED_LABEL_RE.sub(r"\1 ", text)
     text = re.sub(r"[\u2e80-\u9fff\uff00-\uffef]+", "", text)
     return re.sub(r"^(\d{3,5})%", r"\1", text).strip()
 
