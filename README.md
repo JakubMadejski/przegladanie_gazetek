@@ -98,10 +98,22 @@ python -m cli.main sklepy                              # pokaż ustawienia
 python -m cli.main sklepy moje lidl biedronka dino     # wyszukiwarka i plan tylko w tych sklepach (albo: moje wszystkie)
 python -m cli.main sklepy zawsze biedronka             # tam chodzę i tak (albo: zawsze nic)
 python -m cli.main sklepy prog 5                       # dodatkowy sklep tylko, gdy oszczędza min. 5 zł
+python -m cli.main sklepy bez-aplikacji biedronka      # nie mam aplikacji ani karty tego sklepu (albo: bez-aplikacji nic)
 ```
 Sklep, do którego chodzisz i tak, nie jest liczony jako dodatkowa wizyta: przy tej samej cenie plan wybiera ten sklep,
 a pozycje z innych sklepów, które oszczędzają mniej niż Twój próg, przenosi właśnie tam. Próg 0 zł oznacza, że każda
 pozycja trafia tam, gdzie jest najtaniej. Ustawienia są zapisane w bazie (tabela `settings`).
+
+#### 📱 Nie mam tej aplikacji
+Domyślnie liczymy wszystkie ceny z aplikacją i kartą. W „⚙️ Ustawieniach” wyłącz „mam aplikację” przy sklepach, których
+aplikacji ani karty nie masz. Ich ceny z aplikacją nie są wtedy wyborem planu, „najtaniej” w wyszukiwarce, okazją ani alertem:
+liczy się zwykła cena z tej samej gazetki, a gdy jej nie ma, cena regularna (oznaczona, i nie jest powodem dodatkowej wizyty).
+Nic nie znika po cichu: „Z aplikacją Moja Biedronka: 1,99 zł zamiast 3,49 zł”, a gdy aplikacja obniżyłaby cały plan o co najmniej
+2 zł — „Aplikacja Lidl Plus obniżyłaby ten plan o 12,40 zł” (różnica dwóch policzonych planów).
+Przełącznik „Bez aplikacji i kart” (`--bez-aplikacji`) pomija wszystkie aplikacje na jeden raz i nie zmienia ustawień.
+
+Ceny za punkty („za 20 Płatków”, „za 280 frikasów”) są zawsze tylko podpowiedzią, także gdy masz aplikację.
+Co jest ceną z aplikacją, rozstrzyga jedno miejsce: `models/conditions.py`; reguły zamiany cen są w `agent/apps.py`.
 
 #### 🥛 Warianty: „mleko” to zwykłe mleko
 Samo słowo oznacza zwykły produkt: „mleko” nie wybierze mleka smakowego ani w proszku, a „cukier” cukru pudru — takie oferty
@@ -258,6 +270,7 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 ```
 ├── agent/                 # Logika asystenta: wyszukiwanie, dopasowanie produktów, plan zakupów
 │   ├── deal_hunter.py     # DealHunterAgent (NLP, matching, scoring)
+│   ├── apps.py            # „Nie mam tej aplikacji”: zwykłe ceny zamiast cen z aplikacją
 │   ├── best_deals.py      # „Najlepsze w tym tygodniu”: tylko sprawdzone obniżki
 │   ├── alerts.py          # Alerty: co nowego od ostatniej wiadomości, treść
 │   └── alert_channels.py  # ntfy i e-mail (SMTP), ustawienia i hasła poza bazą
