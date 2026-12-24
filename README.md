@@ -117,7 +117,20 @@ python -m cli.main serwer 8000 --lokalnie   # tylko na tym komputerze
 ```
 W planie zakupów kliknij „📱 Na telefon” i zeskanuj kod QR telefonem podłączonym do tej samej sieci Wi-Fi.
 Lista jest podzielona na sklepy, a pozycje odhacza się w sklepie (odhaczenia zostają w telefonie).
-Udostępnione listy są w bazie przez 30 dni.
+Udostępnione listy są w bazie przez 30 dni. Lista raz otwarta w domu zostaje w telefonie: ten sam link otworzysz potem
+w sklepie, także bez zasięgu.
+
+#### 🔒 Kto może korzystać ze strony
+Zmiany (obserwowane, ustawienia, listy) można zapisywać tylko z samej strony GazetkoAgent, nie z innych stron otwartych
+w przeglądarce. Serwer odpowiada pod `localhost`, adresem w sieci domowej (np. `192.168.x.x`) i nazwą `*.local`.
+Resztę dopuszczają zmienne środowiskowe (kilka wartości po przecinku):
+
+| Zmienna | Kiedy | Przykład |
+|---|---|---|
+| `GAZETKI_HOSTS` | własna domena, tunel albo serwer proxy | `gazetki.mojadomena.pl, *.trycloudflare.com` |
+| `GAZETKI_ORIGINS` | strona na innym serwerze korzysta z tego API | `https://mojadomena.pl` |
+| `GAZETKI_ADRES` | kod QR na telefon ma prowadzić pod ten adres (np. Docker) | `http://192.168.1.20:8000` |
+| `GAZETKI_BIND` | serwer uruchamiany bez `cli.main serwer`: na czym nasłuchuje | `0.0.0.0` |
 
 #### 💬 Swobodne zapytanie w języku naturalnym
 ```bash

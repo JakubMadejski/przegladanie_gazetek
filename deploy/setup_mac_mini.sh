@@ -29,6 +29,16 @@ cat <<EOF > "$API_PLIST"
         <string>--port</string>
         <string>8000</string>
     </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>GAZETKI_BIND</key>
+        <string>0.0.0.0</string>
+        <!-- Własna domena albo tunel: nazwy po przecinku, np. gazetki.mojadomena.pl -->
+        <key>GAZETKI_HOSTS</key>
+        <string>${GAZETKI_HOSTS:-}</string>
+        <key>GAZETKI_ORIGINS</key>
+        <string>${GAZETKI_ORIGINS:-}</string>
+    </dict>
     <key>WorkingDirectory</key>
     <string>$PROJECT_DIR</string>
     <key>RunAtLoad</key>

@@ -1,10 +1,14 @@
 from fastapi import FastAPI, Query, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 from typing import Dict, List, Optional
 from pathlib import Path
 from datetime import date, timedelta
+import os
+from api import security
+from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, QUERY_MAX, Body, RowId, check_numbers,
+                            validation_error)
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
@@ -18,22 +22,17 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Włączamy CORS, aby strona na home.pl mogła bez problemu łączyć się z API Maca mini
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Obce strony nie mogą zmieniać danych; własną domenę dopuszcza GAZETKI_HOSTS / GAZETKI_ORIGINS
+security.install(app)
+app.add_exception_handler(RequestValidationError, validation_error)
 
 db = Database()
 agent = DealHunterAgent(db=db)
 # Gazetki pobiera się ręcznie: python -m cli.main sync (API nie ściąga niczego samo)
 
 
-class BasketRequest(BaseModel):
-    query: str
+class BasketRequest(Body):
+    query: str = Field(max_length=BASKET_MAX)
     stores: Optional[List[str]] = None
     exclude_app: bool = False  # pomiń ceny wymagające aplikacji lub karty
     day: Optional[date] = None  # dzień zakupów (domyślnie dziś, a w święto najbliższy dzień z otwartymi sklepami)
@@ -53,7 +52,7 @@ def parse_stores(names: Optional[List[str]]) -> List[StoreName]:
     return out
 
 
-class SettingsRequest(BaseModel):
+class SettingsRequest(Body):
     my_stores: List[str] = []
     regular_stores: List[str] = []
     trip_value: float = Field(3.0, ge=0, le=100)
@@ -130,7 +129,7 @@ def shopping_days(days: int = Query(7, ge=1, le=14)):
 
 
 @app.get("/api/suggestions")
-def get_suggestions(q: str = Query(..., min_length=2)):
+def get_suggestions(q: str = Query(..., min_length=2, max_length=QUERY_MAX)):
     """Zwraca podpowiedzi produktów do autouzupełniania podczas pisania."""
     suggestions = db.get_suggestions(q, limit=8)
     return {
@@ -140,7 +139,7 @@ def get_suggestions(q: str = Query(..., min_length=2)):
 
 
 @app.get("/api/search")
-def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None, day: Optional[date] = None,
+def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store: Optional[str] = None, day: Optional[date] = None,
                  all_stores: bool = False):
     """Wyszukuje promocje dla podanego hasła (z automatyczną korektą literówek), ważne w dniu zakupów.
 
@@ -202,9 +201,19 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None,
 @app.post("/api/basket", response_model=CustomerBasketComparison)
 def compare_basket(request: BasketRequest):
     """Plan zakupów: gdzie kupić każdą pozycję z listy w promocji, a co kupić gdziekolwiek."""
+    try:
+        check_numbers(request.query)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     items = agent.parse_customer_query_to_items(request.query)
     if not items:
         raise HTTPException(status_code=400, detail="Nie udało się rozpoznać produktów w podanym zapytaniu.")
+    if len(items) > BASKET_ITEMS_MAX:
+        raise HTTPException(status_code=400, detail=f"Lista może mieć najwyżej {BASKET_ITEMS_MAX} pozycji (jest {len(items)}).")
+    too_long = next((it.query for it in items if len(it.query) > ITEM_MAX), None)
+    if too_long:
+        raise HTTPException(status_code=400, detail=f"Za długa pozycja: „{too_long[:40]}…”. "
+                                                    "Oddziel produkty przecinkami albo wpisz je w osobnych liniach.")
 
     target_stores = parse_stores(request.stores) or None
     settings = db.get_settings()
@@ -217,9 +226,9 @@ def compare_basket(request: BasketRequest):
                                 settings=settings)
 
 
-class WatchRequest(BaseModel):
+class WatchRequest(Body):
     query: str
-    max_price: Optional[float] = None
+    max_price: Optional[float] = Field(None, le=1_000_000, allow_inf_nan=False)
 
 
 @app.get("/api/watchlist", response_model=List[WatchStatus])
@@ -235,18 +244,21 @@ def add_watch(request: WatchRequest):
         raise HTTPException(status_code=400, detail="Wpisz nazwę produktu.")
     if request.max_price is not None and request.max_price <= 0:
         raise HTTPException(status_code=400, detail="Limit ceny musi być większy od zera.")
-    return agent.add_watch(query, request.max_price)
+    try:
+        return agent.add_watch(query, request.max_price)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.delete("/api/watchlist/{watch_id}")
-def remove_watch(watch_id: int):
+def remove_watch(watch_id: RowId):
     if not db.remove_watch(str(watch_id)):
         raise HTTPException(status_code=404, detail="Nie ma takiego obserwowanego produktu.")
     return {"ok": True}
 
 
-class HideRequest(BaseModel):
-    reason: Optional[str] = None
+class HideRequest(Body):
+    reason: Optional[str] = Field(None, max_length=500)
 
 
 @app.post("/api/deals/{deal_id}/hide")
@@ -272,7 +284,7 @@ def deal_leaflet(deal_id: str, full: bool = False):
     return Response(crop_jpeg(path, deal.source_box), media_type="image/jpeg", headers=headers)
 
 
-class PhoneListRequest(BaseModel):
+class PhoneListRequest(Body):
     title: str
     day: Optional[date] = None
     stores: List[dict] = []          # [{store, total, items: [{label, product, price, amount, conditions, note}]}]
@@ -282,14 +294,15 @@ class PhoneListRequest(BaseModel):
 @app.post("/api/lists")
 def share_list(request: PhoneListRequest, http: Request):
     """Zapisuje plan zakupów i zwraca link + kod QR do otwarcia na telefonie."""
-    from api.phone import LOCAL_HOSTS, phone_base_url, qr_svg
+    from api.phone import THIS_COMPUTER, phone_base_url, qr_svg
     payload = request.model_dump(mode="json")
     if len(str(payload)) > 60_000:
         raise HTTPException(status_code=413, detail="Lista jest za długa.")
     list_id = db.save_shared_list(payload)
+    # Host sprawdził już SiteGuard (api/security.py), więc link nie poprowadzi pod obcy adres
     host = http.url.hostname or "localhost"
-    bound = (http.scope.get("server") or (None,))[0]
-    base = phone_base_url(host, http.url.port, bound) or (None if host in LOCAL_HOSTS else str(http.base_url).rstrip("/"))
+    base = (security.public_base_url() or phone_base_url(host, http.url.port, os.environ.get("GAZETKI_BIND"))
+            or (None if host in THIS_COMPUTER else str(http.base_url).rstrip("/")))
     url = f"{base}/?zakupy={list_id}" if base else None
     return {"id": list_id, "url": url, "qr_svg": qr_svg(url) if url else None,
             "local_path": f"/?zakupy={list_id}"}
@@ -303,7 +316,7 @@ def get_list(list_id: str):
     return data
 
 
-class SavedListRequest(BaseModel):
+class SavedListRequest(Body):
     name: str
     text: str
     overwrite: bool = False   # nadpisz listę o tej samej nazwie (bez zgody: błąd 409)
@@ -334,13 +347,13 @@ def put_saved_list(request: SavedListRequest):
 
 
 @app.put("/api/saved-lists/{list_id}")
-def update_saved_list(list_id: int, request: SavedListRequest):
+def update_saved_list(list_id: RowId, request: SavedListRequest):
     """Zmienia nazwę i treść zapisanej listy."""
     return _save_list(request, list_id)
 
 
 @app.delete("/api/saved-lists/{list_id}")
-def delete_saved_list(list_id: int):
+def delete_saved_list(list_id: RowId):
     if not db.delete_saved_list(list_id):
         raise HTTPException(status_code=404, detail="Nie ma takiej zapisanej listy.")
     return {"ok": True}
@@ -360,10 +373,13 @@ def unhide_deal(deal_id: str):
 
 # Wbudowany frontend HTML serwowany bezpośrednio z Maca mini
 @app.get("/", response_class=HTMLResponse)
-def index_page():
+def index_page(zakupy: Optional[str] = None):
+    # Lista na telefonie ma się otworzyć w sklepie bez zasięgu: przeglądarka trzyma jej stronę przez tydzień.
+    # (Service worker wymaga HTTPS, a w sieci domowej jest zwykłe HTTP). Resztę zawsze sprawdza na serwerze.
+    headers = {"Cache-Control": "private, max-age=604800" if zakupy else "no-cache"}
     html_path = Path(__file__).resolve().parent.parent / "web" / "index.html"
     if html_path.exists():
         with open(html_path, "r", encoding="utf-8") as f:
-            return f.read()
+            return HTMLResponse(f.read(), headers=headers)
     return "<h1>GazetkoAgent API is running!</h1>"
 

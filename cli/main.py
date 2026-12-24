@@ -1,3 +1,4 @@
+import os
 import re
 import sys
 from rich.console import Console
@@ -321,6 +322,7 @@ def handle_server(args):
     port = int(args[0]) if args and args[0].isdigit() else 8000
     local_only = "--lokalnie" in args
     host = "127.0.0.1" if local_only else "0.0.0.0"
+    os.environ["GAZETKI_BIND"] = host   # dla kodu QR na telefon: z samego połączenia tego nie widać
     console.print(f"[bold green]GazetkoAgent:[/bold green] http://localhost:{port}")
     ip = None if local_only else lan_ip()
     if ip:

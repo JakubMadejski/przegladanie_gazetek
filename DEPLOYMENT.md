@@ -78,6 +78,9 @@ Najbezpieczniejszym i w 100% darmowym sposobem na połączenie Maca mini z domen
    ```bash
    cloudflared tunnel --url http://localhost:8000
    ```
+   Serwer odpowiada tylko pod znanymi adresami, więc musi znać też adres tunelu: przed jego uruchomieniem ustaw
+   `GAZETKI_HOSTS="*.trycloudflare.com"`, a dla własnej domeny `GAZETKI_HOSTS="api.twojadomena.pl"`
+   (przy usłudze launchd: `GAZETKI_HOSTS="api.twojadomena.pl" ./deploy/setup_mac_mini.sh` i załaduj ją ponownie).
    Otrzymasz publiczny link `https://xxx.trycloudflare.com`, który działa na całym świecie (w telefonie, u znajomych).
 
 3. **Podpięcie Twojej domeny z home.pl**:
@@ -98,5 +101,6 @@ Jeśli wolisz, aby sam plik HTML był hostowany na Twoim tradycyjnym serwerze FT
    ```javascript
    const API_BASE = "https://twoj-tunel-mac-mini.twojadomena.pl";
    ```
-3. Użytkownicy wchodzą na Twoją stronę w home.pl, a zapytania o promocje lecą do potężnego Maca mini w Twoim pokoju!
+3. Na Macu mini dopuść tę stronę: `GAZETKI_ORIGINS="https://twojadomena.pl"` (obok `GAZETKI_HOSTS` z kroku 2).
+4. Użytkownicy wchodzą na Twoją stronę w home.pl, a zapytania o promocje lecą do potężnego Maca mini w Twoim pokoju!
 
