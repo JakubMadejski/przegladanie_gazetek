@@ -2,11 +2,12 @@ from fastapi import FastAPI, Query, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import Dict, List, Optional
 from pathlib import Path
 from datetime import date, timedelta
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
+from extractor.variants import read_query, with_preference
 from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus
 from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores
 from agent.shop_days import closed_reason
@@ -56,6 +57,7 @@ class SettingsRequest(BaseModel):
     my_stores: List[str] = []
     regular_stores: List[str] = []
     trip_value: float = Field(3.0, ge=0, le=100)
+    preferences: Optional[Dict[str, str]] = None   # bez podania — zapisane warianty zostają
 
 
 @app.get("/api/settings", response_model=UserSettings)
@@ -70,7 +72,17 @@ def put_settings(request: SettingsRequest):
     regular = parse_stores(request.regular_stores)
     if my:   # sklep "i tak tam chodzę" musi być wśród moich sklepów
         my += [s for s in regular if s not in my]
-    return db.save_settings(UserSettings(my_stores=my, regular_stores=regular, trip_value=request.trip_value))
+    settings = db.get_settings().model_copy(update={
+        "my_stores": my, "regular_stores": regular, "trip_value": request.trip_value})
+    if request.preferences is not None:
+        merged: Dict[str, str] = {}
+        for word, variant in request.preferences.items():   # "mleka" i "mleko" to jeden wpis (ostatni wygrywa)
+            merged = with_preference(merged, " ".join(word.lower().split()), variant.strip())
+        try:
+            settings = UserSettings(**{**settings.model_dump(), "preferences": merged})
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Słowo i wariant mogą mieć najwyżej 80 znaków.")
+    return db.save_settings(settings)
 
 
 @app.get("/api/stats")
@@ -148,21 +160,23 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None,
     mine = set(agent.my_stores(settings)) if settings.my_stores and not target_store else None
     if mine == set(agent.my_stores(UserSettings())):
         mine = None   # żaden z "moich" sklepów nie ma gazetki — szukamy wszędzie
-    deals, corrected_query = db.search_deals_with_info(q, store=target_store, limit=120)
+    wanted = read_query(q)   # wariant ("2%", "bez laktozy") sprawdza agent.same_kind, nie baza
+    deals, corrected_query = db.search_deals_with_info(wanted.base, store=target_store, limit=120)
     deals = [d for d in deals if available_on(d, day) and d.store in open_now]
     other_stores_count = 0
     if mine is not None:
         if not all_stores:
             # Ile jest gdzie indziej: osobne zapytanie, bo limit wyników zaniżałby liczbę
             rest = [s for s in StoreName if s in open_now and s not in mine]
-            found, corrected = db.search_deals_with_info(q, limit=5000, stores=rest) if rest else ([], None)
-            found = agent.same_kind(corrected or q, [d for d in found if available_on(d, day)])[0]
+            found, corrected = db.search_deals_with_info(wanted.base, limit=5000, stores=rest) if rest else ([], None)
+            found = agent.same_kind(wanted.restore(corrected), [d for d in found if available_on(d, day)])[0]
             other_stores_count = len(found)
             # Osobne zapytanie tylko w moich sklepach: limit wyników nie obcina ich ofert
-            deals, corrected_query = db.search_deals_with_info(q, limit=120, stores=sorted(mine, key=list(StoreName).index))
+            deals, corrected_query = db.search_deals_with_info(wanted.base, limit=120, stores=sorted(mine, key=list(StoreName).index))
             deals = [d for d in deals if available_on(d, day) and d.store in open_now]
             open_now &= mine
     deals = deals[:60]
+    corrected_query = corrected_query and wanted.restore(corrected_query)
     term = corrected_query or q
     # Najpierw produkty tego rodzaju, o który chodzi ('parówki' → wędliny); reszta osobno
     deals, others = agent.same_kind(term, deals)

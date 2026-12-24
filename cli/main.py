@@ -52,6 +52,11 @@ def handle_search(query: str, agent: DealHunterAgent, day=None):
     when = f" ({day_label(day)})" if day else ""
     console.print(f"[bold cyan]🔍 Szukanie promocji{when} dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
     deals = agent.search_single_product(query, day=day)
+    corrected = agent.correction(query)
+    if corrected:
+        console.print(f"[yellow]Nie znamy „{query}” – pokazujemy „{corrected}”.[/yellow]")
+    if deals and not agent.same_kind(corrected or query, deals)[0]:
+        console.print("[yellow]Dokładnie tego nie ma w promocji. Inne warianty i podobne produkty:[/yellow]")
 
     if not deals:
         console.print("[red]❌ Nie znaleziono żadnych aktualnych promocji dla tego produktu.[/red]")
@@ -130,7 +135,7 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
             if d.history_note:
                 color = "red" if d.history_note.startswith(("od ", "było")) else "green"
                 cond = (cond + "\n" if cond else "") + f"[{color}]{d.history_note}[/{color}]"
-            table.add_row(label + p.item.query, d.name, price, cond, alts)
+            table.add_row(label + p.item.label, d.name, price, cond, alts)
         console.print(table)
 
     if result.not_on_promo:
@@ -213,6 +218,36 @@ def handle_settings(args, db: Database):
                       + (" — plan liczymy dla wszystkich sklepów." if all(s.value not in present for s in settings.my_stores) and settings.my_stores else ""))
     if not args:
         console.print(f"\n[dim]{usage}[/dim]")
+
+
+def handle_preferences(args, db: Database):
+    """Twoje warianty: "gdy piszę mleko, chodzi mi o 3,2% bez laktozy"."""
+    from rich.markup import escape
+    from extractor.variants import find_preference, with_preference
+    settings = db.get_settings()
+    if len(args) == 1:
+        saved = find_preference(settings.preferences, args[0].lower())
+        console.print(f"{escape(saved[0])} → [bold]{escape(saved[1])}[/bold]" if saved
+                      else f"[yellow]Brak zapisanego wariantu dla „{escape(args[0])}”.[/yellow]")
+        return
+    if args:
+        word, variant = " ".join(args[0].lower().split()), " ".join(args[1:]).strip()
+        remove = variant in ("-", "")
+        if remove and not find_preference(settings.preferences, word):
+            console.print(f"[yellow]Brak zapisanego wariantu dla „{escape(word)}”.[/yellow]")
+            return
+        if not word or max(len(word), len(variant)) > 80:
+            console.print("[red]Podaj słowo i wariant (najwyżej 80 znaków).[/red]")
+            return
+        settings.preferences = with_preference(settings.preferences, word, None if remove else variant)
+        db.save_settings(settings)
+        console.print(f"[green]✓ {'Usunięto' if remove else 'Zapisano'}.[/green]")
+    for word, variant in settings.preferences.items():
+        console.print(f"  {escape(word)} → [bold]{escape(variant)}[/bold]")
+    if not settings.preferences:
+        console.print("[dim]Brak zapisanych wariantów.[/dim]")
+    if not args:
+        console.print('\n[dim]Użycie: python -m cli.main woli mleko "3,2% bez laktozy"   (usuń: woli mleko -)[/dim]')
 
 
 def handle_lists(args, agent: DealHunterAgent):
@@ -481,6 +516,9 @@ def main():
         return
     if command in ("sklepy", "ustawienia", "settings"):
         handle_settings(sys.argv[2:], db)
+        return
+    if command in ("woli", "wole", "wolę"):
+        handle_preferences(sys.argv[2:], db)
         return
     if command in ("lista", "listy"):
         handle_lists(sys.argv[2:], agent)

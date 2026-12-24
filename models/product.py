@@ -1,6 +1,6 @@
 from datetime import date
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import Dict, List, Optional
+from pydantic import BaseModel, Field, field_validator
 from .store import StoreName
 
 
@@ -46,6 +46,17 @@ class BasketItemRequest(BaseModel):
     query: str
     quantity: float = 1.0
     unit: Optional[str] = None
+    preference: Optional[str] = None      # użyty zapisany wariant, np. "3,2% bez laktozy" dla "mleko"
+    wanted: Optional[str] = None          # pełne hasło z wariantem: "mleko 3,2% bez laktozy"
+
+    @property
+    def search_text(self) -> str:
+        return self.wanted or self.query
+
+    @property
+    def label(self) -> str:
+        """Nazwa w planie; widać w niej, że użyto zapisanego wariantu."""
+        return f"{self.query} (Twój wariant: {self.preference})" if self.preference else self.query
 
 
 class StoreBasketMatch(BaseModel):
@@ -87,6 +98,8 @@ class ItemPlan(BaseModel):
     bulk_tip: Optional[BulkTip] = None   # wyraźnie taniej, jeśli kupisz więcej sztuk
     other_products: List[str] = Field(default_factory=list)  # inne pasujące produkty (gdy hasło jest ogólne)
     group_offers: List[GroupOffer] = Field(default_factory=list)  # "wszystkie X: 2+1 gratis" pasujące do pozycji
+    corrected_query: Optional[str] = None  # hasło po poprawieniu literówki: "kruczak" → "kurczak"
+    preference_note: Optional[str] = None  # "Twojego wariantu (Lavazza) nie ma w promocji"
 
 
 class StoreTrip(BaseModel):
@@ -109,6 +122,19 @@ class UserSettings(BaseModel):
     my_stores: List[StoreName] = Field(default_factory=list)       # pusto = wszystkie sklepy
     regular_stores: List[StoreName] = Field(default_factory=list)  # sklepy, do których i tak chodzi
     trip_value: float = Field(3.0, ge=0, le=100)                   # min. oszczędność warta osobnej wizyty (zł)
+    preferences: Dict[str, str] = Field(default_factory=dict)      # "gdy piszę mleko, chodzi mi o 3,2% bez laktozy"
+
+    @field_validator("preferences")
+    @classmethod
+    def clean_preferences(cls, value: Dict[str, str]) -> Dict[str, str]:
+        out = {}
+        for word, variant in value.items():
+            word, variant = " ".join(word.lower().split()), " ".join(variant.split())
+            if max(len(word), len(variant)) > 80:
+                raise ValueError("za długi wariant")
+            if word and variant:
+                out[word] = variant
+        return out
 
 
 class CustomerBasketComparison(BaseModel):

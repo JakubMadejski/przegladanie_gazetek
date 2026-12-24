@@ -7,6 +7,7 @@ from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, strip_accents
 from extractor.taxonomy import classify, head_noun
+from extractor.variants import find_preference, preferred_query, read_query, same_product, split_variants
 from models import (
     BasketItemRequest,
     BulkTip,
@@ -168,8 +169,13 @@ _NUM = r"\d+(?:[.,]\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True
 _UNIT = "|".join(f"(?:{u})" for u, _, _ in UNIT_WORDS)
 AMOUNT_HEAD_RE = re.compile(rf"^(?P<num>{_NUM})?\s*(?:x\s*)?(?P<unit>{_UNIT})?\.?\s+(?:z\s+)?(?P<rest>.+)$")
 AMOUNT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s*[-:,]?\s+(?:x\s*)?(?P<num>{_NUM})\s*(?:x\b)?\s*(?P<unit>{_UNIT})?\.?$")
-SIZE_NAME_RE = re.compile(r"pampers|pieluch|pants|huggies|dada|rozmiar|rozm\b", re.I)
+SIZE_NAME_RE = re.compile(r"pampers|pielu(?:ch|sz)|pants|huggies|dada|rozmiar|rozm\b", re.I)
 COUNT_X_RE = re.compile(r"^(?P<num>\d+(?:[.,]\d+)?)\s*x\s*(?P<rest>.+)$|^(?P<rest2>.+?)\s*x\s*(?P<num2>\d+(?:[.,]\d+)?)$")
+
+
+# "mleko 3,2", "śmietana 18", "masło 82" bez znaku % to zawartość tłuszczu, nie liczba sztuk
+FAT_RE = re.compile(r"\b(?:(?:mlek|jogurt|kefir)\w* (?:0,5|1,5|3,2)|[śs]mietan\w* (?:12|18|22|30|36)|mas[łl]\w* 8[23])"
+                    r"(?=$| (?!(?:kg|g|gr|l|ml|litr\w*|szt\w*|opak\w*|%)(?:\W|$)))")
 
 
 def _number(tok: Optional[str]) -> Optional[float]:
@@ -191,7 +197,7 @@ def _unit(tok: Optional[str]) -> Tuple[Optional[str], float]:
 
 def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
     """Rozdziela ilość i nazwę: '2x masło', 'pół kg karpia', 'mleko 2 l', 'kilo jabłek', 'masło x2'."""
-    part = part.strip()
+    part = FAT_RE.sub(r"\g<0>%", " ".join(part.split()))
     m = COUNT_X_RE.match(part)
     if m:
         num, rest = (m.group("num"), m.group("rest")) if m.group("num") else (m.group("num2"), m.group("rest2"))
@@ -220,6 +226,15 @@ def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
     return 1.0, None, part
 
 
+def ingredient_only(query: str, name: str) -> bool:
+    """'Nerkowce z miodem' dla 'miód': słowo z hasła występuje tylko po przyimku, jako dodatek."""
+    stems = query_stems(query)
+    words = [w for w in re.split(r"[^\w]+", strip_accents(name)) if w]
+    hits = [i for i, w in enumerate(words) if any(w.startswith(s) for s in stems)]
+    return bool(hits) and all(i > 0 and words[i - 1] in PREPOSITIONS
+                              and not any(w.startswith(CUTS) for w in words[:i - 1]) for i in hits)
+
+
 def query_stems(query: str) -> List[str]:
     """Rdzenie słów hasła do porównań z początkiem nazwy: 'orzechy' → 'orzec', 'jajka' → 'jaj'."""
     out = []
@@ -230,11 +245,20 @@ def query_stems(query: str) -> List[str]:
     return out
 
 
+# "Napój gaz. Coca Cola" to cola: "napój" sam nic nie mówi
+GENERIC_HEADS = {"napoj", "napoje", "npoj", "n1poj"}
+
+
 def head_is_query(stems: List[str], deal: ProductDeal) -> Optional[bool]:
     """Czy pierwszy rzeczownik nazwy oferty to hasło (None, gdy nie rozpoznano rzeczownika)."""
     h = head_noun(deal.name)
     if h is None or not stems:
         return None
+    if h in GENERIC_HEADS:
+        words = [""] + re.findall(r"\w+", strip_accents(deal.name))
+        if any(w.startswith(s) and prev not in PREPOSITIONS and not prev.isdigit()   # nie "20% soku"
+               for prev, w in zip(words, words[1:]) for s in stems):
+            return True
     return any(h.startswith(s) or s.startswith(h) for s in stems)
 
 
@@ -274,6 +298,8 @@ class DealHunterAgent:
                 cleaned = cleaned[len(p):].strip()
                 break
 
+        preferences = self.db.get_settings().preferences
+
         # Usuwamy ewentualny dwukropek na początku
         cleaned = cleaned.lstrip(" :-\t")
 
@@ -292,7 +318,11 @@ class DealHunterAgent:
 
             part = part.strip(" :-\t?!.")
             if part:
-                items.append(BasketItemRequest(query=part, quantity=qty, unit=unit))
+                item = BasketItemRequest(query=part, quantity=qty, unit=unit)
+                saved = find_preference(preferences, part)
+                if saved:   # samo "mleko" → zapisany wariant; "mleko 2%" zostaje, jak jest
+                    item.preference, item.wanted = saved[1], preferred_query(*saved)
+                items.append(item)
 
         return items
 
@@ -301,9 +331,12 @@ class DealHunterAgent:
         """Szuka ofert dla pojedynczego produktu w jednym sklepie albo w "moich sklepach" z ustawień."""
         day = day or date.today()
         mine = None if store else self.my_stores()
-        deals = self.db.search_deals(product_query, store=store, limit=40, stores=mine)
+        wanted = read_query(product_query)
+        deals, corrected = self.db.search_deals_with_info(wanted.base, store=store, limit=120, stores=mine)
+        product_query = wanted.restore(corrected)
         open_now = open_stores(list(StoreName), day)
-        return [d for d in deals if available_on(d, day) and d.store in open_now][:10]
+        same, others = self.same_kind(product_query, [d for d in deals if available_on(d, day) and d.store in open_now])
+        return (same or others)[:10]
 
     @staticmethod
     def same_kind(query: str, deals: List[ProductDeal]) -> Tuple[List[ProductDeal], List[ProductDeal]]:
@@ -320,11 +353,21 @@ class DealHunterAgent:
         else:
             same, others = list(deals), []
         # 'orzechy': 'Czekolada z orzechami' to czekolada — na czele produkty, których nazwa zaczyna się od hasła
-        stems = query_stems(query)
+        stems = query_stems(read_query(query).base)
         if any(head_is_query(stems, d) for d in same):
             others = [d for d in same if head_is_query(stems, d) is False] + others
             same = [d for d in same if head_is_query(stems, d) is not False]
-        return same, others
+        # 'mleko' to nie 'Mleko w proszku', a 'mleko 2%' to nie 'Mleko 3,2%'
+        same, variants = split_variants(query, same)
+        return same, variants + others
+
+    def correction(self, query: str) -> Optional[str]:
+        """Hasło po poprawieniu literówki, jeśli wyszukiwarka musiała ją poprawić (odmiana to nie poprawka)."""
+        wanted = read_query(query)
+        _, corrected = self.db.search_deals_with_info(wanted.base, limit=1)
+        if not corrected or same_product(strip_accents(wanted.base), corrected):
+            return None
+        return wanted.restore(corrected)
 
     def find_candidates(self, item: BasketItemRequest, day: Optional[date] = None) -> List[ProductDeal]:
         """Oferty, które naprawdę są tym, o co chodzi w pozycji listy (ze wszystkich sklepów)."""
@@ -332,30 +375,47 @@ class DealHunterAgent:
 
     def find_candidates_and_related(self, item: BasketItemRequest,
                                     day: Optional[date] = None) -> Tuple[List[ProductDeal], List[ProductDeal]]:
-        """(pasujące oferty, oferty tylko podobne).
+        """(pasujące oferty, oferty tylko podobne — najpierw inne warianty tego samego produktu).
 
-        Podobne to inny rodzaj produktu ze słowem z listy ('schab wędzony' dla 'schab', gdy surowego
+        Podobne to inny wariant ('mleko w proszku' dla 'mleko', 'mleko 3,2%' dla 'mleko 2%'), inny rodzaj produktu ze słowem z listy ('schab wędzony' dla 'schab', gdy surowego
         schabu nie ma w promocji) albo trafienia po jednym słowie ('mięso cielęce' dla 'mięso mielone').
         Nie trafiają do planu — pokazujemy je tylko jako "inne pasujące oferty".
         Liczą się tylko promocje ważne w dniu zakupów (domyślnie dziś).
         """
         day = day or date.today()
-        deals = [d for d in self.db.search_deals(item.query, limit=500) if available_on(d, day)]
+        if item.preference:
+            # Zapisany wariant: zwykłe warianty nie są tym, o co chodzi, ale pokazujemy je jako podobne
+            candidates, related = self.find_candidates_and_related(BasketItemRequest(
+                query=item.search_text, quantity=item.quantity, unit=item.unit), day)
+            ordinary, _ = self.find_candidates_and_related(item.model_copy(update={"preference": None}), day)
+            ids = {d.id for d in candidates}
+            return candidates, sorted((d for d in ordinary if d.id not in ids), key=price_per_unit) + related
+        wanted = read_query(item.query)
+        query = wanted.base
+        found, corrected = self.db.search_deals_with_info(query, limit=500)
+        if corrected:   # literówka: dalej jak dla poprawionego hasła ('mlkeo' to też nie mleko w proszku)
+            return self.find_candidates_and_related(
+                item.model_copy(update={"query": wanted.restore(corrected)}), day)
+        deals = [d for d in found if available_on(d, day)]
         if not deals:
             related: List[ProductDeal] = []
-            for w in item.query.split():
+            for w in query.split():
                 if len(w) > 3:
                     related += [d for d in self.db.search_deals(w, limit=100) if available_on(d, day)]
-            return [], related
+            return [], sorted(related, key=price_per_unit)
         kind = classify(item.query)
         if kind:
             same = [d for d in deals if classify(d.name) == kind]
             # Rodzaj zapytania znany: inne rodzaje nie są tym produktem, nawet gdy nic innego nie ma
             related = [d for d in deals if classify(d.name) not in (kind, None)]
             # Gdy taksonomia nie rozpoznała nazwy (OCR, rzadki produkt), dopuszczamy ją tylko bez lepszych trafień
-            deals = same or [d for d in deals if classify(d.name) is None]
+            if not same:
+                unknown = [d for d in deals if classify(d.name) is None]
+                same = [d for d in unknown if not ingredient_only(query, d.name)]
+                related += [d for d in unknown if d not in same]
+            deals = same
             if not deals:
-                return [], related
+                return [], sorted(related, key=price_per_unit)
         else:
             related = []
         # '2 l mleka' to nie produkt na wagę ('Mleko zagęszczone 411 g') i odwrotnie
@@ -367,8 +427,8 @@ class DealHunterAgent:
                 related += wrong
         # Nazwa w gazetce zaczyna się od rodzaju produktu (czasem po marce): "jajka" to "Jaja z chowu...",
         # a nie "Majonez ... z żółtkami jaj". Jeśli są oferty z tym słowem na początku nazwy — tylko one.
-        query_words = strip_accents(item.query).split()
-        stems = query_stems(item.query)
+        query_words = strip_accents(query).split()
+        stems = query_stems(query)
         # "kurczak" to nie "Nuggetsy z kurczaka" — chyba że klient sam napisał "filet z kurczaka"
         allow_prep = any(w in PREPOSITIONS for w in query_words)
         if stems:
@@ -390,19 +450,21 @@ class DealHunterAgent:
             # Odrzucamy oferty z innym rzeczownikiem na czele, jeśli są takie z właściwym.
             if any(head_is_query(stems, d) for d in deals):
                 deals = [d for d in deals if head_is_query(stems, d) is not False]
-        return deals, related
+        deals, variants = split_variants(item.query, deals)
+        return deals, sorted(variants, key=price_per_unit) + sorted(related, key=price_per_unit)
 
     @staticmethod
-    def pick_reference(candidates: List[ProductDeal]) -> Optional[ProductDeal]:
+    def pick_reference(candidates: List[ProductDeal], usable=lambda d: True) -> Optional[ProductDeal]:
         """Wybiera wzorzec produktu: ten, którego porównywalny odpowiednik ma najwięcej sklepów.
 
         Dzięki temu 'kawa' oznacza kawę ziarnistą 1 kg (dostępną wszędzie), a nie kawę z ekspresu
-        z jednego sklepu albo ser 'w kawałku'.
+        z jednego sklepu albo ser 'w kawałku'. `usable` mówi, czy promocja działa przy żądanej ilości:
+        wzorcem nie może być pasta "od 2 szt.", gdy inną da się kupić pojedynczo.
         """
         best, best_score = None, None
         for c in candidates:
             comparable = [d for d in candidates if are_comparable(c, d)]
-            score = (len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
+            score = (any(usable(d) for d in comparable), len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
             if best_score is None or score > best_score:
                 best, best_score = c, score
         return best
@@ -629,7 +691,7 @@ class DealHunterAgent:
             if exclude_app:
                 candidates = [d for d in candidates if not needs_app(d)]
                 related = [d for d in related if not needs_app(d)]
-            prepared.append((candidates, self.pick_reference(candidates)))
+            prepared.append((candidates, self.pick_reference(candidates, lambda d: self.applies(item, d))))
             related_by_item.append(related)
 
         # Tabela: każda pozycja w każdym sklepie
@@ -656,7 +718,7 @@ class DealHunterAgent:
             extra = sum(self._final_cost(items[i], grid[i], assignment.get(i)) - _grosze(grid[i][store].calculated_price)
                         for i in idxs)
             skipped.append(SkippedStore(store=store, extra_cost=round(extra / 100, 2),
-                                        items=[items[i].query for i in idxs]))
+                                        items=[items[i].label for i in idxs]))
         skipped.sort(key=lambda sk: (sk.extra_cost, sk.store.value))
 
         plan = []
@@ -666,13 +728,16 @@ class DealHunterAgent:
             alternatives = sorted((m for st, m in row.items() if m.found and m is not choice),
                                   key=lambda m: m.calculated_price)
             candidates, reference = prepared[idx]
-            groups = [g for g in self.matching_group_offers(item.query, day)
+            groups = [g for g in self.matching_group_offers(item.search_text, day)
                       if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))]
             plan.append(ItemPlan(
                 item=item, choice=choice, alternatives=alternatives,
                 bulk_tip=self._bulk_tip(item, choice, candidates, reference, stores),
-                other_products=self._other_products(candidates + related_by_item[idx], choice, reference),
+                other_products=self._other_products(candidates, related_by_item[idx], choice, reference),
                 group_offers=groups,
+                corrected_query=self.correction(item.search_text),
+                preference_note=(f"Twojego wariantu ({item.preference}) nie ma w promocji"
+                                 if item.preference and not any(d.store in stores for d in candidates) else None),
             ))
 
         trips = []
@@ -685,7 +750,7 @@ class DealHunterAgent:
                                    savings_vs_regular=round(sum(self._saving(items[i], grid[i][store]) for i in idxs), 2)))
         trips.sort(key=lambda t: (-len(t.item_indexes), t.total))
 
-        not_on_promo = [item.query for idx, item in enumerate(items) if idx not in assignment]
+        not_on_promo = [item.label for idx, item in enumerate(items) if idx not in assignment]
         promo_total = round(sum(t.total for t in trips), 2)
         savings = round(sum(t.savings_vs_regular for t in trips), 2)
         regular_known = sum(1 for t in trips for i in t.item_indexes if grid[i][t.store].matched_deal.regular_price)
@@ -792,10 +857,16 @@ class DealHunterAgent:
                   candidates: List[ProductDeal], reference: Optional[ProductDeal],
                   stores: List[StoreName]) -> Optional[BulkTip]:
         """Promocja "przy zakupie N szt.", jeśli sztuka wychodzi w niej wyraźnie taniej niż w planie."""
-        if reference is None or self.pieces(item) is None:
+        if reference is None:
             return None
-        bulk = [d for d in candidates
-                if d.store in stores and are_comparable(reference, d) and not self.applies(item, d)]
+        if self.pieces(item) is not None:
+            comparable = [d for d in candidates if are_comparable(reference, d)]
+        else:
+            # '2 l mleka': ta sama jednostka, a bez wybranej promocji także oferta bez podanej wielkości opakowania
+            units = {"kg"} if item.unit in ("g", "kg") else {"l"}
+            comparable = [d for d in candidates if not d.sold_by_weight
+                          and deal_size(d)[0] in (units if choice else units | {"szt."})]
+        bulk = [d for d in comparable if d.store in stores and not self.applies(item, d)]
         if not bulk:
             return None
         best = min(bulk, key=lambda d: (price_per_unit(d), d.promo_price))
@@ -806,17 +877,18 @@ class DealHunterAgent:
                        each=best.promo_price)
 
     @staticmethod
-    def _other_products(candidates: List[ProductDeal], choice: Optional[StoreBasketMatch],
+    def _other_products(candidates: List[ProductDeal], related: List[ProductDeal], choice: Optional[StoreBasketMatch],
                         reference: Optional[ProductDeal], limit: int = 5) -> List[str]:
         """Inne oferty pasujące do hasła — dla ogólnych haseł ('kurczak': filety, skrzydła, udka...).
 
-        Najpierw produkty tej samej klasy co wybrany (porównywalne), potem reszta.
+        Najpierw produkty tej samej klasy co wybrany (porównywalne), potem reszta pasujących,
+        na końcu tylko podobne (w podanej kolejności).
         """
         chosen = choice.matched_deal.name if choice else None
         seen, out = {chosen}, []
         ordered = sorted(candidates, key=lambda d: (reference is None or not are_comparable(reference, d),
                                                     price_per_unit(d)))
-        for d in ordered:
+        for d in ordered + related:
             key = d.name
             if key in seen:
                 continue
@@ -850,15 +922,19 @@ class DealHunterAgent:
 
     @staticmethod
     def _tips_text(plan) -> List[str]:
-        out = []
+        out = [f"Nie znamy „{p.item.query}” – pokazujemy „{p.corrected_query}”." for p in plan if p.corrected_query]
         for p in plan:
             for g in p.group_offers[:3]:
                 cond = f" ({g.conditions})" if g.conditions else ""
-                out.append(f"Promocja na grupę: {p.item.query} – {g.store.value}: {g.title}, {g.mechanic}{cond}.")
+                out.append(f"Promocja na grupę: {p.item.label} – {g.store.value}: {g.title}, {g.mechanic}{cond}.")
+        for p in plan:
+            if p.preference_note:
+                others = f" Inne warianty: {'; '.join(p.other_products[:3])}." if p.other_products else ""
+                out.append(f"{p.item.query}: {p.preference_note}.{others}")
         for p in plan:
             if p.bulk_tip:
                 t = p.bulk_tip
-                out.append(f"Opłaca się kupić więcej: {p.item.query} – {t.quantity} szt. w {t.store.value} po "
+                out.append(f"Opłaca się kupić więcej: {p.item.label} – {t.quantity} szt. w {t.store.value} po "
                            f"{t.each:.2f} zł ({t.deal.name}, razem {t.total:.2f} zł).")
         return out
 
@@ -893,11 +969,11 @@ class DealHunterAgent:
                 m = plan[i].choice
                 cond = f" ({m.matched_deal.conditions})" if m.matched_deal.conditions else ""
                 amount = f" za {m.amount}" if m.amount else ""
-                lines.append(f"{items[i].query} – {m.matched_deal.name} {m.calculated_price:.2f} zł{amount}{cond}")
+                lines.append(f"{items[i].label} – {m.matched_deal.name} {m.calculated_price:.2f} zł{amount}{cond}")
             parts.append(f"\n**{t.store.value}** – {t.total:.2f} zł\n" + "\n".join(f"• {l}" for l in lines))
         if not_on_promo:
             parts.append(f"\nBez promocji w gazetkach ({where}): {', '.join(not_on_promo)}.")
-        last_day = [items[i].query for t in trips for i in t.item_indexes
+        last_day = [items[i].label for t in trips for i in t.item_indexes
                     if day and plan[i].choice.matched_deal.valid_to == day]
         if last_day:
             parts.append(f"Ostatni dzień promocji ({day:%d.%m}): {', '.join(last_day)} – później cena może być wyższa.")
@@ -915,11 +991,17 @@ class DealHunterAgent:
         # Jeśli zapytanie dotyczy pojedynczego produktu (np. "ile kosztuje masło")
         if len(items) == 1 and items[0].quantity == 1.0:
             item = items[0]
-            deals = self.search_single_product(item.query, day=day)
+            deals = self.search_single_product(item.search_text, day=day)
+            corrected = self.correction(item.search_text)
+            exact, _ = self.same_kind(corrected or item.search_text, deals)
             if not deals:
-                return f"Niestety nie znalazłem żadnych aktualnych promocji na produkt: **{item.query}**."
+                return f"Niestety nie znalazłem żadnych aktualnych promocji na produkt: **{item.label}**."
 
-            lines = [f"🔍 **Aktualne promocje na: {item.query.capitalize()}**\n"]
+            lines = [f"🔍 **Aktualne promocje na: {item.label.capitalize() if not item.preference else item.label}**\n"]
+            if corrected:
+                lines.append(f"Nie znamy „{item.query}” – pokazujemy „{corrected}”.")
+            if not exact:
+                lines.append("Dokładnie tego nie ma w promocji. Inne warianty i podobne produkty:")
             for d in deals:
                 meta = STORE_METADATA.get(d.store)
                 emoji = meta.logo_emoji if meta else "🏪"
@@ -927,7 +1009,9 @@ class DealHunterAgent:
                 cond_info = f" | ⚠️ *{d.conditions}*" if d.conditions else ""
                 lines.append(f"{emoji} **{d.store.value}**: **{d.promo_price:.2f} zł**{reg_info} – {d.name}{cond_info}")
 
-            # Wybór najtańszego
+            # Wybór najtańszego (podobne produkty to nie "najtaniej")
+            if not exact:
+                return "\n".join(lines)
             cheapest = deals[0]
             lines.append(f"\n🏆 **Najtaniej:** **{cheapest.store.value}** ({cheapest.promo_price:.2f} zł)")
             return "\n".join(lines)
