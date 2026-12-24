@@ -20,7 +20,7 @@ class FrozenDate(date):
 
 
 _frozen = [mock.patch(f"{module}.date", FrozenDate) for module in
-           ("agent.deal_hunter", "agent.shop_days", "api.app", "cli.best_cmd", "db.database")]
+           ("agent.deal_hunter", "agent.shop_days", "agent.alerts", "api.app", "cli.best_cmd", "db.database")]
 
 
 def setUpModule():

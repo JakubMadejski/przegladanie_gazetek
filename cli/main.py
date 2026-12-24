@@ -401,6 +401,9 @@ def handle_sync(store_names=None, notify_watch: bool = False):
         if message:
             notify(message)
 
+    from cli.alerts_cmd import after_sync
+    after_sync(agent)   # telefon/e-mail — tylko gdy klient je włączył
+
 
 def _price_label(d) -> str:
     if d.sold_by_weight and d.unit_price:
@@ -525,6 +528,10 @@ def main():
         return
     if command == "automat":
         handle_automation(sys.argv[2:])
+        return
+    if command == "powiadomienia":
+        from cli.alerts_cmd import handle_alerts
+        handle_alerts(sys.argv[2:], agent)
         return
     if command in ("obserwuj", "watch"):
         handle_watch(sys.argv[2:], agent)

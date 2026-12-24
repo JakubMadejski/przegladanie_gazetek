@@ -158,6 +158,27 @@ python -m cli.main automat wylacz
 ```
 Działa przez `launchd` (plik `~/Library/LaunchAgents/pl.gazetkoagent.sync.plist`). Po pobraniu gazetek pokazuje powiadomienie, gdy obserwowany produkt wejdzie w nową promocję. Log: `data/sync.log`.
 
+#### 📱 Alerty na telefon lub e-mail (opcjonalne, za darmo)
+Domyślnie **wyłączone**: dopóki sam ich nie włączysz, nic o obserwowanych produktach nie opuszcza komputera.
+```bash
+python -m cli.main powiadomienia                  # status
+python -m cli.main powiadomienia ntfy             # aplikacja ntfy (Android, iPhone), publiczny serwer ntfy.sh
+python -m cli.main powiadomienia ntfy --serwer https://ntfy.mojadomena.pl   # własny serwer
+python -m cli.main powiadomienia email            # przez Twój serwer poczty (SMTP), zapyta o dane i hasło
+python -m cli.main powiadomienia test             # wiadomość próbna
+python -m cli.main powiadomienia wylacz           # wyłącz (--usun: skasuj też temat i hasło)
+```
+Po każdym `sync` (także z `automat`) przychodzi najwyżej jedna wiadomość: nowe i tańsze oferty obserwowanych produktów oraz
+„ostatni dzień”. Gdy nie ma nic nowego — cisza; ta sama oferta nie przychodzi drugi raz. Liczą się „Moje sklepy”, limit ceny
+i dni otwarcia (promocja „do niedzieli” niehandlowej kończy się w sobotę). Gdy wysyłka się nie uda, oferty pójdą przy następnym
+pobraniu, a `powiadomienia` pokaże powód.
+
+**Prywatność.** Temat na publicznym ntfy.sh nie ma hasła: kto zna jego nazwę, czyta wiadomości (widzi je też właściciel serwera).
+Dlatego temat jest losowy (26 znaków) — traktuj go jak hasło — a na ntfy.sh wiadomości domyślnie są bez nazw produktów
+(`--z-nazwami` / `--bez-nazw`). Ustawienia są w `~/.config/gazetkoagent/` (pliki 0600, poza gitem i bazą). Hasło SMTP program
+zapisuje w `smtp-haslo` w tym katalogu albo bierze ze zmiennej `GAZETKO_SMTP_PASSWORD` (codzienne pobieranie w tle jej nie widzi);
+token własnego serwera ntfy: `ntfy --token` albo `GAZETKO_NTFY_TOKEN`. Hasło idzie tylko szyfrowanym połączeniem.
+
 #### 🚫 Źle odczytane oferty
 OCR czasem pomyli cenę albo nazwę. Przy każdej ofercie na stronie jest „Zła oferta?” — ukryta oferta znika z wyszukiwarki, planu i obserwowanych, także po kolejnych synchronizacjach. Lista ukrytych (z przyciskiem „Przywróć”) jest w zakładce „Obserwowane”.
 
@@ -204,7 +225,9 @@ python -m unittest discover -s tests -t . -v
 ```
 ├── agent/                 # Logika asystenta: wyszukiwanie, dopasowanie produktów, plan zakupów
 │   ├── deal_hunter.py     # DealHunterAgent (NLP, matching, scoring)
-│   └── best_deals.py      # „Najlepsze w tym tygodniu”: tylko sprawdzone obniżki
+│   ├── best_deals.py      # „Najlepsze w tym tygodniu”: tylko sprawdzone obniżki
+│   ├── alerts.py          # Alerty: co nowego od ostatniej wiadomości, treść
+│   └── alert_channels.py  # ntfy i e-mail (SMTP), ustawienia i hasła poza bazą
 ├── cli/                   # Narzędzie wiersza poleceń z kolorowym interfejsem rich
 │   └── main.py            # Punkty wejścia CLI (search, basket, chat, sync)
 ├── db/                    # Warstwa danych i SQLite
