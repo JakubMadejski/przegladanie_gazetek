@@ -1,0 +1,42 @@
+{"leaflets": [
+{"id": "zabka_gazetka-promocyjna-51-52-2026", "store": "Żabka", "title": "Gazetka promocyjna 51 52 2026", "valid_from": "2026-12-16", "valid_to": "2026-12-29", "pages": [
+  {"page": 63, "image_sha1": "5f5d619b4fec", "offers": [
+    {"name": "Baton Go On Protein", "at": [0.24, 0.35], "price": 3.5, "lowest30": 3.6, "size": [[0.045, 0.05, "kg"]], "app": true, "price_from": true, "price_max": 6.99},
+    {"name": "Beef jerky original lub baton proteinowy Jack Link's", "at": [0.74, 0.47], "price": 5.99, "size": [[0.0225, 0.06, "kg"]], "price_from": true, "price_max": 16.99},
+    {"name": "Pizza proteinowa Dzik", "at": [0.16, 0.73], "price": 19.99, "regular": [20.99, 21.99], "size": [[0.32, 0.35, "kg"]], "app": true}
+  ]},
+  {"page": 20, "image_sha1": "1b8fabae24ad", "offers": [
+    {"name": "Sok 100% lub nektar Tymbark", "at": [0.23, 0.37], "price": 4.99, "lowest30": 5.99, "size": [[1.0, "l"]], "app": true, "price_from": true, "price_max": 6.99},
+    {"name": "Kubek z lodem Fill & Chill", "at": [0.33, 0.8], "price": 3.5, "n": 2, "regular": [3.99, 4.5], "size": [[0.12, 0.13, "kg"]], "app": true},
+    {"name": "Lód w kostkach Pure Ice lub Ice Planet", "at": [0.82, 0.82], "price": 6.99, "n": 2, "regular": [7.99], "size": [[1.0, "kg"]], "app": true}
+  ]},
+  {"page": 10, "image_sha1": "4ff0aff18c8f", "dates": ["2026-12-16", "2026-12-29"], "offers": [
+    {"name": "Śniadania na bogato: kanapki na ciepło (panini, tosty, bagietki, bajgle)", "at": [0.5, 0.83], "price": 7.99, "optional": true, "unknown": ["size", "regular", "condition"]}
+  ]},
+  {"page": 55, "image_sha1": "7b699917c2bd", "offers": [
+    {"name": "Serek homogenizowany Rolmlecz", "at": [0.8, 0.14], "price": 3.4, "n": 2, "regular": [3.99], "size": [[0.2, "kg"]]},
+    {"name": "Jogurt kremowy z granolą Bakoma", "at": [0.36, 0.59], "price": 4.99, "n": 2, "regular": [5.99], "size": [[0.23, "kg"]]},
+    {"name": "Sok Delicade z marchwi, z marchwi i banana", "at": [0.86, 0.55], "price": 3.8, "n": 2, "regular": [3.99, 4.2], "size": [[0.33, "l"]], "app": true},
+    {"name": "Napój kawowy lub Matcha Latte Starbucks", "at": [0.2, 0.79], "price": 6.99, "regular": [8.5, 9.5], "size": [[0.22, "l"]], "app": true, "price_from": true, "price_max": 7.99}
+  ]}
+]},
+{"id": "zabka_gazetka-spozywcza-51-52-2026", "store": "Żabka", "title": "Gazetka spozywcza 51 52 2026", "valid_from": "2026-12-16", "valid_to": "2026-12-29", "pages": [
+  {"page": 18, "image_sha1": "cf5821c82445", "offers": [
+    {"name": "Chleb Baltonowski Oskroba", "at": [0.17, 0.41], "price": 4.5, "size": [[0.5, "kg"]]},
+    {"name": "Mini bułeczki z czekoladą Wypiekarnia", "at": [0.72, 0.42], "price": 5.99, "size": [[0.135, "kg"]], "pack": 3},
+    {"name": "Bułki lub bajgle Wypiekarnia", "at": [0.8, 0.57], "price": 5.99, "size": [[0.15, 0.225, "kg"]]}
+  ]},
+  {"page": 2, "image_sha1": "2f6108e3af23", "dates": ["2026-12-14", "2026-12-23"], "offers": [
+    {"name": "Barszcz czerwony Krakus", "at": [0.21, 0.37], "price": 5.0, "lowest30": 10.99, "size": [[1.0, "l"]], "min_spend": 10.0},
+    {"name": "Łosoś Suempol Pan Łosoś", "at": [0.49, 0.4], "price": 5.0, "lowest30": 8.99, "size": [[0.05, "kg"]], "min_spend": 10.0},
+    {"name": "Ser Królewski Sierpc", "at": [0.75, 0.35], "price": 5.0, "regular": [7.99], "size": [[0.135, "kg"]], "min_spend": 10.0},
+    {"name": "Filety śledziowe Lisner w sosie śmietanowym, z kurkami", "at": [0.3, 0.66], "price": 5.0, "lowest30": 8.99, "size": [[0.28, "kg"]], "min_spend": 10.0},
+    {"name": "Ser Camembert lekki Président", "at": [0.35, 0.78], "price": 5.0, "regular": [7.5], "size": [[0.12, "kg"]], "min_spend": 10.0}
+  ]},
+  {"page": 21, "image_sha1": "0d409466b7a4", "offers": [
+    {"name": "Makaron Lubella", "at": [0.73, 0.34], "price": 6.99, "lowest30": 5.5, "size": [[0.4, "kg"]]},
+    {"name": "Koncentrat pomidorowy Pudliszki", "at": [0.26, 0.6], "price": 7.5, "lowest30": 5.99, "size": [[0.19, "kg"]]},
+    {"name": "Danie Pudliszki", "at": [0.69, 0.83], "price": 13.5, "lowest30": 9.99, "size": [[0.59, 0.61, "kg"]]}
+  ]}
+]}
+]}

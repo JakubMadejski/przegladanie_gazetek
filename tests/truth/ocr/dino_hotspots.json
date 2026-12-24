@@ -1,0 +1,554 @@
+{
+"dino_388": {
+"11": [
+{
+"id": 23835,
+"ean": "5900951311505",
+"xPosition": 10.72,
+"yPosition": 39.23,
+"product": {
+"name": "Baton Snickers 50g",
+"price": 2.65
+}
+},
+{
+"id": 23836,
+"ean": "5900951311321",
+"xPosition": 24.9,
+"yPosition": 11.0,
+"product": {
+"name": "Baton Mars 51g",
+"price": 2.65
+}
+},
+{
+"id": 23837,
+"ean": "5900951313592",
+"xPosition": 10.72,
+"yPosition": 39.23,
+"product": {
+"name": "Baton Twix 50g",
+"price": 2.65
+}
+},
+{
+"id": 23838,
+"ean": "5996379357348",
+"xPosition": 80.41,
+"yPosition": 11.0,
+"product": {
+"name": "Żelki Złote Misie Haribo 175g",
+"price": 4.79
+}
+},
+{
+"id": 23839,
+"ean": "5996379357362",
+"xPosition": 56.93,
+"yPosition": 14.01,
+"product": {
+"name": "Żelki Wummis Haribo 175g",
+"price": 4.79
+}
+},
+{
+"id": 23841,
+"ean": "4001686120194",
+"xPosition": 72.29,
+"yPosition": 40.53,
+"product": {
+"name": "Żelki Pico Balla Haribo 160g",
+"price": 4.79
+}
+},
+{
+"id": 23843,
+"ean": "5901958617881",
+"xPosition": 37.85,
+"yPosition": 66.42,
+"product": {
+"name": "Mus grusz jabł morela kwiaty pomarań. Owolovo 200g",
+"price": 2.79
+}
+}
+],
+"23": [
+{
+"id": 24059,
+"ean": "5900783011000",
+"xPosition": 19.86,
+"yPosition": 21.95,
+"product": {
+"name": "Koncentrat pomidorowy 30% Pudliszki 230g",
+"price": 3.95
+}
+},
+{
+"id": 24061,
+"ean": "024000011859",
+"xPosition": 84.0,
+"yPosition": 14.96,
+"product": {
+"name": "Ananas plastry w soku Del Monte 565/350g",
+"price": 8.99
+}
+},
+{
+"id": 24064,
+"ean": "5900691031329",
+"xPosition": 84.0,
+"yPosition": 63.72,
+"product": {
+"name": "Kajmak masa krówkowa Gostyńska SM Gostyń 510g",
+"price": 7.19
+}
+},
+{
+"id": 24065,
+"ean": "8445290703095",
+"xPosition": 35.87,
+"yPosition": 61.34,
+"product": {
+"name": "Majonez dekoracyjny Winiary 0,88l",
+"price": 12.99
+}
+}
+],
+"27": [
+{
+"id": 24087,
+"ean": "5900842031901",
+"xPosition": 16.0,
+"yPosition": 11.0,
+"product": {
+"name": "Pasztet wieprzowy premium Łuków 300g",
+"price": 7.29
+}
+},
+{
+"id": 24088,
+"ean": "5900783000073",
+"xPosition": 62.86,
+"yPosition": 13.85,
+"product": {
+"name": "Kukurydza konserwowa Pudliszki 400/220g",
+"price": 2.99
+}
+},
+{
+"id": 24089,
+"ean": "8423243013842",
+"xPosition": 81.07,
+"yPosition": 81.45,
+"product": {
+"name": "Oliwa z oliwek extra virgin Enzo Mucelli 0,5l",
+"price": 19.59
+}
+},
+{
+"id": 24090,
+"ean": "5904378644123",
+"xPosition": 54.61,
+"yPosition": 60.85,
+"product": {
+"name": "Korniszony Vera 680/370g",
+"price": 5.49
+}
+},
+{
+"id": 24091,
+"ean": "5902098642245",
+"xPosition": 16.13,
+"yPosition": 63.88,
+"product": {
+"name": "Sałatka obiadowa Wojna 880/450g",
+"price": 3.99
+}
+},
+{
+"id": 24092,
+"ean": "5900919053782",
+"xPosition": 16.0,
+"yPosition": 42.12,
+"product": {
+"name": "Sałatka obiadowa Rolnik 880/430g",
+"price": 3.99
+}
+}
+],
+"48": [
+{
+"id": 23991,
+"ean": "5904689184493",
+"xPosition": 25.2,
+"yPosition": 11.0,
+"product": {
+"name": "Jagoda leśna Polska mrożona Devaldano 500g",
+"price": 19.95
+}
+},
+{
+"id": 23993,
+"ean": "5902162014459",
+"xPosition": 53.44,
+"yPosition": 70.78,
+"product": {
+"name": "Frytki cienkie do piekarnika Proste Historie 1kg",
+"price": 6.99
+}
+},
+{
+"id": 23994,
+"ean": "5901912621992",
+"xPosition": 84.0,
+"yPosition": 34.2,
+"product": {
+"name": "Szpinak rozdrobniony porcj. Mroźny Ogród 600g",
+"price": 3.49
+}
+},
+{
+"id": 23995,
+"ean": "9102",
+"xPosition": 50.84,
+"yPosition": 11.0,
+"product": {
+"name": "Uszka z mięsem/grzybami Proste Historie 300g mix",
+"price": 4.95
+}
+}
+],
+"15": [
+{
+"id": 23904,
+"ean": "5901912623477",
+"xPosition": 38.28,
+"yPosition": 26.4,
+"product": {
+"name": "Chusteczki nawilżane 99% wody Gugu 60szt",
+"price": 5.45
+}
+},
+{
+"id": 23906,
+"ean": "2470",
+"xPosition": 83.26,
+"yPosition": 45.93,
+"product": {
+"name": "Kula do kąpieli Dz z zabawką Bayabelle 140g mix",
+"price": 3.99
+}
+},
+{
+"id": 23908,
+"ean": "8006530320436",
+"xPosition": 45.74,
+"yPosition": 79.29,
+"product": {
+"name": "Pieluchomajtki 5 active baby 11-17kg Pampers 32szt",
+"price": 42.95
+}
+}
+],
+"32": [
+{
+"id": 24050,
+"ean": "270670",
+"xPosition": 58.83,
+"yPosition": 22.76,
+"product": {
+"name": "Parówki Śląskie",
+"price": 11.99
+}
+},
+{
+"id": 24052,
+"ean": "270717",
+"xPosition": 28.67,
+"yPosition": 89.62,
+"product": {
+"name": "Szynka Boryny",
+"price": 38.99
+}
+},
+{
+"id": 24054,
+"ean": "270758",
+"xPosition": 51.95,
+"yPosition": 49.13,
+"product": {
+"name": "Kiełbasa Żywiecka",
+"price": 25.99
+}
+}
+],
+"52": [
+{
+"id": 23972,
+"ean": "5900512987750",
+"xPosition": 19.81,
+"yPosition": 12.94,
+"product": {
+"name": "Śmietanka UHT 30% bez laktozy Mlekovita 330ml",
+"price": 5.49
+}
+},
+{
+"id": 23973,
+"ean": "5902899101637",
+"xPosition": 84.0,
+"yPosition": 13.08,
+"product": {
+"name": "Serek śmietankowy Almette 150g",
+"price": 4.29
+}
+},
+{
+"id": 23974,
+"ean": "5144",
+"xPosition": 64.4,
+"yPosition": 11.33,
+"product": {
+"name": "Serek Almette bez laktozy 150g mix",
+"price": 4.29
+}
+},
+{
+"id": 23975,
+"ean": "5902899101651",
+"xPosition": 41.57,
+"yPosition": 34.96,
+"product": {
+"name": "Serek z ziołami Almette 150g",
+"price": 4.29
+}
+},
+{
+"id": 23976,
+"ean": "5900512904443",
+"xPosition": 29.23,
+"yPosition": 89.32,
+"product": {
+"name": "Śmietanka 30% Polska Mlekovita 330ml",
+"price": 4.89
+}
+},
+{
+"id": 23977,
+"ean": "4388",
+"xPosition": 77.78,
+"yPosition": 51.14,
+"product": {
+"name": "Kefir naturalny 1kg",
+"price": 2.75
+}
+}
+],
+"26": [
+{
+"id": 24075,
+"ean": "8712100867620",
+"xPosition": 19.86,
+"yPosition": 23.7,
+"product": {
+"name": "Zupa Gorący Kubek rosół z kury z makar. Knorr 12g",
+"price": 1.35
+}
+},
+{
+"id": 24076,
+"ean": "8712100868689",
+"xPosition": 16.0,
+"yPosition": 12.11,
+"product": {
+"name": "Zupa Gorący Kubek barszcz czerwony Knorr 14g",
+"price": 1.35
+}
+},
+{
+"id": 24077,
+"ean": "8712100867866",
+"xPosition": 29.73,
+"yPosition": 11.79,
+"product": {
+"name": "Zupa Gorący Kubek ogórkowa z grzankami Knorr 13g",
+"price": 1.35
+}
+},
+{
+"id": 24078,
+"ean": "8712100868054",
+"xPosition": 16.0,
+"yPosition": 11.0,
+"product": {
+"name": "Zupa Gorący Kubek borowikowa z grzankami Knorr 15g",
+"price": 1.35
+}
+},
+{
+"id": 24080,
+"ean": "5901135047562",
+"xPosition": 49.38,
+"yPosition": 35.47,
+"product": {
+"name": "Rosół z kury w kostkach Nadir 120g",
+"price": 1.95
+}
+},
+{
+"id": 24082,
+"ean": "5901204006315",
+"xPosition": 70.55,
+"yPosition": 33.22,
+"product": {
+"name": "Szynka z kurcząt mielona Drosed 110g",
+"price": 1.85
+}
+},
+{
+"id": 24084,
+"ean": "5901204018196",
+"xPosition": 70.55,
+"yPosition": 33.22,
+"product": {
+"name": "Szynka wieprzowa Drosed 110g",
+"price": 1.85
+}
+},
+{
+"id": 24085,
+"ean": "5901713022042",
+"xPosition": 47.28,
+"yPosition": 71.35,
+"product": {
+"name": "Zupa barszcz czerwony Dawtona 1l",
+"price": 3.95
+}
+},
+{
+"id": 24086,
+"ean": "7613036507028",
+"xPosition": 80.63,
+"yPosition": 61.18,
+"product": {
+"name": "Bulion wołowy Winiary 160g",
+"price": 6.89
+}
+}
+],
+"61": [
+{
+"id": 23942,
+"ean": "5900512980782",
+"xPosition": 81.27,
+"yPosition": 17.11,
+"product": {
+"name": "Ser pleśniowy camembert La Polle Mlekovita 120g",
+"price": 3.19
+}
+},
+{
+"id": 23943,
+"ean": "8021398303551",
+"xPosition": 16.0,
+"yPosition": 21.8,
+"product": {
+"name": "Ser Gorgonzola Dolce Temar 150g",
+"price": 6.65
+}
+},
+{
+"id": 23944,
+"ean": "5711953182648",
+"xPosition": 80.86,
+"yPosition": 34.55,
+"product": {
+"name": "Ser original Apetina w kostkach 200g",
+"price": 8.99
+}
+},
+{
+"id": 23945,
+"ean": "5907070001010",
+"xPosition": 16.0,
+"yPosition": 48.17,
+"product": {
+"name": "Ser pleśniowy Błękitny Lazur 100g",
+"price": 4.49
+}
+},
+{
+"id": 23946,
+"ean": "5907627470139",
+"xPosition": 71.35,
+"yPosition": 70.14,
+"product": {
+"name": "Ser mozzarella Formagia 125g",
+"price": 1.99
+}
+},
+{
+"id": 23947,
+"ean": "5900562051623",
+"xPosition": 22.71,
+"yPosition": 88.08,
+"product": {
+"name": "Salami naturalne Sokołów 150g",
+"price": 4.99
+}
+}
+],
+"29": [
+{
+"id": 24079,
+"ean": "5906730601331",
+"xPosition": 18.68,
+"yPosition": 26.61,
+"product": {
+"name": "Łosoś wędzony plastry Suempol 100g",
+"price": 8.99
+}
+},
+{
+"id": 24081,
+"ean": "10004",
+"xPosition": 41.18,
+"yPosition": 52.09,
+"product": {
+"name": "Filety śledziowe w sosie Lisner 280g mix",
+"price": 7.89
+}
+},
+{
+"id": 24083,
+"ean": "5901686006254",
+"xPosition": 31.88,
+"yPosition": 69.44,
+"product": {
+"name": "Filety śledziowe sol. a'la matias Herring 800/500g",
+"price": 9.99
+}
+},
+{
+"id": 24096,
+"ean": "5900344045352",
+"xPosition": 84.0,
+"yPosition": 54.78,
+"product": {
+"name": "Płaty śledziowe Bismarck Marinus 700/375g",
+"price": 11.89
+}
+},
+{
+"id": 24099,
+"ean": "4967",
+"xPosition": 72.58,
+"yPosition": 11.06,
+"product": {
+"name": "Filety śledziowe Marinus 200g mix",
+"price": 5.89
+}
+}
+]
+}
+}

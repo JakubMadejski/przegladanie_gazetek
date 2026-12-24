@@ -1,0 +1,48 @@
+{"leaflets": [
+{"id": "biedronka_j4awr9lpx", "store": "Biedronka", "title": "Codziennie niskie ceny p oferta od 22 12", "valid_from": "2026-12-22", "valid_to": "2026-12-28", "pages": [
+  {"page": 5, "image_sha1": "c23fe4fbe2c2", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Ser plastry Światowid Morski, Gouda", "at": [0.58, 0.09], "price": 8.99, "n": 2, "regular": [15.99, 11.99], "size": [[0.5, "kg"]], "app": true, "limit": "4szt"}
+  ]},
+  {"page": 14, "image_sha1": "f4a780db5b50", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Papier toaletowy Queen Supreme", "at": [0.81, 0.55], "price": 19.99, "n": 2, "second": 1.0, "regular": [19.99], "size": [[9.0, "szt"]]}
+  ]},
+  {"page": 38, "image_sha1": "b0876ba0787b", "dates": ["2026-12-22", "2026-12-30"], "offers": [
+    {"name": "Sok Tymbark jabłko, jabłko-wiśnia, jabłko-brzoskwinia", "at": [0.8, 0.9], "price": 4.99, "size": [[0.6, "l"]], "pack": 3}
+  ]},
+  {"page": 31, "image_sha1": "ee4406a824fd", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Olej rzepakowy Kujawski", "at": [0.72, 0.16], "price": 6.79, "size": [[1.0, "l"]]},
+    {"name": "Cukier puder Diamant, Królewski", "at": [0.125, 0.46], "price": 2.49, "n": 2, "second": 2.0, "regular": [2.49], "size": [[0.5, "kg"]]},
+    {"name": "Fasola Piękny Jaś Plony Natury", "at": [0.43, 0.46], "price": 7.99, "n": 2, "second": 5.0, "regular": [7.99], "size": [[0.5, "kg"]]},
+    {"name": "Oliwa z oliwek z pierwszego tłoczenia Gallo Classico", "at": [0.73, 0.47], "price": 39.99, "n": 2, "second": 5.0, "regular": [39.99], "size": [[0.75, "l"]], "app": true, "limit": "1szt"},
+    {"name": "Groch łuskany połówki Plony Natury", "at": [0.15, 0.67], "price": 1.99, "n": 2, "regular": [2.49], "lowest30": 2.49, "size": [[0.5, "kg"]]},
+    {"name": "Ryż parboiled Plony Natury", "at": [0.44, 0.67], "price": 2.99, "n": 2, "regular": [3.49], "lowest30": 3.29, "size": [[0.4, "kg"]], "pack": 4},
+    {"name": "Makaron durum Quadrucci Pastani", "at": [0.73, 0.67], "price": 4.49, "size": [[0.5, "kg"]]},
+    {"name": "Tortellini Gusto Bello", "at": [0.13, 0.9], "price": 4.99, "n": 2, "regular": [6.29], "lowest30": 5.29, "size": [[0.25, "kg"]]},
+    {"name": "Grzyby suszone Nasza Spiżarnia borowiki, podgrzybki", "at": [0.81, 0.94], "price": 11.99, "size": [[0.04, "kg"]]}
+  ]},
+  {"page": 23, "image_sha1": "6e0958250969", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Filet z dorsza atlantyckiego z Grenlandii Marinero", "at": [0.83, 0.26], "price": 5.99, "regular": [7.99], "per": "100g", "app": true}
+  ]},
+  {"page": 17, "image_sha1": "1eb452f491e4", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Wszystkie polskie jabłka na wagę", "at": [0.19, 0.42], "price": 2.99, "per": "kg"},
+    {"name": "Winogrono jasne bezpestkowe na wagę", "at": [0.32, 0.7], "price": 14.99, "regular": [19.99], "per": "kg"},
+    {"name": "Pomarańcze deserowe na wagę", "at": [0.58, 0.69], "price": 1.99, "regular": [6.99], "per": "kg", "app": true, "limit": "2kg"},
+    {"name": "Pomarańcze deserowe na wagę", "at": [0.9, 0.69], "price": 2.95, "regular": [6.99], "per": "kg", "unknown": ["limit"]},
+    {"name": "Ziemniaki jadalne polskie na wagę", "at": [0.34, 0.91], "price": 0.99, "regular": [1.99], "per": "kg"},
+    {"name": "Pomidor malinowy polski układany na wagę", "at": [0.75, 0.9], "price": 16.99, "regular": [24.99], "per": "kg"}
+  ]},
+  {"page": 36, "image_sha1": "c5a450cf3190", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Napój energetyczny Red Bull pistacja-jagody Winter Edition, Zero", "at": [0.19, 0.46], "price": 4.99, "size": [[0.25, "l"]]},
+    {"name": "Napój energetyczny Red Bull", "at": [0.58, 0.41], "price": 4.86, "n": 4, "regular": [6.49], "lowest30": 4.87, "size": [[0.25, "l"]]}
+  ]},
+  {"page": 29, "image_sha1": "3ded0fff001e", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Jogurt naturalny wzbogacany Fruvita", "at": [0.14, 0.32], "price": 0.99, "regular": [1.79], "size": [[0.2, "kg"]]},
+    {"name": "Deser mleczno-czekoladowy Monte Zott", "at": [0.28, 0.86], "price": 2.99, "n": 2, "regular": [4.19], "size": [[0.15, "kg"]]}
+  ]},
+  {"page": 7, "image_sha1": "dcd8c2b3335c", "dates": ["2026-12-22", "2026-12-23"], "offers": [
+    {"name": "Świeży filet z łososia atlantyckiego Marinero", "at": [0.17, 0.21], "price": 3.99, "regular": [7.99], "per": "100g", "app": true, "limit": "3kg"},
+    {"name": "Płat ze skórą z karpia świeżego Marinero", "at": [0.37, 0.49], "price": 2.49, "regular": [6.49], "per": "100g"},
+    {"name": "Płat ze skórą z karpia świeżego Marinero", "at": [0.36, 0.65], "price": 1.79, "regular": [6.49], "per": "100g", "app": true}
+  ]}
+]}
+]}

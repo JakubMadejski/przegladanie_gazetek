@@ -1,0 +1,68 @@
+{"leaflets": [
+{"id": "lidl_gazetka-21-12-pon-kw52", "store": "Lidl", "title": "Lidl gazetka od 21.12", "valid_from": "2026-12-21", "valid_to": "2026-12-24", "pages": [
+  {"page": 66, "image_sha1": "bb0343da365e", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "PIKOK Polędwica sopocka w plastrach XXL", "at": [0.11, 0.44], "price": 9.99, "regular": [15.99], "size": [[0.4, "kg"]], "limit": "4szt"},
+    {"name": "PIKOK Schab lub szynka z wędzarni", "at": [0.52, 0.39], "price": 6.99, "n": 2, "regular": [8.99], "size": [[0.15, "kg"]]},
+    {"name": "PIKOK PURE Parówki z indyka XXL", "at": [0.12, 0.74], "price": 6.49, "regular": [12.99], "size": [[0.4, "kg"]], "limit": "6szt"},
+    {"name": "PIRATKI Filet z indyka lub z kurczaka", "at": [0.56, 0.68], "price": 3.99, "n": 2, "regular": [4.99], "size": [[0.08, "kg"], [0.1, "kg"]], "app": true}
+  ]},
+  {"page": 52, "image_sha1": "c192f4d4eaae", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "DELUXE Bułka z musztardą francuską", "at": [0.11, 0.28], "price": 2.49, "size": [[0.1, "kg"]]},
+    {"name": "Chleb z jabłkami i rodzynkami", "at": [0.09, 0.59], "price": 4.99, "size": [[0.29, "kg"]], "dates": ["2026-12-21", null]},
+    {"name": "Ciastko z jabłkiem", "at": [0.84, 0.64], "price": 1.99, "n": 2, "regular": [2.38], "size": [[0.105, "kg"]]},
+    {"name": "Bagietka duża", "at": [0.31, 0.81], "price": 2.79, "n": 2, "regular": [3.19], "size": [[0.44, "kg"]]}
+  ]},
+  {"page": 15, "image_sha1": "61b7a683e2f6", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "PILOS Twaróg sernikowy 6%", "at": [0.12, 0.4], "price": 4.89, "n": 2, "second": 0.0, "regular": [9.79], "size": [[1.0, "kg"]], "app": true, "limit": "2szt"},
+    {"name": "MLEKOVITA Masło klarowane", "at": [0.1, 0.7], "price": 15.99, "regular": [22.99], "size": [[0.5, "kg"]], "limit": "3szt"}
+  ]},
+  {"page": 55, "image_sha1": "8e6e6813b613", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "RZEŹNIK Szynka wieprzowa XXL", "at": [0.38, 0.27], "price": 7.99, "regular": [15.49], "per": "kg", "app": true, "limit": "5kg", "unknown": ["weight"]},
+    {"name": "RZEŹNIK Karkówka 5 plastrów", "at": [0.12, 0.43], "price": 12.99, "regular": [16.79], "size": [[0.56, "kg"]], "app": true},
+    {"name": "RZEŹNIK Polski królik tuszka z podrobami", "at": [0.59, 0.46], "price": 29.9, "regular": [34.99], "per": "kg", "limit": "3kg", "unknown": ["weight"]},
+    {"name": "RZEŹNIK Polski kurczak mięso z nogi XXL", "at": [0.1, 0.74], "price": 16.99, "regular": [21.98], "per": "kg", "limit": "3kg", "unknown": ["weight"]},
+    {"name": "RZEŹNIK Polski kurczak polędwiczki XXL", "at": [0.58, 0.74], "price": 24.99, "regular": [31.99], "per": "kg", "limit": "3kg", "unknown": ["weight"]}
+  ]},
+  {"page": 70, "image_sha1": "526eecff544e", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "WINIARY Majonez dekoracyjny", "at": [0.12, 0.3], "price": 11.49, "size": [[0.7, "l"]], "dates": ["2026-12-21", null]},
+    {"name": "KIELECKI Majonez", "at": [0.6, 0.3], "price": 11.49, "size": [[0.7, "l"]], "dates": ["2026-12-21", null]},
+    {"name": "Polskie ziemniaki sałatkowe", "at": [0.1, 0.51], "price": 4.99, "regular": [5.99], "size": [[1.5, "kg"]]},
+    {"name": "FRESHONA Ogórki kiszone", "at": [0.62, 0.53], "price": 8.34, "size": [[0.82, "kg"], [0.48, "kg"]]}
+  ]},
+  {"page": 10, "image_sha1": "64d77d55cb3e", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "Polskie jabłka czerwone luzem", "at": [0.1, 0.71], "price": 2.49, "regular": [4.49], "per": "kg"}
+  ]},
+  {"page": 41, "image_sha1": "9bc23c2ab919", "dates": ["2026-12-21", "2026-12-23"], "offers": [
+    {"name": "Kiwi", "at": [0.05, 0.68], "price": 0.99, "n": 3, "regular": [2.49], "size": [[1.0, "szt"]], "app": true, "limit": "6szt"}
+  ]},
+  {"page": 31, "image_sha1": "352ba7a2871e", "offers": [
+    {"name": "Delicje Szampańskie o smaku pomarańczowym", "at": [0.5, 0.73], "price": 4.99, "size": [[0.147, "kg"]], "optional": true}
+  ]}
+]},
+{"id": "lidl_rewolucja-cenowa-oszczedzaj-kazdego-dnia-13122026", "store": "Lidl", "title": "Lidl rewolucja cenowa od 13.12", "valid_from": "2026-12-13", "valid_to": "2026-12-24", "pages": [
+  {"page": 7, "image_sha1": "b08d7b9a4e61", "offers": [
+    {"name": "PILOS Napój wysokobiałkowy czekoladowy", "at": [0.09, 0.08], "price": 3.99, "regular": [4.99], "size": [[0.35, "kg"], [0.33, "l"]]},
+    {"name": "PILOS Napój wysokobiałkowy", "at": [0.58, 0.07], "price": 4.49, "regular": [4.99], "size": [[0.35, "kg"], [0.33, "l"]]},
+    {"name": "Pełnowartościowy posiłek w butelce", "at": [0.09, 0.39], "price": 7.99, "regular": [9.99], "size": [[0.5, "l"]]},
+    {"name": "PILOS Deser twarogowy wysokobiałkowy", "at": [0.42, 0.37], "price": 3.39, "regular": [3.49], "size": [[0.125, "kg"]]},
+    {"name": "PILOS Jogurt owocowy wysokobiałkowy", "at": [0.74, 0.38], "price": 2.99, "regular": [3.49], "size": [[0.2, "kg"]]},
+    {"name": "PILOS Deser mleczno-ryżowy wysokobiałkowy", "at": [0.09, 0.66], "price": 3.19, "regular": [3.99], "size": [[0.2, "kg"]]},
+    {"name": "PILOS Kaszka wysokobiałkowa", "at": [0.43, 0.67], "price": 3.39, "regular": [3.99], "size": [[0.2, "kg"]]},
+    {"name": "PILOS Pudding wysokobiałkowy", "at": [0.74, 0.67], "price": 3.39, "regular": [4.35], "size": [[0.2, "kg"]]}
+  ]},
+  {"page": 33, "image_sha1": "01c16e0cad24", "offers": [
+    {"name": "FLORALYS Papier toaletowy rumiankowy 3-warstwowy", "at": [0.23, 0.15], "price": 7.99, "size": [[8.0, "szt"]]},
+    {"name": "FLORALYS Papier toaletowy nawilżany dla dzieci", "at": [0.23, 0.48], "price": 3.99, "size": [[60.0, "szt"]]},
+    {"name": "FLORALYS Ręcznik papierowy 2-warstwowy big size", "at": [0.81, 0.48], "price": 9.99, "size": [[1.0, "szt"]]},
+    {"name": "FLORALYS Ręcznik papierowy 3-warstwowy", "at": [0.22, 0.82], "price": 9.99, "size": [[1.0, "szt"]]},
+    {"name": "VELVET TURBO Ręcznik papierowy 3-warstwowy", "at": [0.83, 0.81], "price": 12.99, "size": [[1.0, "szt"]]}
+  ]},
+  {"page": 27, "image_sha1": "8c938799b88e", "offers": [
+    {"name": "BELBAKE Mąka orkiszowa, typ 630 lub pełnoziarnista", "at": [0.11, 0.32], "price": 4.99, "size": [[1.0, "kg"]]},
+    {"name": "POLSKIE MŁYNY Mąka Szymanowska typ 480", "at": [0.64, 0.32], "price": 3.59, "size": [[1.2, "kg"]]},
+    {"name": "BELBAKE Skrobia ziemniaczana", "at": [0.11, 0.71], "price": 5.49, "size": [[1.0, "kg"]]},
+    {"name": "BELBAKE Mąka pszenna tortowa typ 450", "at": [0.49, 0.71], "price": 1.69, "size": [[1.0, "kg"]]},
+    {"name": "BELBAKE Mąka pszenna luksusowa typ 550", "at": [0.83, 0.71], "price": 1.79, "size": [[1.0, "kg"]]}
+  ]}
+]}
+]}
