@@ -1,23 +1,31 @@
-"""Stokrotka: gazetki ze stokrotka.pl, strony jako obrazy, oferty z OCR stron."""
+"""Stokrotka: gazetki ze stokrotka.pl jako PDF (przycisk "pobierz"), strony renderowane lokalnie, oferty z OCR.
+
+Strona gazetki pokazuje od razu tylko kilka pierwszych obrazów, a reszty nie da się pewnie odgadnąć z nazw plików
+(okładkowe "hity cenowe" nazywają się inaczej niż reszta). PDF ma wszystkie strony i to jedno żądanie.
+"""
 import re
+import tempfile
 from datetime import date
-from typing import List, Optional, Tuple
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 import httpx
 
 from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
-from .common import get_text, http_client, is_current, ocr_leaflet
+from .common import (ScraperError, check_status, get_text, http_client, is_current, leaflet_dir, page_offers,
+                     prune_pages, slugify, to_deals, with_retry)
+from .pdf_pages import pdf_page_count, render_pdf
 
 BASE = "https://stokrotka.pl"
 LIST_URL = f"{BASE}/oferta/gazetki-promocyjne/"
-# Gazetki tygodniowe formatów sklepów; katalogi (święta, kalendarze, kaucja) pomijamy
-LEAFLET_RE = re.compile(r"/oferta/gazetki-promocyjne/((?:supermarket|market)-(\d+))\.html")
+PDF_URL = LIST_URL + "download-file,{slug}.html"
+LEAFLET_RE = re.compile(r"/oferta/gazetki-promocyjne/([a-z0-9-]+-\d+)\.html")
+SKIP_RES = [(re.compile(p), why) for p, why in (
+    (r"^express", "małe sklepy Express mają inne ceny"),
+    (r"kalendarz|kaucj|w-dobrym-smaku", "nie oferta spożywcza"),
+)]
 VALIDITY_RE = re.compile(r"od\s+(\d{1,2})\.(\d{2})\.(\d{4})\s+do\s+(\d{1,2})\.(\d{2})\.(\d{4})")
-# "/data/domains/1/pl/c_browser_press_online/214/1512/images/1-supermarket-52-26-online.jpg"
-PAGE_IMG_RE = re.compile(r"(/data/domains/\d+/pl/c_browser_press_online/\d+/\d+/images/)(\d+)(-[a-z0-9-]+\.jpg)")
-MAX_PAGES = 150
-MAX_MISSES = 8  # strony z reklamami mają inne nazwy plików — kilka braków z rzędu to jeszcze nie koniec
 
 
 class StokrotkaScraper(BaseScraper):
@@ -28,31 +36,50 @@ class StokrotkaScraper(BaseScraper):
         leaflets = []
         with http_client() as client:
             slugs = list(dict.fromkeys(LEAFLET_RE.findall(get_text(client, LIST_URL))))
-            for slug, number in slugs:
-                url = f"{LIST_URL}{slug}.html"
-                html = get_text(client, url)
-                validity = parse_validity(html)
-                if not validity or not is_current(validity[1]):
+            if not slugs:
+                raise ScraperError("Stokrotka zmieniła stronę z gazetkami — nie widać żadnej")
+            has_supermarket = any(s.startswith("supermarket-") for s in slugs)
+            for slug in slugs:
+                if slug.startswith("market-") and has_supermarket:
+                    self.skip(slug, "mniejsze sklepy Market, te same promocje co w Supermarket")
                     continue
-                pages = page_urls(client, html)
-                if not pages:
+                why = next((why for rx, why in SKIP_RES if rx.search(slug)), None)
+                if why:
+                    self.skip(slug, why)
                     continue
-                kind = slug.split("-")[0]
-                leaflets.append(Leaflet(
-                    id=f"stokrotka_{slug}",
-                    store=self.store,
-                    title=f"Stokrotka {kind.capitalize()} od {validity[0]:%d.%m}",
-                    valid_from=validity[0],
-                    valid_to=validity[1],
-                    source_url=url,
-                    page_urls=pages,
-                    pages_count=len(pages),
-                ))
+                with self.guard(f"stokrotka_{slug}", slug):
+                    url = f"{LIST_URL}{slug}.html"
+                    validity = parse_validity(get_text(client, url))
+                    if not validity:
+                        raise ScraperError("nie widać dat ważności")
+                    if not is_current(validity[1]):
+                        self.skip(slug, f"skończyła się {validity[1]:%d.%m}")
+                        continue
+                    leaflets.append(Leaflet(
+                        id=f"stokrotka_{slug}",
+                        store=self.store,
+                        title=f"Stokrotka {kind_name(slug)} od {validity[0]:%d.%m}",
+                        valid_from=validity[0],
+                        valid_to=validity[1],
+                        source_url=url,
+                        pdf_url=PDF_URL.format(slug=slug),
+                    ))
         return leaflets
 
     def fetch_deals_for_leaflet(self, leaflet: Leaflet) -> List[ProductDeal]:
         with http_client() as client:
-            return ocr_leaflet(client, leaflet, list(enumerate(leaflet.page_urls, 1)))
+            pages = with_retry(lambda: pdf_pages(client, leaflet), leaflet.pdf_url)
+        leaflet.pages_count = len(pages)
+        raw = []
+        for number, path in pages.items():
+            raw += page_offers(path, leaflet, number)
+        prune_pages(leaflet, pages)
+        return to_deals(raw, leaflet)
+
+
+def kind_name(slug: str) -> str:
+    """"karnawalowe-okazje-1513" → "Karnawalowe okazje"."""
+    return slug.rsplit("-", 1)[0].replace("-", " ").capitalize()
 
 
 def parse_validity(html: str) -> Optional[Tuple[date, date]]:
@@ -67,26 +94,31 @@ def parse_validity(html: str) -> Optional[Tuple[date, date]]:
         return None
 
 
-def page_urls(client: httpx.Client, html: str) -> List[str]:
-    """Strona pokazuje od razu tylko kilka pierwszych stron; kolejne mają ten sam wzór nazwy pliku."""
-    # Najczęstszy wzór nazwy (strona 0 to pusta okładka "0-pustka.jpg")
-    found = [(m.group(1), m.group(3)) for m in PAGE_IMG_RE.finditer(html) if int(m.group(2)) > 0]
-    if not found:
-        return []
-    folder, suffix = max(set(found), key=found.count)
-    prefix = BASE + folder
-    urls, misses = [], 0
-    for n in range(1, MAX_PAGES + 1):
-        url = f"{prefix}{n}{suffix}"
-        try:
-            ok = client.head(url).status_code == 200
-        except httpx.HTTPError:
-            ok = False
-        if ok:
-            urls.append(url)
-            misses = 0
-        else:
-            misses += 1
-            if misses >= MAX_MISSES:
-                break
-    return urls
+def pdf_pages(client: httpx.Client, leaflet: Leaflet) -> Dict[int, Path]:
+    """{numer strony: obraz}. PDF pobieramy tylko wtedy, gdy sklep go podmienił albo brakuje stron w cache."""
+    folder = leaflet_dir(leaflet)
+    with client.stream("GET", leaflet.pdf_url, timeout=120.0) as r:
+        check_status(r, leaflet.pdf_url)
+        # Nazwa i rozmiar pliku z nagłówków mówią, czy to wciąż ta sama wersja gazetki
+        name = re.search(r'filename="([^"]+)"', r.headers.get("content-disposition", ""))
+        version = slugify(f"{name.group(1) if name else leaflet.id}-{r.headers.get('content-length', '')}")
+        cached = {int(p.name[5:8]): p for p in folder.glob(f"page-???-{version}.jpg")}
+        marker = folder / f"pages-{version}.txt"
+        if marker.exists() and len(cached) == int(marker.read_text() or 0) > 0:
+            return dict(sorted(cached.items()))   # bez czytania treści — połączenie zamykamy od razu
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "gazetka.pdf"
+            with open(pdf, "wb") as f:
+                for chunk in r.iter_bytes():
+                    f.write(chunk)
+            count = pdf_page_count(pdf)
+            if not count:
+                raise ScraperError("PDF bez stron")
+            pages = {n: folder / f"page-{n:03d}-{version}.jpg" for n in range(1, count + 1)}
+            render_pdf(pdf, pages)
+    keep = {p.name for p in pages.values()}
+    for old in [*folder.glob("page-*"), *folder.glob("pages-*.txt")]:   # poprzednia wersja gazetki
+        if old.name.removesuffix(".ocr.json") not in keep:
+            old.unlink()
+    marker.write_text(str(count))
+    return pages
