@@ -131,7 +131,7 @@ def sold_by_weight_price(name: str, raw_text: str, promo: float, unit_price: Opt
 
     if size is not None and _close(size, 0.1, 0.01):
         # Świeże mięso i ryby nie bywają w paczkach po 100 g: "Sandacz, filet 100 g 6,49" to cena z lady
-            per_100g_offer = (loose or bool(PER_100G_RE.search(raw_text or ""))
+        per_100g_offer = (loose or bool(PER_100G_RE.search(raw_text or ""))
                           or bool(re.search(r"cena\s*za\s*100\s*g", norm))
                           or classify(name) in ("mieso", "ryby"))
     else:
