@@ -234,6 +234,12 @@ Projekt posiada pełny zestaw testów jednostkowych i integracyjnych uruchamiany
 python -m unittest discover -s tests -t . -v
 ```
 
+Jakość odczytu gazetek mierzymy na 60 stronach opisanych ręcznie (`tests/truth/`), bez sieci, obrazów i OCR:
+```bash
+python -m tools.accuracy --save przed.json      # przed zmianą parsera
+python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje każdy błąd
+```
+
 ---
 
 ## 🏗️ Architektura projektu
