@@ -2,7 +2,8 @@ import logging
 import math
 import re
 from datetime import date
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Collection, Dict, List, NamedTuple, Optional, Set, Tuple
+from agent import apps
 from agent.price_history import price_note
 from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
@@ -11,6 +12,8 @@ from extractor.synonyms import kind_brands
 from extractor.taxonomy import classify, head_noun
 from extractor.variants import find_preference, preferred_query, read_query, same_product, split_variants
 from models import (
+    AppOffer,
+    AppSaving,
     BasketItemRequest,
     BulkTip,
     CustomerBasketComparison,
@@ -26,6 +29,8 @@ from models import (
     UserSettings,
     WatchItem,
     WatchStatus,
+    condition_kind,
+    is_app_condition,  # noqa: F401  (używane też przez testy i inne moduły)
 )
 
 log = logging.getLogger(__name__)
@@ -33,7 +38,8 @@ log = logging.getLogger(__name__)
 # Domyślnie dodatkowy sklep w planie musi oszczędzać co najmniej tyle — inaczej kupujemy w sklepie,
 # który i tak odwiedzamy (klient zmienia próg w ustawieniach: UserSettings.trip_value)
 EXTRA_TRIP_MIN_SAVING = UserSettings().trip_value
-APP_RE = re.compile(r"aplikac|kart[aąy]|card|kupon|lidl plus|[żz]app|skarbonk", re.I)
+# Aplikację sklepu polecamy dopiero, gdy obniżyłaby cały plan o tyle (zł) — dla groszy nie warto jej zakładać
+APP_SAVING_MIN = 2.0
 
 
 def _grosze(value: float) -> int:
@@ -64,13 +70,9 @@ def open_stores(stores: List[StoreName], day: date) -> List[StoreName]:
     return [s for s in stores if s.value in ALWAYS_OPEN]
 
 
-def is_app_condition(conditions: Optional[str]) -> bool:
-    return bool(conditions and APP_RE.search(conditions))
-
-
 def needs_app(deal: ProductDeal) -> bool:
     """Czy cena wymaga aplikacji lub karty lojalnościowej."""
-    return bool(deal.conditions and APP_RE.search(deal.conditions))
+    return deal.needs_app
 
 
 # Maksymalna różnica gramatury, przy której produkty uznajemy za porównywalne (np. 500 ml vs 700 ml)
@@ -317,6 +319,19 @@ def _whole(x: float) -> int:
     return max(1, math.floor(x + 0.5 + 1e-9))
 
 
+class Layout(NamedTuple):
+    """Rozłożenie listy na sklepy: ceny każdej pozycji i sklep, w którym ją kupić."""
+    pools: List[List[ProductDeal]]                    # oferty brane pod uwagę dla pozycji
+    references: List[Optional[ProductDeal]]           # wzorzec produktu dla pozycji
+    grid: List[Dict[StoreName, StoreBasketMatch]]
+    visited: Set[StoreName]
+    cheapest: Dict[int, StoreName]
+    assignment: Dict[int, StoreName]
+
+    def match(self, idx: int) -> Optional[StoreBasketMatch]:
+        return self.grid[idx][self.assignment[idx]] if idx in self.assignment else None
+
+
 class DealHunterAgent:
     """Inteligentny agent zakupowy analizujący oferty promocyjne i optymalizujący koszyk klienta."""
 
@@ -369,9 +384,18 @@ class DealHunterAgent:
 
         return items
 
+    def blocked_apps(self, no_apps: bool = False, settings: Optional[UserSettings] = None) -> Set[StoreName]:
+        """Sklepy, których ceny z aplikacją lub kartą są dla klienta niedostępne (no_apps: wszystkie, na jeden raz)."""
+        return set(StoreName) if no_apps else set((settings or self.db.get_settings()).no_app_stores)
+
     def search_single_product(self, product_query: str, store: Optional[StoreName] = None,
                               day: Optional[date] = None) -> List[ProductDeal]:
         """Szuka ofert dla pojedynczego produktu w jednym sklepie albo w "moich sklepach" z ustawień."""
+        return self.search_with_apps(product_query, store, day)[0]
+
+    def search_with_apps(self, product_query: str, store: Optional[StoreName] = None,
+                         day: Optional[date] = None) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+        """(oferty dla klienta, oferty tylko z aplikacją, której klient nie ma)."""
         day = day or date.today()
         mine = None if store else self.my_stores()
         wanted = read_query(product_query)
@@ -379,7 +403,12 @@ class DealHunterAgent:
         product_query = wanted.restore(corrected)
         open_now = open_stores(list(StoreName), day)
         same, others = self.same_kind(product_query, [d for d in deals if available_on(d, day) and d.store in open_now])
-        return (same or others)[:10]
+        blocked = self.blocked_apps()
+        rows, only_app = apps.for_listing(same, blocked)
+        if not rows:
+            rows, rest = apps.for_listing(others, blocked)
+            only_app = only_app or rest
+        return rows[:10], only_app[:5]
 
     @staticmethod
     def same_kind(query: str, deals: List[ProductDeal]) -> Tuple[List[ProductDeal], List[ProductDeal]]:
@@ -676,11 +705,11 @@ class DealHunterAgent:
     def annotate_history(self, deals: List[ProductDeal], day: Optional[date] = None) -> None:
         """Dopisuje do ofert notatkę z historii cen ('od 24.12 taniej: 1,99 zł', 'było taniej: …')."""
         day = day or date.today()
-        unique = list({id(d): d for d in deals}.values())
+        unique = list({id(d): d for d in deals if not d.without_app}.values())   # cena regularna to nie promocja
         history = self.db.price_history(unique)
         for d in unique:
             entries = history.get((d.store.value, history_key(d.name)), [])
-            d.history_note = price_note(d, entries, day, is_app_condition)
+            d.history_note = price_note(d, entries, day, condition_kind)
 
     # ---------- Obserwowane produkty ----------
 
@@ -689,21 +718,25 @@ class DealHunterAgent:
         """Cena porównywana z limitem: za kg dla towaru na wagę, inaczej za sztukę/opakowanie."""
         return deal.unit_price if deal.sold_by_weight and deal.unit_price else deal.promo_price
 
-    def _watch_matches(self, watch: WatchItem) -> Tuple[List[ProductDeal], List[GroupOffer], int]:
-        deals, _ = self.find_candidates_and_related(BasketItemRequest(query=watch.query))
-        deals = sorted(deals, key=lambda d: (self.watch_price(d), d.store.value))
-        above = 0
-        if watch.max_price is not None:
-            within = [d for d in deals if self.watch_price(d) <= watch.max_price + 1e-9]
-            above = len(deals) - len(within)
-            deals = within
-        return deals, self.matching_group_offers(watch.query), above
+    def _watch_matches(self, watch: WatchItem) -> Tuple[WatchStatus, Set[str]]:
+        """(obecne promocje, id wszystkich pasujących ofert — także tych z aplikacją, której klient nie ma)."""
+        blocked = self.blocked_apps()
+        found, _ = self.find_candidates_and_related(BasketItemRequest(query=watch.query))
+        found = sorted(found, key=lambda d: (self.watch_price(d), d.store.value))
+        within = [d for d in found if watch.max_price is None or self.watch_price(d) <= watch.max_price + 1e-9]
+        above = len(apps.split(found, blocked)[0]) - len(apps.split(within, blocked)[0])
+        deals, only_app = apps.for_listing(within, blocked, regular=False, shown_price=self.watch_price)
+        groups, app_groups = apps.split(self.matching_group_offers(watch.query), blocked)
+        app_offers = [apps.app_offer(d, self.watch_price(d), per="/kg" if d.sold_by_weight and d.unit_price else "")
+                      for d in only_app] + [apps.group_app_offer(g) for g in app_groups]
+        status = WatchStatus(item=watch, deals=deals, group_offers=groups, above_max=above, app_offers=app_offers)
+        return status, {d.id for d in within} | {g.id for g in groups + app_groups}
 
     def watch_status(self, watch: WatchItem) -> WatchStatus:
-        deals, groups, above = self._watch_matches(watch)
+        status, _ = self._watch_matches(watch)
         _, new = self.db.get_watch_seen(watch.id)
-        return WatchStatus(item=watch, deals=deals, group_offers=groups, above_max=above,
-                           new_ids=[x for x in [d.id for d in deals] + [g.id for g in groups] if x in new])
+        status.new_ids = [x for x in [d.id for d in status.deals] + [g.id for g in status.group_offers] if x in new]
+        return status
 
     def watchlist(self) -> List[WatchStatus]:
         return [self._safe_watch(w, self.watch_status) for w in self.db.list_watches()]
@@ -723,15 +756,14 @@ class DealHunterAgent:
         # Najpierw dopasowanie, potem zapis: gdy coś się nie uda, nie zostaje zepsuta pozycja
         self._watch_matches(WatchItem(id=0, query=query, max_price=max_price))
         watch = self.db.add_watch(query, max_price)
-        deals, groups, above = self._watch_matches(watch)
-        self.db.set_watch_seen(watch.id, {d.id for d in deals} | {g.id for g in groups}, set())
-        return WatchStatus(item=watch, deals=deals, group_offers=groups, above_max=above)
+        status, ids = self._watch_matches(watch)
+        self.db.set_watch_seen(watch.id, ids, set())
+        return status
 
     def refresh_watchlist(self) -> List[WatchStatus]:
         """Po pobraniu gazetek: zapamiętuje, które promocje obserwowanych produktów są nowe."""
         def refresh(watch: WatchItem) -> WatchStatus:
-            deals, groups, _ = self._watch_matches(watch)
-            current = {d.id for d in deals} | {g.id for g in groups}
+            _, current = self._watch_matches(watch)
             seen, _ = self.db.get_watch_seen(watch.id)
             self.db.set_watch_seen(watch.id, current, current - seen)
             return self.watch_status(watch)
@@ -761,8 +793,12 @@ class DealHunterAgent:
         Gazetki zawierają tylko promocje, więc nie da się uczciwie powiedzieć, który sklep jest
         najtańszy na całą listę. Zamiast tego dla każdej pozycji wskazujemy najtańszą porównywalną
         promocję, a sklepy, które dodałyby wizytę dla kilku groszy, pomijamy.
+
+        Ceny z aplikacją sklepów z ustawienia no_app_stores (exclude_app: wszystkich) nigdy nie są wyborem;
+        mówimy tylko, ile by dały (ItemPlan.app_offers, app_savings).
         """
         settings = settings or self.db.get_settings()
+        blocked = self.blocked_apps(exclude_app, settings)
         my_stores_applied = False
         present = self.db.get_stats()["store_counts"]
         my_stores_used = [s for s in settings.my_stores if s.value in present] if stores is None else []
@@ -777,37 +813,16 @@ class DealHunterAgent:
         regular = open_stores(list(settings.regular_stores), day)
         stores = open_stores(list(stores) + [s for s in regular if s not in stores and s.value in present], day)
 
-        # Kandydaci i wzorzec liczone raz na pozycję, wspólnie dla wszystkich sklepów
-        prepared = []
-        related_by_item = []
-        for item in items:
-            candidates, related = self.find_candidates_and_related(item, day)
-            if exclude_app:
-                candidates = [d for d in candidates if not needs_app(d)]
-                related = [d for d in related if not needs_app(d)]
-            prepared.append((candidates, self.pick_reference(candidates, lambda d: self.applies(item, d))))
-            related_by_item.append(related)
-
-        # Tabela: każda pozycja w każdym sklepie
-        grid: List[Dict[StoreName, StoreBasketMatch]] = []
-        for item, (candidates, reference) in zip(items, prepared):
-            grid.append({store: self.match_in_store(item, store, candidates, reference) for store in stores})
-
-        visited, cheapest = self._choose_stores(items, grid, stores, regular, trip_value)
-
-        # Każda pozycja w najtańszym z odwiedzanych sklepów (przy tej samej cenie — w sklepie odwiedzanym i tak);
-        # pozycja, której promocji nie ma w żadnym z nich, trafia na listę "kup gdziekolwiek"
-        assignment: Dict[int, StoreName] = {}
-        for idx, row in enumerate(grid):
-            found = [m for st, m in row.items() if m.found and st in visited]
-            if found:
-                assignment[idx] = min(found, key=lambda m: (_grosze(m.calculated_price), m.store not in regular)).store
+        found = [self.find_candidates_and_related(item, day) for item in items]
+        candidates_by_item = [candidates for candidates, _ in found]
+        layout = self._lay_out(items, candidates_by_item, blocked, stores, regular, trip_value)
+        grid, assignment = layout.grid, layout.assignment
 
         # Pominięte sklepy: tam były najtańsze promocje, ale różnica nie jest warta osobnej wizyty
         skipped: List[SkippedStore] = []
         for store in stores:
-            idxs = [i for i, st in cheapest.items() if st == store]
-            if store in visited or not idxs:
+            idxs = [i for i, st in layout.cheapest.items() if st == store]
+            if store in layout.visited or not idxs:
                 continue
             extra = sum(self._final_cost(items[i], grid[i], assignment.get(i)) - _grosze(grid[i][store].calculated_price)
                         for i in idxs)
@@ -818,17 +833,23 @@ class DealHunterAgent:
         plan = []
         for idx, item in enumerate(items):
             row = grid[idx]
-            choice = row[assignment[idx]] if idx in assignment else None
+            choice = layout.match(idx)
             alternatives = sorted((m for st, m in row.items() if m.found and m is not choice),
                                   key=lambda m: m.calculated_price)
-            candidates, reference = prepared[idx]
-            groups = [g for g in self.matching_group_offers(item.search_text, day)
-                      if g.store in stores and not (exclude_app and g.conditions and APP_RE.search(g.conditions))]
+            candidates = [d for d in layout.pools[idx] if not d.without_app]
+            related, _ = apps.split(found[idx][1], blocked)
+            _, only_app = apps.split(candidates_by_item[idx], blocked)
+            groups, app_groups = apps.split([g for g in self.matching_group_offers(item.search_text, day)
+                                             if g.store in stores], blocked)
+            reference = layout.references[idx]
             plan.append(ItemPlan(
                 item=item, choice=choice, alternatives=alternatives,
                 bulk_tip=self._bulk_tip(item, choice, candidates, reference, stores),
-                other_products=self._other_products(candidates, related_by_item[idx], choice, reference),
+                other_products=self._other_products(candidates, related, choice, reference),
                 group_offers=groups,
+                app_offers=([hint for points in (False, True) for hint in self._app_hint(
+                                item, choice, [d for d in only_app if d.store in stores and d.needs_points == points], reference)]
+                            + [apps.group_app_offer(g) for g in app_groups]),
                 corrected_query=self.correction(item.search_text),
                 preference_note=(f"Twojego wariantu ({item.preference}) nie ma w promocji"
                                  if item.preference and not any(d.store in stores for d in candidates) else None),
@@ -870,8 +891,9 @@ class DealHunterAgent:
         if closed:
             day_note = (f"{day:%d.%m} ({closed}) większość sklepów jest zamknięta"
                         + (" – plan tylko dla Żabki." if stores else " – wybierz inny dzień."))
+        app_savings = self._app_savings(items, candidates_by_item, blocked, layout, stores, regular, trip_value)
         recommendation = self._plan_text(items, plan, trips, not_on_promo, skipped, promo_total, savings, day,
-                                         regular_known, trip_value, regular, my_stores_applied)
+                                         regular_known, trip_value, regular, my_stores_applied, app_savings)
         return CustomerBasketComparison(
             items_requested=items,
             day=day,
@@ -880,6 +902,7 @@ class DealHunterAgent:
             trips=trips,
             not_on_promo=not_on_promo,
             skipped_stores=skipped,
+            app_savings=app_savings,
             promo_total=promo_total,
             savings_vs_regular=savings,
             regular_known=regular_known,
@@ -891,15 +914,97 @@ class DealHunterAgent:
             recommendation=(f"{day_note}\n\n" if day_note else "") + recommendation,
         )
 
+    def _lay_out(self, items: List[BasketItemRequest], candidates: List[List[ProductDeal]],
+                 blocked: Collection[StoreName], stores: List[StoreName], regular: List[StoreName],
+                 trip_value: float) -> Layout:
+        """Wybiera sklep dla każdej pozycji. Sklepy z `blocked`: bez cen z aplikacją, za to z cenami regularnymi."""
+        # Wzorzec liczony raz na pozycję, wspólnie dla wszystkich sklepów
+        pools = [apps.with_regular(deals, blocked)[0] for deals in candidates]
+        references = [self.pick_reference(pool, lambda d: self.applies(item, d)) for item, pool in zip(items, pools)]
+        # Tabela: każda pozycja w każdym sklepie
+        grid = [{store: self.match_in_store(item, store, pool, reference) for store in stores}
+                for item, pool, reference in zip(items, pools, references)]
+        visited, cheapest = self._choose_stores(items, grid, stores, regular, trip_value)
+        # Każda pozycja w najtańszym z odwiedzanych sklepów (przy tej samej cenie — w sklepie odwiedzanym i tak);
+        # pozycja, której nie ma w żadnym z nich, trafia na listę "kup gdziekolwiek"
+        assignment: Dict[int, StoreName] = {}
+        for idx, row in enumerate(grid):
+            here = [m for st, m in row.items() if m.found and st in visited]
+            if here:
+                assignment[idx] = min(here, key=lambda m: (_grosze(m.calculated_price), m.store not in regular)).store
+        return Layout(pools, references, grid, visited, cheapest, assignment)
+
+    def _app_hint(self, item: BasketItemRequest, choice: Optional[StoreBasketMatch], only_app: List[ProductDeal],
+                  reference: Optional[ProductDeal]) -> List[AppOffer]:
+        """Najlepsza cena z aplikacją, której klient nie ma (albo za punkty), jeśli byłaby niższa niż w planie (najwyżej jedna)."""
+        if not only_app:
+            return []
+        reference = reference or self.pick_reference(only_app, lambda d: self.applies(item, d))
+        stores = [st for st in StoreName if any(d.store == st for d in only_app)]
+        best = None
+        for m in (self.match_in_store(item, st, only_app, reference) for st in stores):
+            if not m.found:
+                continue
+            if choice:
+                pays = choice.calculated_price
+                if m.calculated_price > pays - apps.CENT:
+                    continue
+            else:   # bez promocji: klient zapłaciłby cenę regularną, jeśli gazetka ją podaje
+                pays = m.calculated_price + self._saving(item, m) if m.matched_deal.regular_price else None
+            if best is None or m.calculated_price < best[0].calculated_price:
+                best = (m, pays)
+        if best:
+            return [apps.app_offer(best[0].matched_deal, best[0].calculated_price, best[1])]
+        tip = self._bulk_tip(item, choice, only_app, reference, stores)
+        return [apps.app_offer(tip.deal, per="/szt.")] if tip else []
+
+    def _app_savings(self, items: List[BasketItemRequest], candidates: List[List[ProductDeal]],
+                     blocked: Set[StoreName], layout: Layout, stores: List[StoreName], regular: List[StoreName],
+                     trip_value: float) -> List[AppSaving]:
+        """Ile taniej wyszedłby cały plan z aplikacją jednego ze sklepów: liczymy drugi plan i porównujemy oba.
+
+        Pozycja bez promocji kosztuje tyle, co cena regularna; gdy jej nie znamy, pozycji nie liczymy (stąd "co najmniej").
+        Pozycje, dla których drugi plan wybrał nieporównywalny produkt, też nie są oszczędnością.
+        """
+        out = []
+        for store in stores:
+            if store not in blocked or not any(d.store == store and d.needs_app and not d.needs_points
+                                               for deals in candidates for d in deals):
+                continue
+            other = self._lay_out(items, candidates, blocked - {store}, stores, regular, trip_value)
+            saved, unknown = 0, False
+            for idx, item in enumerate(items):
+                now, then = layout.match(idx), other.match(idx)
+                if now and then and not (item.unit in WEIGHT_UNITS or wants_pieces(item)
+                                         or are_comparable(now.matched_deal, then.matched_deal)):
+                    continue
+                costs = [_grosze(m.calculated_price) if m else self._regular_cost(item, row)
+                         for m, row in ((now, layout.grid[idx]), (then, other.grid[idx]))]
+                if None not in costs:
+                    saved += costs[0] - costs[1]
+                elif then:
+                    unknown = True
+            if saved < _grosze(APP_SAVING_MIN):
+                continue
+            name, saving = apps.app_name(store), saved / 100
+            text = f"Aplikacja {name} obniżyłaby ten plan o {'co najmniej ' if unknown else ''}{apps.money(saving)}."
+            shops, before = set(other.assignment.values()), set(layout.assignment.values())
+            if shops != before:
+                text += f" Zakupy byłyby wtedy w: {', '.join(st.value for st in stores if st in shops)}."
+            out.append(AppSaving(store=store, app=name, saving=saving, text=text))
+        return sorted(out, key=lambda a: -a.saving)
+
+    def _regular_cost(self, item: BasketItemRequest, row: Dict[StoreName, StoreBasketMatch]) -> Optional[int]:
+        """Najniższa znana cena regularna pozycji w groszach (None, gdy żadna gazetka jej nie podaje)."""
+        known = [m for m in row.values() if m.found and (m.matched_deal.regular_price or m.matched_deal.without_app)]
+        return min((_grosze(m.calculated_price + self._saving(item, m)) for m in known), default=None)
+
     def _final_cost(self, item: BasketItemRequest, row: Dict[StoreName, StoreBasketMatch],
                     store: Optional[StoreName]) -> int:
         """Koszt pozycji w groszach: w wybranym sklepie albo — bez promocji — po cenie regularnej."""
         if store is not None:
             return _grosze(row[store].calculated_price)
-        regular = [m for m in row.values() if m.found and m.matched_deal.regular_price]
-        if not regular:
-            return 0  # nie dotyczy: takiej pozycji nie zostawiamy bez sklepu (patrz _choose_stores)
-        return min(_grosze(m.calculated_price + self._saving(item, m)) for m in regular)
+        return self._regular_cost(item, row) or 0  # 0 nie zdarza się: takiej pozycji nie zostawiamy bez sklepu
 
     def _choose_stores(self, items: List[BasketItemRequest], grid: List[Dict[StoreName, StoreBasketMatch]],
                        stores: List[StoreName], regular: List[StoreName], trip_value: float):
@@ -912,13 +1017,17 @@ class DealHunterAgent:
         Zwraca (odwiedzane sklepy, najtańszy sklep dla każdej pozycji).
         """
         prices = [{st: _grosze(m.calculated_price) for st, m in row.items() if m.found} for row in grid]
-        fallback = []
-        for item, row in zip(items, grid):
-            known = [m for m in row.values() if m.found and m.matched_deal.regular_price]
-            fallback.append(min(_grosze(m.calculated_price + self._saving(item, m)) for m in known) if known else None)
+        # Cena regularna (promocja tylko z aplikacją, której klient nie ma) nie jest powodem wizyty w sklepie,
+        # chyba że jest niższa od najtańszej promocji gdzie indziej
+        worth = []
+        for row, p in zip(grid, prices):
+            promo = [p[st] for st in p if not row[st].matched_deal.without_app]
+            worth.append({st: v for st, v in p.items()
+                          if promo and (v < min(promo) or not row[st].matched_deal.without_app)})
+        fallback = [self._regular_cost(item, row) for item, row in zip(items, grid)]
         cheapest = {i: min(p, key=lambda st: (p[st], st not in regular, stores.index(st)))
-                    for i, p in enumerate(prices) if p}
-        optional = [st for st in stores if st not in regular and any(st in p for p in prices)]
+                    for i, p in enumerate(worth) if p}
+        optional = [st for st in stores if st not in regular and any(st in p for p in worth)]
         free = 0 if regular else 1
         trip = _grosze(trip_value)
         # Sklep dodajemy, gdy oszczędza co najmniej trip_value (stąd -1); przy progu 0 — gdy cokolwiek oszczędza
@@ -928,8 +1037,8 @@ class DealHunterAgent:
             chosen = [st for k, st in enumerate(optional) if mask >> k & 1]
             in_set = set(chosen) | set(regular)
             total = 0
-            for p, fb in zip(prices, fallback):
-                if not p:
+            for p, w, fb in zip(prices, worth, fallback):
+                if not w:   # bez promocji w żadnym sklepie: koszt nie zależy od wyboru sklepów
                     continue
                 here = [v for st, v in p.items() if st in in_set]
                 if here:
@@ -1026,6 +1135,7 @@ class DealHunterAgent:
                 others = f" Inne warianty: {'; '.join(p.other_products[:3])}." if p.other_products else ""
                 out.append(f"{p.item.query}: {p.preference_note}.{others}")
         for p in plan:
+            out += [f"{p.item.label}: {a.text}." for a in p.app_offers]
             if p.bulk_tip:
                 t = p.bulk_tip
                 out.append(f"Opłaca się kupić więcej: {p.item.label} – {t.quantity} {'opak.' if (t.deal.pack_count or 1) > 1 else 'szt.'} w {t.store.value} po "
@@ -1036,26 +1146,29 @@ class DealHunterAgent:
     def _plan_text(cls, items, plan, trips, not_on_promo, skipped, promo_total, savings,
                    day: Optional[date] = None, regular_known: Optional[int] = None,
                    trip_value: Optional[float] = None, regular: Optional[List[StoreName]] = None,
-                   my_stores_applied: bool = False) -> str:
+                   my_stores_applied: bool = False, app_savings: Collection[AppSaving] = ()) -> str:
         when = f" na {day_label(day)}" if day else ""
         where = f"kup przy okazji w: {', '.join(s.value for s in regular)}" if regular else "kup gdziekolwiek"
         worth = [sk for sk in skipped if sk.extra_cost >= 0.005]
         skip_lines = [f"Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {cls.skip_reason(sk.extra_cost, trip_value)}, "
                       f"nie warto iść do dodatkowego sklepu." for sk in worth]
+        tips = cls._tips_text(plan) + [a.text for a in app_savings]
         if not trips and skipped:
             return "\n".join([f"Promocje z listy{when} nie są warte osobnej wizyty — {where}: {', '.join(not_on_promo)}."]
-                              + skip_lines + cls._tips_text(plan))
+                              + skip_lines + tips)
         if not trips:
             mine = " Twoich sklepów (zmień: python -m cli.main sklepy)" if my_stores_applied else ""
             return "\n".join([f"Żadnej pozycji z listy nie ma{when} w promocji w gazetkach{mine} — kup je tam, gdzie zwykle."]
-                             + cls._tips_text(plan))
-        on_promo = sum(len(t.item_indexes) for t in trips)
+                             + tips)
+        on_promo = sum(not plan[i].choice.matched_deal.without_app for t in trips for i in t.item_indexes)
+        at_regular = sum(len(t.item_indexes) for t in trips) - on_promo
         saved = ""
         if savings >= 0.5:
             saved = f", ok. {savings:.2f} zł taniej niż normalnie"
             if regular_known is not None and regular_known < on_promo:
                 saved += f" (policzone dla {regular_known} z {on_promo} – gazetka nie zawsze podaje cenę regularną)"
         parts = [f"**Plan zakupów{when}** ({on_promo} z {len(items)} pozycji w promocji, "
+                 f"{f'{at_regular} po cenie regularnej, ' if at_regular else ''}"
                  f"razem **{promo_total:.2f} zł**{saved}):"]
         for t in trips:
             lines = []
@@ -1071,7 +1184,7 @@ class DealHunterAgent:
                     if day and plan[i].choice.matched_deal.valid_to == day]
         if last_day:
             parts.append(f"Ostatni dzień promocji ({day:%d.%m}): {', '.join(last_day)} – później cena może być wyższa.")
-        parts.extend(cls._tips_text(plan))
+        parts.extend(tips)
         parts.extend(skip_lines)   # przy remisie (ta sama cena) nie ma czego tłumaczyć
         return "\n".join(parts)
 
@@ -1085,11 +1198,12 @@ class DealHunterAgent:
         # Jeśli zapytanie dotyczy pojedynczego produktu (np. "ile kosztuje masło")
         if len(items) == 1 and items[0].quantity == 1.0:
             item = items[0]
-            deals = self.search_single_product(item.search_text, day=day)
+            deals, only_app = self.search_with_apps(item.search_text, day=day)
+            app_lines = [f"📱 {apps.app_offer(d).text} – {d.name}" for d in only_app]
             corrected = self.correction(item.search_text)
             exact, _ = self.same_kind(corrected or item.search_text, deals)
             if not deals:
-                return f"Niestety nie znalazłem żadnych aktualnych promocji na produkt: **{item.label}**."
+                return "\n".join([f"Niestety nie znalazłem żadnych aktualnych promocji na produkt: **{item.label}**."] + app_lines)
 
             lines = [f"🔍 **Aktualne promocje na: {item.label.capitalize() if not item.preference else item.label}**\n"]
             if corrected:
@@ -1102,6 +1216,8 @@ class DealHunterAgent:
                 reg_info = f" (zamiast {d.regular_price:.2f} zł, -{d.discount_percent:.0f}%)" if d.regular_price else ""
                 cond_info = f" | ⚠️ *{d.conditions}*" if d.conditions else ""
                 lines.append(f"{emoji} **{d.store.value}**: **{d.promo_price:.2f} zł**{reg_info} – {d.name}{cond_info}")
+                lines += [f"   📱 {a.text}" for a in d.app_offers]
+            lines += app_lines
 
             # Wybór najtańszego (podobne produkty to nie "najtaniej")
             if not exact:

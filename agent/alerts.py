@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Set, Tuple
 
-from agent import alert_channels
+from agent import alert_channels, apps
 from agent.alert_channels import AlertError
 from agent.deal_hunter import WEEKDAYS, DealHunterAgent, deal_size, open_stores
 from db.database import Database, history_key
-from models import BasketItemRequest, GroupOffer, ProductDeal, StoreName, WatchItem
+from models import BasketItemRequest, GroupOffer, ProductDeal, StoreName, WatchItem, condition_kind
 
 log = logging.getLogger(__name__)
 
@@ -177,16 +177,17 @@ def last_shopping_day(store: StoreName, valid_to: date) -> date:
 
 def watch_offers(agent: DealHunterAgent, watch: WatchItem, today: date) -> List[Offer]:
     """Oferty obserwowanego produktu z moich sklepów, w limicie ceny, które da się kupić dziś albo w najbliższy
-    dzień zakupów (w święto: po świętach); od najtańszej."""
+    dzień zakupów (w święto: po świętach); od najtańszej. Bez cen z aplikacją, której klient nie ma, i za punkty."""
     settings = agent.db.get_settings()
+    blocked = settings.no_app_stores
     out: Dict[str, Offer] = {}
     for day in sorted({today, agent.default_day(settings=settings)[0]}):
         stores = set(open_stores(settings.my_stores or list(StoreName), day))
-        for d in agent.find_candidates(BasketItemRequest(query=watch.query), day):
+        for d in apps.split(agent.find_candidates(BasketItemRequest(query=watch.query), day), blocked)[0]:
             if d.store in stores and (watch.max_price is None or agent.watch_price(d) <= watch.max_price + 1e-9):
                 out.setdefault(d.id, _from_deal(agent, watch, d))
         if watch.max_price is None:   # „2+1 gratis” na całą grupę nie ma ceny, więc limitu nie da się sprawdzić
-            for g in agent.matching_group_offers(watch.query, day):
+            for g in apps.split(agent.matching_group_offers(watch.query, day), blocked)[0]:
                 if g.store in stores:
                     out.setdefault(g.id, _from_group(watch, g))
     return sorted(out.values(), key=lambda o: (o.price is None, o.price or 0, o.store.value))
@@ -198,6 +199,8 @@ def _continues(agent: DealHunterAgent, offer: Offer, today: date) -> bool:
     if deal is None:
         return False
     entries = agent.db.price_history([deal]).get((deal.store.value, history_key(deal.name)), [])
+    usable = ("",) if deal.store in agent.blocked_apps() else ("", "aplikacja")   # za punkty to nie przedłużenie
+    entries = [e for e in entries if condition_kind(e["conditions"]) in usable]
     return any(e["valid_from"] and today < e["valid_from"] <= offer.valid_to + timedelta(days=2)
                and e["promo_price"] <= deal.promo_price + EPS for e in entries)
 
