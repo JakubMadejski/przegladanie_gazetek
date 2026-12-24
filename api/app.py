@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import date, timedelta
 import os
 from api import security
+from api.password import PasswordMiddleware
 from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, LIST_CHANGES_MAX, QUERY_MAX, Body, RowId,
                             check_numbers, validation_error)
 from db.database import Database
@@ -22,6 +23,8 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Hasło (GAZETKI_HASLO) dodane pierwsze jest "w środku": obcy adres i zapytania wstępne CORS odpadają przed nim
+app.add_middleware(PasswordMiddleware)
 # Obce strony nie mogą zmieniać danych; własną domenę dopuszcza GAZETKI_HOSTS / GAZETKI_ORIGINS
 security.install(app)
 app.add_exception_handler(RequestValidationError, validation_error)

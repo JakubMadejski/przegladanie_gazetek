@@ -1,7 +1,8 @@
-"""Wybór silnika OCR, cache wyników różnych silników, składanie cen z RapidOCR.
+"""Wybór silnika OCR, cache wyników różnych silników, składanie cen z RapidOCR i hasło do strony.
 
 Testy nie potrzebują ani Vision, ani RapidOCR.
 """
+import base64
 import json
 import os
 import tempfile
@@ -170,6 +171,32 @@ class PdfWithoutMacTest(unittest.TestCase):
                 mock.patch.dict("sys.modules", {"pypdfium2": None}), \
                 self.assertRaisesRegex(OcrUnavailable, "requirements-ocr-linux.txt"):
             pdf_pages.pdf_page_count(Path("gazetka.pdf"))
+
+
+class PasswordTest(unittest.TestCase):
+    def get(self, password=None, sent=None):
+        from fastapi.testclient import TestClient
+        import api.app as api_module
+        headers = {}
+        if sent is not None:
+            headers["Authorization"] = "Basic " + base64.b64encode(f"ktos:{sent}".encode()).decode()
+        with mock.patch.dict(os.environ, {"GAZETKI_HASLO": password or ""}):
+            return TestClient(api_module.app).get("/", headers=headers)
+
+    def test_open_without_setting(self):
+        self.assertEqual(self.get().status_code, 200)
+
+    def test_password_required(self):
+        denied = self.get("zażółć:gęślą")
+        self.assertEqual(denied.status_code, 401)
+        self.assertTrue(denied.headers["www-authenticate"].startswith("Basic"))
+        self.assertEqual(self.get("zażółć:gęślą", "zażółć").status_code, 401)
+        self.assertEqual(self.get("zażółć:gęślą", "zażółć:gęślą").status_code, 200)
+
+    def test_broken_header(self):
+        from api.password import password_ok
+        for header in ("", "Basic", "Basic ###", "Bearer abc", "Basic " + base64.b64encode(b"bez dwukropka").decode()):
+            self.assertFalse(password_ok(header, "haslo"), header)
 
 
 if __name__ == "__main__":
