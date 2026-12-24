@@ -78,7 +78,7 @@ python -m cli.main historia "karp"
 ```
 
 #### 🏪 Moje sklepy i opłacalność dodatkowej wizyty
-W przeglądarce: „⚙️ Moje sklepy” w prawym górnym rogu. W terminalu:
+W przeglądarce: „⚙️ Ustawienia” w prawym górnym rogu. W terminalu:
 ```bash
 python -m cli.main sklepy                              # pokaż ustawienia
 python -m cli.main sklepy moje lidl biedronka dino     # wyszukiwarka i plan tylko w tych sklepach (albo: moje wszystkie)
@@ -88,6 +88,22 @@ python -m cli.main sklepy prog 5                       # dodatkowy sklep tylko, 
 Sklep, do którego chodzisz i tak, nie jest liczony jako dodatkowa wizyta: przy tej samej cenie plan wybiera ten sklep,
 a pozycje z innych sklepów, które oszczędzają mniej niż Twój próg, przenosi właśnie tam. Próg 0 zł oznacza, że każda
 pozycja trafia tam, gdzie jest najtaniej. Ustawienia są zapisane w bazie (tabela `settings`).
+
+#### 🥛 Warianty: „mleko” to zwykłe mleko
+Samo słowo oznacza zwykły produkt: „mleko” nie wybierze mleka smakowego ani w proszku, a „cukier” cukru pudru — takie oferty
+są osobno, w „innych produktach”. Dopisany wariant jest traktowany dosłownie: „mleko 3,2%”, „mleko bez laktozy”,
+„jajka wolny wybieg”, „kawa lavazza”. Gdy oferta nie podaje np. procentu tłuszczu, trafia do podobnych, a nie do planu.
+
+Jeśli zawsze kupujesz ten sam wariant, zapisz go raz („⚙️ Ustawienia” → „Co masz na myśli?” albo w terminalu):
+```bash
+python -m cli.main woli mleko "3,2% bez laktozy"   # „mleko” na liście = mleko 3,2% bez laktozy
+python -m cli.main woli                            # pokaż zapisane warianty
+python -m cli.main woli mleko -                    # usuń
+```
+Plan pokazuje wtedy „mleko (Twój wariant: 3,2% bez laktozy)”, a gdy tego wariantu nie ma w promocji, mówi o tym i podaje inne.
+Wariant działa tylko dla samego słowa: „mleko 2%” i „mleko zwykłe” zostają bez zmian. Reguły są w `extractor/variants.py`.
+
+Literówki („kruczak”) są poprawiane tylko na bardzo podobne słowo, a plan i wyszukiwarka piszą, co poprawiono.
 
 #### 📄 Oferta „W gazetce”
 Przy każdej ofercie odczytanej ze strony gazetki (wszystkie sklepy poza Netto) jest przycisk „📄 W gazetce”:
@@ -181,6 +197,7 @@ python -m unittest discover -s tests -t . -v
 │   └── database.py        # FTS5, indeksy, normalizacja tekstu polskiego
 ├── extractor/             # Silnik parsowania i normalizacji ofert
 │   ├── normalizer.py      # Wykrywanie cen, gramatur, kategorii, warunków
+│   ├── variants.py        # Zwykły produkt czy wariant (bez laktozy, 3,2%, smakowe), „Twój wariant”
 │   ├── ocr.py             # Darmowy OCR stron (Apple Vision, macOS)
 │   ├── leaflet_parser.py  # Z tekstu OCR → produkty, ceny, warunki promocji
 │   └── parser.py          # Konwersja surowych danych do ProductDeal

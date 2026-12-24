@@ -269,6 +269,10 @@
     .trip-input input { width: 90px; height: 38px; font-size: 15px; text-align: right; }
     dialog.settings .lfoot { align-items: center; }
     .srow input[type=checkbox]:not(.toggle input) { accent-color: var(--brand); width: 16px; height: 16px; }
+    .pref-row { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 8px; margin: 6px 0; }
+    .pref-row .input { height: 38px; font-size: 14px; min-width: 0; width: 100%; padding: 0 12px; }
+    .link.pref { font-weight: 500; font-size: .92em; }
+    .item-note { font-size: 12.5px; color: var(--warn); margin: 2px 0; }
     .link { border: 0; background: none; color: var(--info); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
     dialog.phone .pbody { padding: 18px 20px; text-align: center; font-size: 14px; color: var(--ink-2); }
     dialog.phone .qr svg { width: 240px; height: 240px; }
@@ -393,7 +397,7 @@
       </a>
       <div class="topbar-right">
         <span id="freshness" class="freshness" hidden><span class="dot"></span><span id="freshnessText"></span></span>
-        <button type="button" class="freshness settings-btn" id="settingsBtn" data-settings="1" title="Moje sklepy i opłacalność dodatkowej wizyty">⚙️ <span id="settingsBtnText">Moje sklepy</span></button>
+        <button type="button" class="freshness settings-btn" id="settingsBtn" data-settings="1" title="Moje sklepy, warianty produktów i opłacalność dodatkowej wizyty">⚙️ <span id="settingsBtnText">Ustawienia</span></button>
       </div>
     </div>
   </header>
@@ -495,7 +499,7 @@
   </dialog>
 
   <dialog class="leaflet settings" id="settingsDialog" aria-labelledby="settingsTitle">
-    <div class="lhead"><b id="settingsTitle">Moje sklepy</b><button type="button" data-close="settingsDialog" aria-label="Zamknij">✕</button></div>
+    <div class="lhead"><b id="settingsTitle">Moje sklepy i produkty</b><button type="button" data-close="settingsDialog" aria-label="Zamknij">✕</button></div>
     <div class="sbody" id="settingsBody"></div>
     <div class="lfoot"><span id="settingsInfo"></span><button class="btn" type="button" id="settingsSave">Zapisz</button></div>
   </dialog>
@@ -1003,7 +1007,7 @@
       const onlyOthers = state.search.onlyOthers ? `
         <div class="notice info" style="margin:0 0 14px">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
-          <span>${data.kind ? `Nie ma teraz w promocji samego produktu „${esc(term)}” (${esc(data.kind.toLowerCase())}).` : `Nie ma teraz w promocji samego produktu „${esc(term)}”.`} Poniżej produkty, które go zawierają.</span>
+          <span>${data.kind ? `Nie ma teraz w promocji samego produktu „${esc(term)}” (${esc(data.kind.toLowerCase())}).` : `Nie ma teraz w promocji samego produktu „${esc(term)}”.`} Poniżej inne warianty i produkty z tym słowem.</span>
         </div>` : '';
       const closedNote = data.closed ? `
         <div class="notice warn" style="margin:0 0 14px">
@@ -1219,6 +1223,10 @@
       return '';
     }
 
+    // "mleko (Twój wariant: 3,2% bez laktozy)" — widać, że użyto zapisanego wariantu
+    const itemName = (it) => esc(it.query) + (it.preference ? ` <button class="link pref" type="button" data-settings="1" title="Zmień swoje warianty">(Twój wariant: ${esc(it.preference)})</button>` : '');
+    const itemNotes = (p) => (p.corrected_query ? `<div class="item-note">Nie znamy „${esc(p.item.query)}” — pokazujemy „${esc(p.corrected_query)}”.</div>` : '')
+      + (p.preference_note ? `<div class="item-note">${esc(p.preference_note)}${(p.other_products || []).length ? ' — inne warianty poniżej' : ''}.</div>` : '');
     const qtyLabel = (it) => {
       if (it.unit) return `${String(it.quantity).replace('.', ',')} ${it.unit}`;
       return it.quantity !== 1 ? `${String(it.quantity).replace('.', ',')}×` : '';
@@ -1267,7 +1275,7 @@
           <span>${esc(data.day_note)}</span>
         </div>` : '';
       const phoneBtn = trips.length ? `<button class="btn btn-ghost" type="button" data-phone="1">📱 Na telefon</button>` : '';
-      const head = dayNote + `<div class="results-head"><div><h2>Twój plan zakupów ${esc(whenText())}</h2><p>${items.map(it => `${qtyLabel(it)} ${esc(it.query)}`.trim()).join(' · ')}</p></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${phoneBtn}${appToggle}</div></div>`;
+      const head = dayNote + `<div class="results-head"><div><h2>Twój plan zakupów ${esc(whenText())}</h2><p>${items.map(it => `${qtyLabel(it)} ${itemName(it)}`.trim()).join(' · ')}</p></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${phoneBtn}${appToggle}</div></div>`;
 
       const noPromoIdx = plan.map((p, i) => p.choice ? -1 : i).filter(i => i >= 0);
       const noPromo = noPromoIdx.length ? `
@@ -1275,7 +1283,7 @@
           <h3 class="section-title">Bez promocji ${esc(whenText())}</h3>
           <div class="card nopromo">
             <div class="nopromo-list">
-              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${esc(plan[i].item.query)}</span>${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}<div>${watchButton(plan[i].item.query, 'watch-btn', '🔔 Daj znać, gdy będzie w promocji')}</div></div>`).join('')}
+              ${noPromoIdx.map(i => `<div class="nopromo-item"><span class="q">${esc(qtyLabel(plan[i].item))} ${itemName(plan[i].item)}</span>${itemNotes(plan[i])}${bulkTipHtml(plan[i], i)}${groupOffersHtml(plan[i].group_offers)}${othersHtml(plan[i])}<div>${watchButton(plan[i].item.wanted || plan[i].item.query, 'watch-btn', '🔔 Daj znać, gdy będzie w promocji')}</div></div>`).join('')}
             </div>
             <p>Tego nie ma w gazetkach w tej ilości (albo promocja nie jest warta osobnej wizyty) — ${(data.regular_stores || []).length ? `kup przy okazji w: <b>${data.regular_stores.map(esc).join(', ')}</b>` : 'kup w którymkolwiek sklepie z planu'}.</p>
           </div>
@@ -1317,7 +1325,7 @@
             <div style="display:flex;gap:12px;align-items:center;min-width:0">
               ${tile(d)}
               <div style="min-width:0">
-                <div class="req">${esc(qtyLabel(it))} ${esc(it.query)}</div>
+                <div class="req">${esc(qtyLabel(it))} ${itemName(it)}</div>${itemNotes(p)}
                 <div class="pname">${esc(d.name)}</div>
                 ${d.conditions || validityPill(d) || d.history_note ? `<div class="conds">${condPills(d.conditions)}${validityPill(d)}${historyPill(d)}</div>` : ''}
                 <div class="alts">${alts ? `Gdzie indziej: ${alts}` : 'Promocja tylko w tym sklepie'} · ${leafletBtn(d)}${hideBtn(d)}</div>
@@ -1363,7 +1371,7 @@
                   <tbody>
                     ${items.map((it, i) => `
                       <tr>
-                        <td><span class="q">${esc(qtyLabel(it))}</span>${esc(it.query)}</td>
+                        <td><span class="q">${esc(qtyLabel(it))}</span>${itemName(it)}</td>
                         ${sums.map(s => {
                           const m = s.matched_deals[i];
                           if (!m || !m.found) return `<td class="miss" title="${esc(m && m.note ? m.note : 'Brak promocji w gazetce')}">—</td>`;
@@ -1408,7 +1416,7 @@
     // ---------- Lista na telefon ----------
     function phonePayload() {
       const data = state.basket, plan = data.plan || [];
-      const label = (it) => `${qtyLabel(it)} ${it.query}`.trim();
+      const label = (it) => `${qtyLabel(it)} ${it.query}${it.preference ? ` (${it.preference})` : ''}`.trim();
       const stores = (data.trips || []).map(t => ({
         store: t.store, total: t.total,
         items: t.item_indexes.map(i => {
@@ -1458,8 +1466,14 @@
     }
     function drawSettingsBtn() {
       const n = state.settings.my_stores.length;
-      $('settingsBtnText').textContent = n ? `Moje sklepy (${n})` : 'Moje sklepy';
+      $('settingsBtnText').textContent = n ? `Ustawienia (${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')})` : 'Ustawienia';
     }
+    const prefRow = (word = '', variant = '') => `
+      <div class="pref-row">
+        <input class="input" data-pref-word maxlength="80" aria-label="Gdy piszę" placeholder="mleko" value="${esc(word)}">
+        <input class="input" data-pref-variant maxlength="80" aria-label="chodzi mi o" placeholder="3,2% bez laktozy" value="${esc(variant)}">
+        <button class="icon-btn" type="button" data-pref-del aria-label="Usuń wariant" title="Usuń">✕</button>
+      </div>`;
     function openSettings() {
       const st = state.settings;
       const names = [...new Set([...state.stores.map(s => s.name), ...st.my_stores, ...st.regular_stores])];
@@ -1475,10 +1489,21 @@
           </div>`).join('')}
         <h4 style="margin-top:16px">Kiedy warto iść do dodatkowego sklepu?</h4>
         <p class="shint">Gdy sklep oszczędza mniej, jego produkty kupisz tam, gdzie i tak idziesz. 0 zł — zawsze tam, gdzie najtaniej.</p>
-        <div class="trip-input"><span>Gdy oszczędza co najmniej</span><input class="input num" id="tripValue" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${st.trip_value}"><span>zł</span></div>`;
+        <div class="trip-input"><span>Gdy oszczędza co najmniej</span><input class="input num" id="tripValue" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${st.trip_value}"><span>zł</span></div>
+        <h4>Co masz na myśli?</h4>
+        <p class="shint">Gdy na liście jest samo „mleko”, szukamy Twojego wariantu. „Mleko 2%” albo „mleko zwykłe” zostaje bez zmian.</p>
+        <div id="prefRows">${Object.entries(st.preferences || {}).map(([w, v]) => prefRow(w, v)).join('') || prefRow()}</div>
+        <button class="link" type="button" id="prefAdd" style="margin:2px 0 14px">+ Dodaj wariant</button>`;
       $('settingsInfo').textContent = '';
       $('settingsDialog').showModal();
     }
+    $('settingsBody').addEventListener('click', (e) => {
+      if (e.target.closest('[data-pref-del]')) e.target.closest('.pref-row').remove();
+      if (e.target.id === 'prefAdd') {
+        $('prefRows').insertAdjacentHTML('beforeend', prefRow());
+        $('prefRows').lastElementChild.querySelector('input').focus();
+      }
+    });
     $('settingsBody').addEventListener('change', (e) => {
       const m = e.target.dataset.mine;
       if (m !== undefined) {
@@ -1494,12 +1519,18 @@
       const trip = Number(String($('tripValue').value).replace(',', '.'));
       if (!mine.length) { $('settingsInfo').textContent = 'Zaznacz co najmniej jeden sklep.'; return; }
       if (!(trip >= 0 && trip <= 100)) { $('settingsInfo').textContent = 'Kwota od 0 do 100 zł.'; return; }
+      const preferences = {};
+      for (const row of document.querySelectorAll('#prefRows .pref-row')) {
+        const word = row.querySelector('[data-pref-word]').value.trim(), variant = row.querySelector('[data-pref-variant]').value.trim();
+        if (!word !== !variant) { $('settingsInfo').textContent = 'Uzupełnij słowo i wariant albo usuń wiersz.'; return; }
+        if (word) preferences[word] = variant;
+      }
       const btn = $('settingsSave');
       btn.disabled = true;
       try {
         const res = await fetch(`${API_BASE}/api/settings`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ my_stores: mine.length === all.length ? [] : mine, regular_stores: reg, trip_value: trip })
+          body: JSON.stringify({ my_stores: mine.length === all.length ? [] : mine, regular_stores: reg, trip_value: trip, preferences })
         });
         if (!res.ok) throw new Error(`błąd ${res.status}`);
         state.settings = await res.json();
