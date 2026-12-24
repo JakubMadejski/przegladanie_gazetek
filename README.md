@@ -58,6 +58,18 @@ W święto i niedzielę niehandlową, gdy otwarte są tylko Żabki, wyszukiwarka
 pokazują najbliższy dzień z otwartymi sklepami. Dzisiejszy dzień można nadal wybrać na pasku dni albo przez `--dzien dziś`.
 Kto w „Moich sklepach” ma tylko Żabkę, zostaje przy dzisiaj.
 
+#### 📝 Zapisane listy
+W zakładce „Lista zakupów” zapiszesz listę pod nazwą i wczytasz ją jednym kliknięciem (od razu z planem); ✎ zmienia nazwę
+i produkty albo usuwa listę. Niezapisany tekst listy też przetrwa zamknięcie strony. W terminalu (wielkość liter i polskie
+znaki w nazwie nie mają znaczenia):
+```bash
+python -m cli.main lista                                      # pokaż zapisane listy
+python -m cli.main lista zapisz "Co tydzień" "mleko, chleb"   # zapisz albo nadpisz
+python -m cli.main lista "Co tydzień" --dzien jutro           # plan zakupów dla listy
+python -m cli.main lista nazwa "Co tydzień" "Na sobotę"       # zmień nazwę
+python -m cli.main lista usun "Co tydzień"
+```
+
 #### 📈 Historia cen
 Każde pobranie gazetek dopisuje ceny do historii, a wyniki pokazują np. „od 24.12 taniej: 1,99 zł”,
 „było taniej: 3,99 zł (do 14.12)” albo „najniższa cena od 5 tyg.”.

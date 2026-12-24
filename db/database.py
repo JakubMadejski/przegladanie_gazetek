@@ -230,6 +230,16 @@ class Database:
                     payload TEXT NOT NULL
                 )
             """)
+            # Zapisane listy zakupów ("Co tydzień") — sync ich nie kasuje
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS saved_lists (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    norm_name TEXT NOT NULL UNIQUE,
+                    text TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
             # Ustawienia klienta (moje sklepy, próg opłacalności dodatkowej wizyty)
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS settings (
@@ -732,6 +742,58 @@ class Database:
         if still_current:
             self.save_deals([deal])
         return True
+
+    # ---------- Zapisane listy zakupów ----------
+
+    LIST_NAME_MAX, LIST_TEXT_MAX = 40, 4000
+
+    def list_saved_lists(self) -> List[dict]:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT id, name, text, updated_at FROM saved_lists ORDER BY id").fetchall()
+        return [dict(r) for r in rows]
+
+    def find_saved_list(self, name: str) -> Optional[dict]:
+        """Lista po nazwie — bez względu na wielkość liter i polskie znaki."""
+        with self._connection() as conn:
+            r = conn.execute("SELECT id, name, text, updated_at FROM saved_lists WHERE norm_name = ?",
+                             (normalize_polish_text(name),)).fetchone()
+        return dict(r) if r else None
+
+    def save_list(self, name: str, text: str, list_id: Optional[int] = None) -> Optional[dict]:
+        """Zapisuje listę pod nazwą (istniejącą o tej nazwie nadpisuje) albo zmienia listę o danym id.
+
+        ValueError z komunikatem dla klienta, gdy nazwa lub treść jest zła; None, gdy nie ma listy o tym id.
+        """
+        name, text = " ".join(name.split()), text.strip()
+        norm = normalize_polish_text(name)
+        if not norm:
+            raise ValueError("Podaj nazwę listy (co najmniej jedna litera lub cyfra).")
+        if len(name) > self.LIST_NAME_MAX:
+            raise ValueError(f"Nazwa listy może mieć najwyżej {self.LIST_NAME_MAX} znaków.")
+        if not normalize_polish_text(text):
+            raise ValueError("Lista jest pusta — wpisz produkty.")
+        if len(text) > self.LIST_TEXT_MAX:
+            raise ValueError(f"Lista może mieć najwyżej {self.LIST_TEXT_MAX} znaków.")
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._connection() as conn:
+            if list_id is None:
+                conn.execute("INSERT INTO saved_lists (name, norm_name, text, updated_at) VALUES (?, ?, ?, ?) "
+                             "ON CONFLICT(norm_name) DO UPDATE SET name = excluded.name, text = excluded.text, "
+                             "updated_at = excluded.updated_at", (name, norm, text, now))
+            else:
+                try:
+                    conn.execute("UPDATE saved_lists SET name = ?, norm_name = ?, text = ?, updated_at = ? "
+                                 "WHERE id = ?", (name, norm, text, now, list_id))
+                except sqlite3.IntegrityError:
+                    raise ValueError(f"Masz już inną listę o nazwie „{name}”.") from None
+            r = conn.execute("SELECT id, name, text, updated_at FROM saved_lists WHERE "
+                             + ("norm_name = ?" if list_id is None else "id = ?"),
+                             (norm if list_id is None else list_id,)).fetchone()
+        return dict(r) if r else None
+
+    def delete_saved_list(self, list_id: int) -> bool:
+        with self._connection() as conn:
+            return conn.execute("DELETE FROM saved_lists WHERE id = ?", (list_id,)).rowcount > 0
 
     # ---------- Obserwowane produkty ----------
 

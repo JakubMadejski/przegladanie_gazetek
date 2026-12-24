@@ -50,6 +50,59 @@ class Fixtures(DealFixtures):
         return out.getvalue()
 
 
+class TestSavedLists(Fixtures, unittest.TestCase):
+    def test_name_ignores_case_and_accents(self):
+        first = self.db.save_list("  Co   tydzień ", " mleko, chleb\n")
+        self.assertEqual((first["name"], first["text"]), ("Co tydzień", "mleko, chleb"))
+        self.assertEqual(self.db.find_saved_list("CO TYDZIEN")["id"], first["id"])
+        again = self.db.save_list("co tydzien", "masło")
+        self.assertEqual((again["id"], again["text"]), (first["id"], "masło"))
+        self.assertEqual(len(self.db.list_saved_lists()), 1)
+
+    def test_validation(self):
+        for name, text in (("", "mleko"), ("  ", "mleko"), ("!?", "mleko"), ("x" * 41, "mleko"),
+                           ("Obiad", ""), ("Obiad", " , ,\n"), ("Obiad", "a" * 4001)):
+            with self.subTest(name=name, text=text[:10]), self.assertRaises(ValueError):
+                self.db.save_list(name, text)
+        self.assertEqual(self.db.list_saved_lists(), [])
+
+    def test_api(self):
+        client = self.client()
+        res = client.put("/api/saved-lists", json={"name": "Co tydzień", "text": "mleko"})
+        self.assertEqual(res.status_code, 200)
+        url = f"/api/saved-lists/{res.json()['id']}"
+        # Ta sama nazwa: nadpisanie dopiero za zgodą
+        res = client.put("/api/saved-lists", json={"name": "co tydzien", "text": "chleb"})
+        self.assertEqual(res.status_code, 409)
+        self.assertIn("Co tydzień", res.json()["detail"])
+        self.assertEqual(client.get("/api/saved-lists").json()[0]["text"], "mleko")
+        res = client.put("/api/saved-lists", json={"name": "Co tydzień", "text": "chleb", "overwrite": True})
+        self.assertEqual(res.json()["text"], "chleb")
+        # Zmiana nazwy; nazwa innej listy jest zajęta
+        client.put("/api/saved-lists", json={"name": "Obiad", "text": "schab"})
+        self.assertEqual(client.put(url, json={"name": "obiad", "text": "chleb"}).status_code, 400)
+        self.assertEqual(client.put(url, json={"name": "Na sobotę", "text": "chleb"}).json()["name"], "Na sobotę")
+        self.assertEqual([sl["name"] for sl in client.get("/api/saved-lists").json()], ["Na sobotę", "Obiad"])
+        self.assertEqual(client.put(url, json={"name": "Na sobotę", "text": " "}).status_code, 400)
+        self.assertEqual(client.put("/api/saved-lists/999", json={"name": "Nowa", "text": "x"}).status_code, 404)
+        self.assertEqual(client.delete(url).status_code, 200)
+        self.assertEqual(client.delete(url).status_code, 404)
+
+    def test_cli(self):
+        self.assertIn("Zapisano", self.cli("lista", "zapisz", "Co tydzień", "masło, chleb"))
+        self.assertIn("masło, chleb", self.cli("lista"))
+        self.assertIn("Lidl", self.cli("lista", "co tydzien"))
+        self.assertIn("na jutro", self.cli("lista", "Co tydzień", "--dzien", "jutro"))
+        self.assertIn("Nie rozumiem dnia", self.cli("lista", "Co tydzień", "--dzien", "kiedyś"))
+        self.assertIn("Poprzednio: masło, chleb", self.cli("lista", "zapisz", "co tydzień", "masło"))
+        self.assertIn("Użycie", self.cli("lista", "zapisz", "Co tydzień"))
+        self.cli("lista", "nazwa", "co tydzien", "Sobota [x]")
+        self.assertIn("Sobota [x]", self.cli("lista"))
+        self.assertIn("Nie ma listy", self.cli("lista", "usun", "Co tydzień"))
+        self.assertIn("Usunięto", self.cli("lista", "usuń", "sobota [x]"))
+        self.assertEqual(self.db.list_saved_lists(), [])
+
+
 class TestDefaultDay(Fixtures, unittest.TestCase):
     def test_next_open_day(self):
         self.assertEqual(default_day(), (date(2026, 12, 21), None))

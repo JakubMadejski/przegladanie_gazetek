@@ -289,6 +289,49 @@ def get_list(list_id: str):
     return data
 
 
+class SavedListRequest(BaseModel):
+    name: str
+    text: str
+    overwrite: bool = False   # nadpisz listę o tej samej nazwie (bez zgody: błąd 409)
+
+
+def _save_list(request: SavedListRequest, list_id: Optional[int] = None) -> dict:
+    try:
+        saved = db.save_list(request.name, request.text, list_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Nie ma takiej zapisanej listy.")
+    return saved
+
+
+@app.get("/api/saved-lists")
+def saved_lists():
+    """Listy zakupów zapisane pod nazwą ("Co tydzień")."""
+    return db.list_saved_lists()
+
+
+@app.put("/api/saved-lists")
+def put_saved_list(request: SavedListRequest):
+    existing = db.find_saved_list(request.name)
+    if existing and not request.overwrite:
+        raise HTTPException(status_code=409, detail=f"Masz już listę „{existing['name']}”.")
+    return _save_list(request)
+
+
+@app.put("/api/saved-lists/{list_id}")
+def update_saved_list(list_id: int, request: SavedListRequest):
+    """Zmienia nazwę i treść zapisanej listy."""
+    return _save_list(request, list_id)
+
+
+@app.delete("/api/saved-lists/{list_id}")
+def delete_saved_list(list_id: int):
+    if not db.delete_saved_list(list_id):
+        raise HTTPException(status_code=404, detail="Nie ma takiej zapisanej listy.")
+    return {"ok": True}
+
+
 @app.get("/api/hidden")
 def list_hidden():
     return db.list_hidden()

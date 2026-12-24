@@ -186,6 +186,14 @@
     .day:not([aria-pressed="true"]):hover { border-color: var(--brand); color: var(--brand-ink); }
 
     .day-why { margin: -4px 4px 10px; }
+    .saved-chip { display: inline-flex; max-width: 100%; }
+    .saved-chip .chip:first-child { border-radius: 999px 0 0 999px; padding-right: 9px; min-width: 0; }
+    .saved-chip .chip:first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-chip .chip:last-child { border-radius: 0 999px 999px 0; border-left: 0; padding: 5px 10px 5px 8px; }
+    .saved-chip .chip[aria-pressed="true"] { border-color: var(--brand); color: var(--brand-ink); background: var(--brand-soft); }
+    .saved-form { display: grid; gap: 6px; padding-bottom: 10px; }
+    .saved-form label { font-weight: 600; color: var(--ink); }
+    .saved-form .input { padding-left: 14px; height: 44px; }
 
     /* ---------- Basket (plan zakupów) ---------- */
     .section-title { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); font-weight: 650; }
@@ -448,6 +456,7 @@
                 <button class="btn" type="submit" id="basketBtn">Gdzie co kupić?</button>
               </div>
             </form>
+            <div class="examples" id="savedRow" role="group" aria-label="Zapisane listy" hidden></div>
             <div class="examples">
               <span class="label">Przykłady:</span>
               <button class="chip" type="button" data-list="2x masło, mleko, jaja, banany, kawa ziarnista">Śniadanie</button>
@@ -489,6 +498,20 @@
     <div class="lhead"><b id="settingsTitle">Moje sklepy</b><button type="button" data-close="settingsDialog" aria-label="Zamknij">✕</button></div>
     <div class="sbody" id="settingsBody"></div>
     <div class="lfoot"><span id="settingsInfo"></span><button class="btn" type="button" id="settingsSave">Zapisz</button></div>
+  </dialog>
+
+  <dialog class="leaflet settings" id="savedDialog" aria-labelledby="savedTitle">
+    <form id="savedForm" autocomplete="off">
+      <div class="lhead"><b id="savedTitle"></b><button type="button" data-close="savedDialog" aria-label="Zamknij">✕</button></div>
+      <div class="sbody saved-form">
+        <label for="savedName">Nazwa</label>
+        <input class="input" id="savedName" maxlength="40" placeholder="np. Co tydzień" required>
+        <label for="savedText">Produkty</label>
+        <textarea class="textarea" id="savedText" maxlength="4000" required></textarea>
+        <span id="savedInfo" role="alert" style="color:#a1261a"></span>
+      </div>
+      <div class="lfoot"><button class="btn btn-ghost" type="button" id="savedDelete">Usuń listę</button><button class="btn" type="submit">Zapisz</button></div>
+    </form>
   </dialog>
 
   <dialog class="leaflet phone" id="phoneDialog" aria-labelledby="phoneTitle">
@@ -596,6 +619,8 @@
       day: null,           // wybrany dzień zakupów 'RRRR-MM-DD' (null = domyślny)
       defaultDay: null,    // z /api/days: dziś albo, w święto, najbliższy dzień z otwartymi sklepami
       defaultReason: null, // "Dziś Wigilia, otwarte tylko Żabki"
+      saved: [],           // /api/saved-lists
+      savedId: null,       // zapisana lista, z której pochodzi tekst w polu
       days: [],            // z /api/days
       settings: { my_stores: [], regular_stores: [], trip_value: 3 },  // /api/settings
       allStores: false,    // wyszukiwarka: pokaż też sklepy spoza "moich"
@@ -727,6 +752,18 @@
     function updateListCount() {
       const n = splitList($('basketInput').value).length;
       $('listCount').textContent = n ? n : '';
+      if (!n) state.savedId = null;
+      // Niezapisana lista przetrwa odświeżenie i zamknięcie strony
+      try { localStorage.setItem('lista', JSON.stringify({ text: $('basketInput').value, id: state.savedId })); } catch (e) { /* tryb prywatny */ }
+      drawSaved();
+    }
+    function restoreList() {
+      try {
+        const d = JSON.parse(localStorage.getItem('lista') || '{}');
+        if (!$('basketInput').value) $('basketInput').value = d.text || '';
+        state.savedId = d.id ?? null;
+      } catch (e) { /* brak zapisanego tekstu */ }
+      updateListCount();
     }
     const splitList = (v) => v.split(/,(?!\d)|(?<!\d),|[;\n]/).map(s => s.trim()).filter(Boolean);
     $('basketInput').addEventListener('input', updateListCount);
@@ -748,6 +785,7 @@
       state.day = dz && /^\d{4}-\d{2}-\d{2}$/.test(dz) && dz >= isoToday() && dz !== (state.defaultDay || isoToday()) ? dz : null;
       drawDays();
       if (p.get('lista')) {
+        if (p.get('lista') !== $('basketInput').value.trim()) state.savedId = null;
         $('basketInput').value = p.get('lista');
         updateListCount();
         setMode('basket');
@@ -1044,8 +1082,94 @@
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); runBasket(); }
     });
     document.querySelectorAll('[data-list]').forEach(b => b.addEventListener('click', () => {
+      state.savedId = null;
       $('basketInput').value = b.dataset.list; updateListCount(); runBasket();
     }));
+
+    // ---------- Zapisane listy ----------
+    const listText = () => $('basketInput').value.trim();
+    const savedList = () => state.saved.find(l => l.id === state.savedId) || state.saved.find(l => l.text === listText());
+    async function savedApi(path, method, body) {
+      const res = await fetch(`${API_BASE}/api/saved-lists${path}`, body
+        ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(typeof data.detail === 'string' ? data.detail : `Błąd serwera ${res.status}`), { status: res.status });
+      return data;
+    }
+    async function loadSaved() {
+      try { state.saved = await savedApi('', 'GET'); } catch (e) { /* bez zapisanych list reszta działa */ }
+      drawSaved();
+    }
+    function drawSaved() {
+      const cur = savedList(), text = listText();
+      const changed = cur && text && cur.text !== text;
+      $('savedRow').hidden = !state.saved.length && !text;
+      $('savedRow').innerHTML = `<span class="label">Moje listy:</span>` + state.saved.map(l => `
+        <span class="saved-chip"><button class="chip" type="button" data-saved="${l.id}" aria-pressed="${l === cur}" title="${esc(l.text)}"><span>${esc(l.name)}</span></button><button
+          class="chip" type="button" data-saved-edit="${l.id}" aria-pressed="${l === cur}" aria-label="Zmień listę ${esc(l.name)}" title="Zmień nazwę, produkty albo usuń">✎</button></span>`).join('')
+        + (changed ? `<button class="chip" type="button" data-saved-update="${cur.id}">💾 Zaktualizuj „${esc(cur.name)}”</button>` : '')
+        + (text && (!cur || changed) ? `<button class="chip" type="button" data-saved-new="1">${changed ? '＋ Zapisz jako nową' : '💾 Zapisz tę listę'}</button>` : '');
+    }
+    let savedEditing = null;   // lista otwarta w okienku (null = nowa)
+    function openSaved(list) {
+      savedEditing = list;
+      $('savedTitle').textContent = list ? `Lista „${list.name}”` : 'Zapisz listę zakupów';
+      $('savedName').value = list ? list.name : '';
+      $('savedText').value = list ? list.text : listText();
+      $('savedInfo').textContent = '';
+      $('savedDelete').style.visibility = list ? '' : 'hidden';
+      $('savedDialog').showModal();
+      $('savedName').focus();
+    }
+    $('savedRow').addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const byId = (id) => state.saved.find(l => l.id === Number(id));
+      if (b.dataset.savedNew) openSaved(null);
+      else if (b.dataset.savedEdit) openSaved(byId(b.dataset.savedEdit));
+      else if (b.dataset.saved) {
+        const l = byId(b.dataset.saved);
+        // Listę, dla której był już plan, przywróci przycisk Wstecz; pytamy tylko o niezapisany tekst
+        const text = listText(), inUrl = new URLSearchParams(location.search).get('lista') === text;
+        if (text && !inUrl && !state.saved.some(x => x.text === text) && !confirm(`Wczytać „${l.name}”? Obecna lista nie jest zapisana i zniknie z pola.`)) return;
+        state.savedId = l.id;
+        $('basketInput').value = l.text;
+        updateListCount();
+        runBasket();
+      } else if (b.dataset.savedUpdate) {
+        const l = byId(b.dataset.savedUpdate);
+        b.disabled = true;
+        try { await savedApi(`/${l.id}`, 'PUT', { name: l.name, text: listText() }); }
+        catch (err) { alert(`Nie udało się zapisać listy (${err.message}).`); }
+        loadSaved();
+      }
+    });
+    $('savedForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const old = savedEditing, body = { name: $('savedName').value, text: $('savedText').value };
+      const inField = old ? savedList() === old && listText() === old.text : true;   // w polu jest właśnie ta lista
+      try {
+        let saved;
+        try { saved = await savedApi(old ? `/${old.id}` : '', 'PUT', body); }
+        catch (err) {
+          if (err.status !== 409) throw err;
+          if (!confirm(`${err.message} Zastąpić ją?`)) return;
+          saved = await savedApi('', 'PUT', { ...body, overwrite: true });
+        }
+        $('savedDialog').close();
+        if (inField) { state.savedId = saved.id; $('basketInput').value = saved.text; updateListCount(); }
+        loadSaved();
+      } catch (err) { $('savedInfo').textContent = err.message; }
+    });
+    $('savedDelete').addEventListener('click', async () => {
+      if (!confirm(`Usunąć listę „${savedEditing.name}”?`)) return;
+      try {
+        await savedApi(`/${savedEditing.id}`, 'DELETE');
+        if (state.savedId === savedEditing.id) { state.savedId = null; updateListCount(); }
+        $('savedDialog').close();
+      } catch (err) { $('savedInfo').textContent = err.message; }
+      loadSaved();
+    });
 
     let basketSeq = 0;
     async function runBasket({ push = true } = {}) {
@@ -1671,6 +1795,8 @@
     loadStats();
     loadSettings();
     const daysReady = loadDays();
+    restoreList();
+    loadSaved();
     loadWatches();
     runFromUrl();
   </script>

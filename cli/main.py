@@ -215,6 +215,69 @@ def handle_settings(args, db: Database):
         console.print(f"\n[dim]{usage}[/dim]")
 
 
+def handle_lists(args, agent: DealHunterAgent):
+    """Zapisane listy zakupów: pokaż, zapisz, usuń albo policz plan dla listy."""
+    from rich.markup import escape
+    usage = ('Użycie:\n'
+             '  python -m cli.main lista                                      pokaż zapisane listy\n'
+             '  python -m cli.main lista "Co tydzień" --dzien jutro           plan zakupów dla listy\n'
+             '  python -m cli.main lista zapisz "Co tydzień" "mleko, chleb"   zapisz (albo nadpisz) listę\n'
+             '  python -m cli.main lista nazwa "Co tydzień" "Na sobotę"       zmień nazwę\n'
+             '  python -m cli.main lista usun "Co tydzień"                    usuń listę')
+    db = agent.db
+    try:
+        args, day = _take_day(args)
+    except ValueError as e:
+        console.print(f"[red]{escape(str(e))}[/red]")
+        return
+    exclude_app = "--bez-aplikacji" in args
+    args = [a for a in args if a != "--bez-aplikacji"]
+    if not args:
+        lists = db.list_saved_lists()
+        for sl in lists:
+            console.print(f"[bold cyan]{escape(sl['name'])}[/bold cyan]: {escape(', '.join(sl['text'].splitlines()))}")
+        if not lists:
+            console.print("[yellow]Nie masz zapisanych list.[/yellow]")
+        console.print(f"\n[dim]{escape(usage)}[/dim]")
+        return
+
+    action = strip_accents(args[0].lower())
+    if action in ("zapisz", "nazwa", "usun") and len(args) < (2 if action == "usun" else 3):
+        console.print(escape(usage))
+        return
+    if action == "zapisz":
+        previous = db.find_saved_list(args[1])
+        try:
+            saved = db.save_list(args[1], " ".join(args[2:]))
+        except ValueError as e:
+            console.print(f"[red]{escape(str(e))}[/red]")
+            return
+        console.print(f"[green]✓ Zapisano listę[/green] [bold]{escape(saved['name'])}[/bold]: {escape(saved['text'])}")
+        if previous and previous["text"] != saved["text"]:
+            console.print(f"[dim]Poprzednio: {escape(previous['text'])}[/dim]")
+        return
+
+    name = args[1] if action == "nazwa" else " ".join(args[1:] if action == "usun" else args)
+    found = db.find_saved_list(name)
+    if found is None:
+        known = ", ".join(sl["name"] for sl in db.list_saved_lists()) or "brak"
+        console.print(f"[red]Nie ma listy „{escape(name)}”.[/red] Zapisane listy: {escape(known)}")
+    elif action == "usun":
+        db.delete_saved_list(found["id"])
+        console.print(f"[green]✓ Usunięto listę[/green] [bold]{escape(found['name'])}[/bold] ({escape(found['text'])})")
+    elif action == "nazwa":
+        try:
+            saved = db.save_list(" ".join(args[2:]), found["text"], found["id"])
+        except ValueError as e:
+            console.print(f"[red]{escape(str(e))}[/red]")
+            return
+        console.print(f"[green]✓ Zmieniono nazwę:[/green] {escape(found['name'])} → [bold]{escape(saved['name'])}[/bold]")
+    elif db.get_stats()["deals_count"] == 0:
+        console.print("[yellow]Baza jest pusta. Najpierw pobierz gazetki:[/yellow] python -m cli.main sync")
+    else:
+        handle_basket(found["text"], agent, exclude_app=exclude_app, day=day)
+
+
 def handle_server(args):
     """Strona w przeglądarce, widoczna też z telefonu w tej samej sieci Wi-Fi."""
     import uvicorn
@@ -418,6 +481,9 @@ def main():
         return
     if command in ("sklepy", "ustawienia", "settings"):
         handle_settings(sys.argv[2:], db)
+        return
+    if command in ("lista", "listy"):
+        handle_lists(sys.argv[2:], agent)
         return
     if command in ("obserwowane", "watchlist"):
         print_watchlist(agent.watchlist())
