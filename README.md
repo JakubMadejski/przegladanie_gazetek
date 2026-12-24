@@ -149,7 +149,7 @@ OCR działa lokalnie na macOS (framework Vision przez `pyobjc`), bez kluczy API 
 
 Projekt posiada pełny zestaw testów jednostkowych i integracyjnych uruchamianych jednym poleceniem:
 ```bash
-python -m unittest discover -s tests -t ..py -v
+python -m unittest discover -s tests -t . -v
 ```
 
 ---
