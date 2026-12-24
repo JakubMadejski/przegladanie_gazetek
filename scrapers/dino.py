@@ -2,18 +2,23 @@
 
 Dane strony (Nuxt payload) zawierają dla każdej gazetki listę "hotspotów" z nazwą produktu,
 EAN i ceną promocyjną. Warunków ("przy zakupie 3 szt.", cena przed obniżką) tam nie ma,
-więc doczytujemy je z OCR tej samej strony, dopasowując po cenie.
+więc doczytujemy je z opisów produktów na tej samej stronie (OCR), dopasowując po nazwie i cenie.
 """
 import logging
+import re
 from datetime import date
-from typing import Dict, List
+from typing import Dict, List, Optional
 
+from extractor.dino_tiles import find_tiles, match_tile, name_score, tile_box, tile_dates, tile_terms
 from extractor.leaflet_parser import extract_offers
-from extractor.ocr import OcrUnavailable, ocr_image
+from extractor.normalizer import strip_accents
+from extractor.ocr import OcrPage, OcrUnavailable, ocr_image
+from extractor.taxonomy import classify
 from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
 from .common import (ScraperError, download_page, get_json, http_client, is_current, prune_pages,
                      to_deals)
+from .printed_dates import FROM_TO_RE, page_dates
 
 log = logging.getLogger(__name__)
 
@@ -95,50 +100,99 @@ class DinoScraper(BaseScraper):
                 if not hotspots:
                     continue
                 used_pages.append(page_number)
-                ocr_offers = self._ocr_page(client, leaflet, page_number, page) if self.use_ocr else []
-                for h in hotspots:
-                    product = h["product"]
-                    try:
-                        price = float(product.get("price"))
-                    except (TypeError, ValueError):
-                        continue
-                    offer = {
-                        "id": f"{leaflet.id}_{h.get('id')}",
-                        "name": product.get("name", "").strip(),
-                        "promo_price": price,
-                        "page_number": page_number,
-                        "raw_text": f"{product.get('name')} {price:.2f} zł (EAN {h.get('ean')})",
-                    }
-                    point = _hotspot_point(h)
-                    same_price = [o for o in ocr_offers if abs(o["promo_price"] - price) < 0.005]
-                    # Ta sama cena bywa na stronie kilka razy — bierzemy ofertę najbliżej pinezki produktu
-                    match = min(same_price, key=lambda o: _box_distance(o.get("box"), point)) if same_price else None
-                    if match:
-                        offer["conditions"] = match.get("conditions")
-                        offer["regular_price"] = match.get("regular_price")
-                    if match and match.get("box") and _box_distance(match["box"], point) < 0.25:
-                        offer["box"] = match["box"]
-                    elif point:
-                        offer["box"] = _box_around(point)
-                    raw.append(offer)
+                ocr = self._ocr_page(client, leaflet, page_number, page) if self.use_ocr else None
+                raw += page_offers(hotspots, page_number, leaflet, ocr)
         if self.use_ocr:
             # Strony bez produktów nie są pobierane — ich stare pliki tylko by zalegały
             prune_pages(leaflet, used_pages)
         return to_deals(raw, leaflet)
 
-    def _ocr_page(self, client, leaflet: Leaflet, page_number: int, page: dict) -> List[dict]:
+    def _ocr_page(self, client, leaflet: Leaflet, page_number: int, page: dict) -> Optional[OcrPage]:
         url = (page.get("file") or {}).get("url")
         if not url:
-            return []
+            return None
         try:
-            path = download_page(client, leaflet, page_number, url)
-            return extract_offers(ocr_image(path), self.store.value, page_number)
+            return ocr_image(download_page(client, leaflet, page_number, url))
         except OcrUnavailable:
             self.use_ocr = False
             log.warning("OCR niedostępny — Dino bez warunków promocji")
         except Exception as e:  # OCR to tylko uzupełnienie; ceny mamy z danych strony
             log.warning("OCR strony %s Dino nieudany: %s", page_number, e)
-        return []
+        return None
+
+
+# Dalej od pinezki niż tyle (ułamek strony) to już sąsiedni produkt, nawet gdy ma tę samą cenę
+MAX_MATCH_DISTANCE = 0.25
+
+
+def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: Optional[OcrPage] = None) -> List[dict]:
+    """Surowe oferty strony: nazwa i cena z danych Dino, warunki i cena regularna z opisu na stronie (OCR)."""
+    tiles = find_tiles(ocr) if ocr else []
+    nearby = extract_offers(ocr, StoreName.DINO.value, page_number) if ocr else []
+    # Okładka podaje godziny otwarcia ("24-27.12 nieczynne"), a nie daty promocji
+    dates = (page_dates(ocr, leaflet) or _period(ocr, leaflet)) if ocr and page_number > 1 else None
+    raw = []
+    for h in hotspots:
+        product = h["product"]
+        try:
+            price = float(product.get("price"))
+        except (TypeError, ValueError):
+            continue
+        name = (product.get("name") or "").strip()
+        offer = {
+            "id": f"{leaflet.id}_{h.get('id')}",
+            "name": name,
+            "promo_price": price,
+            "page_number": page_number,
+            "raw_text": f"{name} {price:.2f} zł (EAN {h.get('ean')})",
+        }
+        if dates:
+            offer["valid_from"], offer["valid_to"] = dates
+        if classify(name) in ("mieso", "wedliny") and not re.search(r"\d", name):
+            offer["unit_info"] = "1 kg"           # paczki mają gramaturę w nazwie; bez niej to cena za kg z lady
+        point = _hotspot_point(h)
+        if point:
+            offer["box"] = _box_around(point)
+        tile = match_tile(ocr, tiles, name, price, point) if tiles else None
+        count = None
+        if tile:
+            count, offer["regular_price"] = tile_terms(tile, price)
+            offer["box"] = tile_box(tile, ocr)
+            offer["raw_text"] += f"; w gazetce: {tile.name}"
+            offer.update(tile_dates(tile, leaflet))
+        if count:
+            offer["conditions"] = f"przy zakupie {count} {'opak.' if tile.packs else 'szt.'}"
+        elif not tile or not (tile.before or tile.tiers.get(1) == price):
+            near = _nearby_offer(nearby, name, price, point)
+            if near:
+                offer["conditions"] = near.get("conditions")
+                offer["regular_price"] = offer.get("regular_price") or near.get("regular_price")
+                if not tile and near.get("box"):
+                    offer["box"] = near["box"]
+        raw.append(offer)
+    return raw
+
+
+def _period(ocr: OcrPage, leaflet: Leaflet) -> Optional[tuple]:
+    """"Promocja w terminie od 21.12. do 23.12.2026 r." — strona ważna krócej niż cała gazetka."""
+    for line in ocr.lines:
+        m = FROM_TO_RE.search(strip_accents(line.text)) if "termin" in line.text.lower() else None
+        if m:
+            ref = leaflet.valid_from or date.today()
+            try:
+                start, end = (date(ref.year + (1 if ref.month - int(mm) > 6 else 0), int(mm), int(dd))
+                              for dd, mm in (g.split(".") for g in m.groups()))
+            except ValueError:
+                return None
+            return (start, end) if start <= end else None
+    return None
+
+
+def _nearby_offer(offers: List[dict], name: str, price: float, point) -> Optional[dict]:
+    """Oferta z OCR z tą samą ceną tuż przy pinezce (gdy opisu produktu nie udało się odczytać)."""
+    same = [(_box_distance(o.get("box"), point), o) for o in offers if abs(o["promo_price"] - price) < 0.005]
+    same = [(d, o) for d, o in same if d < MAX_MATCH_DISTANCE and (name_score(name, o["name"]) >= 0.34 or d < 0.12)]
+    return min(same, key=lambda x: x[0])[1] if same else None
 
 
 def _hotspot_point(h: dict):
