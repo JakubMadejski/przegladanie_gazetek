@@ -305,14 +305,14 @@ Wybrany silnik na wszystkich 412 stronach z OCR:
 | Żabka | 130 | 81% | 4 | 21 | 57 |
 | **Razem** | **1125** | **91%** | **18** | **87** | **175** |
 
-Vision też się myli, więc niezgodność nie znaczy, że błąd zrobił RapidOCR. Na 36 stronach, na których nie dobierano reguł, wszystkie niezgodne oferty zostały porównane z obrazkiem:
+Vision też się myli, więc niezgodność nie znaczy, że błąd zrobił RapidOCR. Dlatego oba silniki zostały sprawdzone także na ręcznie opisanych stronach (`tests/truth`, miary jak w `python -m tools.accuracy`): 52 z 60 stron, 211 ofert. Pozostałych 8 stron nie było pod ręką jako obrazy.
 
-| 36 stron kontrolnych | Oferty | Poprawne | Zła cena | Zła nazwa | Pominięte (ma je drugi silnik) |
+| 52 strony opisane ręcznie | Znalezione oferty | Zła cena | Zła cena regularna | Zły warunek | Błąd ceny, warunku lub dat |
 |---|---|---|---|---|---|
-| RapidOCR | 166 | 165 | 1 | 0 | 13 |
-| Apple Vision | 164 | 161 | 2 | 1 | 16 |
+| RapidOCR | 84% | 1% | 8% | 2% | 3% |
+| Apple Vision | 83% | 2% | 11% | 1% | 3% |
 
-Ofert zgodnych (147) nie sprawdzano, więc wspólnych błędów obu silników tu nie widać, a próba jest mała. Wniosek: na Linuksie jakość jest zbliżona do Maca.
+Najsłabiej wypadają Żabka (RapidOCR 57%, Vision 48% znalezionych ofert) i Biedronka (58% i 69%). Po obejrzeniu błędów na tych stronach doszła jedna poprawka (sklejone słowa „przedobniżką”); bez niej zła cena regularna to 11%. Próba jest mała, więc różnice kilku punktów nic nie znaczą: jakość na Linuksie jest zbliżona do Maca.
 
 ---
 
