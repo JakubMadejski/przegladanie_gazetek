@@ -1,0 +1,41 @@
+# Strona i codzienne pobieranie gazetek. Start: docker compose up -d --build
+# Ustawienia można wpisać do pliku .env obok (nie trafia do gita), np. GAZETKI_HASLO=dlugie-haslo
+x-gazetki: &gazetki
+  image: gazetkoagent
+  restart: unless-stopped
+  volumes:
+    - dane:/app/data
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  web:
+    <<: *gazetki
+    build: .
+    ports:
+      # Domyślnie tylko ten komputer. Nie zmieniaj na 0.0.0.0 bez hasła: strona nie ma kont, a pozwala zmieniać dane
+      - "${GAZETKI_BIND:-127.0.0.1}:${GAZETKI_PORT:-8000}:8000"
+    environment:
+      TZ: Europe/Warsaw
+      GAZETKI_HASLO: ${GAZETKI_HASLO:-}
+      # Kto może korzystać ze strony i dokąd prowadzi kod QR (README, „Kto może korzystać ze strony”)
+      GAZETKI_BIND: ${GAZETKI_BIND:-127.0.0.1}
+      GAZETKI_ADRES: ${GAZETKI_ADRES:-}
+      GAZETKI_HOSTS: ${GAZETKI_HOSTS:-}
+      GAZETKI_ORIGINS: ${GAZETKI_ORIGINS:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"]
+      interval: 60s
+      timeout: 5s
+      start_period: 20s
+
+  sync:
+    <<: *gazetki
+    command: ["python", "deploy/codzienny_sync.py"]
+    environment:
+      TZ: Europe/Warsaw
+      GAZETKI_SYNC: ${GAZETKI_SYNC:-7:30}
+    depends_on: [web]
+
+volumes:
+  dane:

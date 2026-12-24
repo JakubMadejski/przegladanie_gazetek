@@ -13,6 +13,8 @@ echo "Katalog projektu: $PROJECT_DIR"
 
 # 1. Usługa API (FastAPI na porcie 8000)
 API_PLIST="$LAUNCH_AGENTS_DIR/com.gazetkoagent.api.plist"
+PASSWORD_XML="$(printf '%s' "${GAZETKI_HASLO:-}" | sed 's/&/\&amp;/g; s/</\&lt;/g')"
+touch "$API_PLIST" && chmod 600 "$API_PLIST"   # może zawierać hasło
 cat <<EOF > "$API_PLIST"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -38,6 +40,9 @@ cat <<EOF > "$API_PLIST"
         <string>${GAZETKI_HOSTS:-}</string>
         <key>GAZETKI_ORIGINS</key>
         <string>${GAZETKI_ORIGINS:-}</string>
+        <!-- Hasło do strony; konieczne, gdy tunel wystawia ją do internetu -->
+        <key>GAZETKI_HASLO</key>
+        <string>$PASSWORD_XML</string>
     </dict>
     <key>WorkingDirectory</key>
     <string>$PROJECT_DIR</string>

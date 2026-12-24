@@ -444,6 +444,10 @@ def print_watchlist(statuses, title="👀 Obserwowane produkty"):
 
 def handle_automation(args):
     from cli import automation
+    if sys.platform != "darwin":
+        console.print("Komenda „automat” działa tylko na macOS. Na serwerze gazetki pobiera co dzień usługa „sync” "
+                      "z docker-compose.yml albo cron (README, „Uruchomienie na serwerze (Linux)”).")
+        return
     action = strip_accents(args[0]) if args else ""
     if action in ("wlacz", "on"):
         hour, minute = 7, 30

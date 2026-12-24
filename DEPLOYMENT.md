@@ -61,6 +61,10 @@ Sprawdzenie w przeglądarce na Macu: wejdź na [http://localhost:8000](http://lo
 
 Najbezpieczniejszym i w 100% darmowym sposobem na połączenie Maca mini z domeną na home.pl jest **Cloudflare Tunnel (`cloudflared`)**.
 
+> ⚠️ Tunel wystawia stronę całemu internetowi, a strona nie ma kont i pozwala zmieniać ustawienia i listy.
+> Najpierw włącz hasło (`GAZETKI_HASLO="dlugie-haslo" ./deploy/setup_mac_mini.sh` i załaduj usługę ponownie) albo użyj VPN zamiast tunelu.
+> Serwer bez Maca (Linux, Docker): README, „Uruchomienie na serwerze (Linux)”.
+
 ### Dlaczego Cloudflare Tunnel?
 - **Nie musisz mieć publicznego ani stałego IP** od operatora internetu.
 - **Nie musisz otwierać portów na domowym routerze** (bezpieczeństwo Twojej sieci domowej).

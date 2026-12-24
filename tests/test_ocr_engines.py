@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -197,6 +198,21 @@ class PasswordTest(unittest.TestCase):
         from api.password import password_ok
         for header in ("", "Basic", "Basic ###", "Bearer abc", "Basic " + base64.b64encode(b"bez dwukropka").decode()):
             self.assertFalse(password_ok(header, "haslo"), header)
+
+
+class ServerSyncTest(unittest.TestCase):
+    def test_next_run(self):
+        from deploy.codzienny_sync import next_run, parse_time
+        self.assertEqual(parse_time("7:30"), (7, 30))
+        self.assertEqual(next_run(datetime(2026, 12, 21, 6, 0), 7, 30), datetime(2026, 12, 21, 7, 30))
+        self.assertEqual(next_run(datetime(2026, 12, 31, 7, 30), 7, 30), datetime(2027, 1, 1, 7, 30))
+        for bad in ("25:00", "7", "rano"):
+            with self.assertRaises(SystemExit):
+                parse_time(bad)
+
+    def test_port_is_local_by_default(self):
+        compose = (Path(__file__).resolve().parent.parent / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn('"${GAZETKI_BIND:-127.0.0.1}:', compose)
 
 
 if __name__ == "__main__":

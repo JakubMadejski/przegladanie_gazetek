@@ -219,10 +219,10 @@ Skąd są dane:
 
 | Sklep | Źródło | Jak czytamy oferty |
 |---|---|---|
-| Lidl | lidl.pl → API gazetek (leaflets.schwarz); jedzenie poznajemy po opisach stron, nie po nazwie gazetki | OCR stron (Apple Vision) |
-| Biedronka | biedronka.pl/gazetki → leaflet-api | OCR stron (Apple Vision) |
+| Lidl | lidl.pl → API gazetek (leaflets.schwarz); jedzenie poznajemy po opisach stron, nie po nazwie gazetki | OCR stron |
+| Biedronka | biedronka.pl/gazetki → leaflet-api | OCR stron |
 | Dino | marketdino.pl (dane strony z produktami i cenami) | gotowe dane, OCR tylko dla warunków promocji |
-| Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR stron (Apple Vision) |
+| Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR stron |
 | Netto | publiczne API Tjek (to samo, z którego korzysta netto.pl) | gotowe dane: nazwa, cena, gramatura, warunki — bez OCR |
 | Aldi | aldi.pl/gazetki → gazetki.aldi.pl (iPaper) | OCR stron, błędy liter poprawiane tekstem stron z przeglądarki |
 | Stokrotka | stokrotka.pl/oferta/gazetki-promocyjne → PDF gazetki Supermarket i katalogów z datami (bez Express) | OCR stron z PDF (cena pod nazwą, w kafelkach), daty sekcji i kafelków |
@@ -234,7 +234,85 @@ Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), a Auchan nie u
 
 Przy synchronizacji poprawiamy typowe błędy OCR: cyfry w słowach („N1pój” → „Napój”, „Szynk1” → „Szynka”, tylko gdy poprawione słowo występuje w innych ofertach) i tę samą ofertę odczytaną kilka razy z różnymi literówkami.
 
-OCR działa lokalnie na macOS (framework Vision przez `pyobjc`), bez kluczy API i opłat. Strony gazetek i wyniki OCR są zapisywane w `data/leaflets/` (nazwa pliku zawiera skrót adresu obrazka, więc gdy sklep podmieni stronę, pobieramy ją od nowa), dzięki czemu ponowny sync tej samej gazetki nie pobiera jej drugi raz. OCR nie jest nieomylny: ceny są sprawdzane rachunkiem gramatura × cena za kg/l, ale pojedyncze pomyłki w nazwach i cenach się zdarzają.
+OCR działa lokalnie, bez kluczy API i opłat: na macOS przez framework Vision (`pyobjc`), na Linuksie przez RapidOCR ([Uruchomienie na serwerze](#-uruchomienie-na-serwerze-linux)). Strony gazetek i wyniki OCR są zapisywane w `data/leaflets/` (nazwa pliku zawiera skrót adresu obrazka, więc gdy sklep podmieni stronę, pobieramy ją od nowa), dzięki czemu ponowny sync tej samej gazetki nie pobiera jej drugi raz. OCR nie jest nieomylny: ceny są sprawdzane rachunkiem gramatura × cena za kg/l, ale pojedyncze pomyłki w nazwach i cenach się zdarzają.
+
+---
+
+## 🐧 Uruchomienie na serwerze (Linux)
+
+Aplikacja działa też bez Maca, na małym serwerze albo Raspberry Pi 4/5 z 64-bitowym systemem (x86_64 lub arm64, najlepiej od 4 GB pamięci: sam OCR bierze ok. 1,4 GB). Wszystko jest darmowe i lokalne.
+
+```bash
+docker compose up -d --build      # strona + codzienne pobieranie gazetek
+docker compose logs -f sync       # postęp; pierwsze pobranie rusza od razu, gdy baza jest pusta
+docker compose run --rm sync python -m cli.main sync lidl   # pobranie ręczne
+docker compose run --rm sync python -m cli.main powiadomienia   # powiadomienia na telefon i e-mail
+```
+
+Dane (baza, strony gazetek, ustawienia powiadomień) są w wolumenie `dane`, aplikacja działa bez uprawnień roota, w strefie Europe/Warsaw. Ustawienia można wpisać do pliku `.env` obok `docker-compose.yml`:
+
+| Zmienna | Domyślnie | Do czego |
+|---|---|---|
+| `GAZETKI_HASLO` | brak | hasło do całej strony (login dowolny) |
+| `GAZETKI_BIND` | `127.0.0.1` | adres, na którym widać stronę |
+| `GAZETKI_PORT` | `8000` | port strony |
+| `GAZETKI_ADRES` | brak | adres strony widziany z telefonu (dopuszcza go i trafia do kodu QR), np. `https://serwer.twoja-siec.ts.net` |
+| `GAZETKI_HOSTS`, `GAZETKI_ORIGINS` | brak | jak w [„Kto może korzystać ze strony”](#-kto-może-korzystać-ze-strony) |
+| `GAZETKI_SYNC` | `7:30` | godzina codziennego pobierania |
+
+### Dostęp z telefonu, bez wystawiania do internetu
+
+Strona nie ma kont, a pozwala zmieniać ustawienia i listy, dlatego domyślnie widać ją **tylko na samym serwerze**. Nie ustawiaj `GAZETKI_BIND=0.0.0.0` na serwerze z publicznym adresem. Do wyboru:
+
+- **VPN, np. Tailscale (zalecane)**: zainstaluj Tailscale na serwerze i telefonie, potem na serwerze `tailscale serve --bg 8000`. Strona działa po HTTPS tylko na Twoich urządzeniach; jej adres wpisz do `GAZETKI_ADRES`.
+- **Reverse proxy z HTTPS** (Caddy, nginx) kierujący na `127.0.0.1:8000`, z domeną w `GAZETKI_ADRES` i długim, losowym `GAZETKI_HASLO`. Aplikacja nie ogranicza liczby prób hasła, a bez HTTPS hasło idzie otwartym tekstem.
+- **Tylko sieć domowa** (Raspberry Pi za routerem): `GAZETKI_BIND` = adres w sieci domowej, np. `192.168.1.20`, i najlepiej też hasło.
+
+### Bez Dockera
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate      # Python 3.12 lub 3.13
+pip install -r requirements.txt -r requirements-ocr-linux.txt
+python -m extractor.ocr_rapidocr                   # pobiera brakujący model (8 MB) i sprawdza OCR
+python -m cli.main serwer 8000 --lokalnie
+```
+Codzienne pobieranie: `crontab -e` i linia `30 7 * * * cd /sciezka/do/projektu && .venv/bin/python -m cli.main sync >> data/sync.log 2>&1`. Komenda `automat` i powiadomienia na ekranie działają tylko na macOS; na serwerze zostają powiadomienia na telefon i e-mail (`powiadomienia`).
+
+### Jak dobrze czyta OCR na Linuksie
+
+Silnik wybiera zmienna `GAZETKI_OCR`: `auto` (domyślnie: Vision na macOS, RapidOCR gdzie indziej), `vision` albo `rapidocr`. Każdy wynik w `data/leaflets/` pamięta swój silnik. Gotowe wyniki Vision są używane wszędzie, więc katalog `data/` można skopiować z Maca na serwer bez ponownego OCR.
+
+Pomiar na gazetkach z grudnia 2026: te same strony i ten sam parser, porównanie z ofertami z Apple Vision. „Zgodne” to ta sama nazwa (w przybliżeniu) i ta sama cena.
+
+| Silnik (24 strony, 98 ofert, 6 sklepów) | Zgodne | Inna cena | Brak oferty | Polskie znaki w nazwach | Czas na stronę | Pamięć |
+|---|---|---|---|---|---|---|
+| **RapidOCR, dwa modele (używany)** | **89%** | **2** | **9** | **94%** | **1,2 s** | **1,4 GB** |
+| RapidOCR, sam PP-OCRv6 small | 77% | 7 | 16 | 96% | 1,8 s | 4,2 GB |
+| RapidOCR, sam PP-OCRv5 latin | 84% | 1 | 15 | 55% | 1,7 s | 3,9 GB |
+| Tesseract 5.5 (pol+eng, najlepszy z 5 wariantów) | 19% | 6 | 73 | za mało nazw | 6,2 s | 0,6 GB |
+
+Pierwszy wiersz jest trochę za dobry, bo reguły łączenia obu modeli powstały między innymi na tych stronach. Pojedyncze modele mierzono bez dopasowania ramek do parsera i bez oszczędzania pamięci. Czas i pamięć są z Maca z Apple Silicon; Vision potrzebuje tam 0,1 s na stronę. Na Raspberry Pi nie mierzono: będzie wyraźnie wolniej, ale każda strona jest czytana tylko raz. Tesseract nie radzi sobie z dużymi cenami z groszami w indeksie górnym, dlatego go nie ma w aplikacji.
+
+Wybrany silnik na wszystkich 412 stronach z OCR:
+
+| Sklep | Oferty z Vision | Zgodne | Inna cena | Brak oferty | Dodatkowe |
+|---|---|---|---|---|---|
+| Biedronka | 107 | 90% | 1 | 10 | 3 |
+| Lidl | 278 | 97% | 0 | 7 | 15 |
+| Aldi | 186 | 85% | 5 | 22 | 17 |
+| Stokrotka | 196 | 95% | 1 | 9 | 15 |
+| POLOmarket | 228 | 89% | 7 | 18 | 68 |
+| Żabka | 130 | 81% | 4 | 21 | 57 |
+| **Razem** | **1125** | **91%** | **18** | **87** | **175** |
+
+Vision też się myli, więc niezgodność nie znaczy, że błąd zrobił RapidOCR. Na 36 stronach, na których nie dobierano reguł, wszystkie niezgodne oferty zostały porównane z obrazkiem:
+
+| 36 stron kontrolnych | Oferty | Poprawne | Zła cena | Zła nazwa | Pominięte (ma je drugi silnik) |
+|---|---|---|---|---|---|
+| RapidOCR | 166 | 165 | 1 | 0 | 13 |
+| Apple Vision | 164 | 161 | 2 | 1 | 16 |
+
+Ofert zgodnych (147) nie sprawdzano, więc wspólnych błędów obu silników tu nie widać, a próba jest mała. Wniosek: na Linuksie jakość jest zbliżona do Maca.
 
 ---
 
@@ -268,7 +346,8 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 ├── extractor/             # Silnik parsowania i normalizacji ofert
 │   ├── normalizer.py      # Wykrywanie cen, gramatur, kategorii, warunków
 │   ├── variants.py        # Zwykły produkt czy wariant (bez laktozy, 3,2%, smakowe), „Twój wariant”
-│   ├── ocr.py             # Darmowy OCR stron (Apple Vision, macOS)
+│   ├── ocr.py             # Darmowy OCR stron: wybór silnika, Apple Vision (macOS), cache wyników
+│   ├── ocr_rapidocr.py    # OCR poza macOS (RapidOCR)
 │   ├── leaflet_parser.py  # Z tekstu OCR → produkty, ceny, warunki promocji
 │   ├── price_facts.py     # Gramatura, ceny jednostkowe i regularne z opisu — do sprawdzania ceny
 │   ├── leaflet_dates.py   # Daty ważności strony, działu i kafelka
@@ -281,7 +360,7 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 │   ├── base.py            # Interfejs BaseScraper
 │   ├── common.py          # HTTP, pobieranie stron, OCR → oferty
 │   ├── printed_dates.py   # Co przyjąć, gdy gazetka nie podaje końca ważności
-│   ├── pdf_pages.py       # Strony z PDF → obrazy (Quartz, macOS)
+│   ├── pdf_pages.py       # Strony z PDF → obrazy (Quartz na macOS, pypdfium2 na Linuksie)
 │   ├── carry_over.py      # Które poprzednie oferty zostają, gdy sync jest niepełny
 │   ├── biedronka.py       # Biedronka
 │   ├── lidl.py            # Lidl
@@ -293,6 +372,7 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 │   ├── polomarket.py      # POLOmarket
 │   ├── snapshot.py        # Dane z pliku JSON (testy)
 │   └── manager.py         # Synchronizacja: podmiana ofert sklepu w bazie
+├── deploy/                # Mac mini (launchd), codzienny sync na serwerze
 ├── data/                  # Baza SQLite i pobrane strony gazetek (poza gitem)
 └── tests/                 # Testy (dane przykładowe w tests/fixtures/snapshots)
 ```
