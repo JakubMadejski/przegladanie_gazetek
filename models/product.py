@@ -1,7 +1,18 @@
 from datetime import date
 from typing import Dict, List, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, computed_field, field_validator
+from .conditions import is_app_condition, points_cost
 from .store import StoreName
+
+
+class AppOffer(BaseModel):
+    """Cena tylko z aplikacją lub kartą, której klient nie ma, albo za punkty: pokazujemy ją, ale nigdy nie wybieramy."""
+    store: StoreName
+    app: str                                # "Moja Biedronka"
+    name: str                               # nazwa oferty z gazetki
+    price: Optional[float] = None           # None: promocja na grupę produktów, np. "2+2 gratis"
+    instead_of: Optional[float] = None      # ile klient zapłaci bez aplikacji
+    text: str                               # "Z aplikacją Moja Biedronka: 1,99 zł zamiast 3,49 zł"
 
 
 class ProductDeal(BaseModel):
@@ -28,6 +39,20 @@ class ProductDeal(BaseModel):
     pack_count: Optional[int] = Field(default=None, description="Ile sztuk jest w opakowaniu (jajka, rolki, 6-pak); None = nie wiadomo")
     source_box: Optional[str] = Field(default=None, description="Miejsce oferty na stronie gazetki: 'x,y,w,h' (ułamki)")
     history_note: Optional[str] = Field(default=None, description="Z historii cen: 'od 24.12 taniej: 1,99 zł' (nie zapisywane)")
+    app_offers: List[AppOffer] = Field(default_factory=list, description="Niższa cena z aplikacją, której klient nie ma, "
+                                                                         "albo za punkty (nie zapisywane)")
+    without_app: bool = Field(default=False, description="Cena regularna, bo promocja jest tylko z aplikacją, której "
+                                                         "klient nie ma (nie zapisywane)")
+
+    @computed_field(description="Cena wymaga aplikacji lub karty sklepu")
+    @property
+    def needs_app(self) -> bool:
+        return is_app_condition(self.conditions)
+
+    @computed_field(description="Cena wymaga zebranych punktów, np. za 20 Płatków")
+    @property
+    def needs_points(self) -> bool:
+        return points_cost(self.conditions) is not None
 
 
 class GroupOffer(BaseModel):
@@ -41,6 +66,16 @@ class GroupOffer(BaseModel):
     valid_from: Optional[date] = None
     valid_to: Optional[date] = None
     page_number: Optional[int] = None
+
+    @computed_field(description="Promocja wymaga aplikacji lub karty sklepu")
+    @property
+    def needs_app(self) -> bool:
+        return is_app_condition(self.conditions)
+
+    @computed_field(description="Cena wymaga zebranych punktów, np. za 20 Płatków")
+    @property
+    def needs_points(self) -> bool:
+        return points_cost(self.conditions) is not None
 
 
 class BasketItemRequest(BaseModel):
@@ -101,6 +136,7 @@ class ItemPlan(BaseModel):
     group_offers: List[GroupOffer] = Field(default_factory=list)  # "wszystkie X: 2+1 gratis" pasujące do pozycji
     corrected_query: Optional[str] = None  # hasło po poprawieniu literówki: "kruczak" → "kurczak"
     preference_note: Optional[str] = None  # "Twojego wariantu (Lavazza) nie ma w promocji"
+    app_offers: List[AppOffer] = Field(default_factory=list)  # taniej z aplikacją, której klient nie ma, albo za punkty
 
 
 class StoreTrip(BaseModel):
@@ -118,12 +154,21 @@ class SkippedStore(BaseModel):
     items: List[str]
 
 
+class AppSaving(BaseModel):
+    """O ile tańszy byłby cały plan z aplikacją (kartą) sklepu, której klient nie ma."""
+    store: StoreName
+    app: str
+    saving: float
+    text: str                               # "Aplikacja Lidl Plus obniżyłaby ten plan o 12,40 zł."
+
+
 class UserSettings(BaseModel):
     """Ustawienia klienta: w których sklepach robi zakupy i ile musi zyskać, by iść do kolejnego."""
     my_stores: List[StoreName] = Field(default_factory=list)       # pusto = wszystkie sklepy
     regular_stores: List[StoreName] = Field(default_factory=list)  # sklepy, do których i tak chodzi
     trip_value: float = Field(3.0, ge=0, le=100)                   # min. oszczędność warta osobnej wizyty (zł)
     preferences: Dict[str, str] = Field(default_factory=dict)      # "gdy piszę mleko, chodzi mi o 3,2% bez laktozy"
+    no_app_stores: List[StoreName] = Field(default_factory=list)   # sklepy, których aplikacji ani karty klient nie ma
 
     @field_validator("preferences")
     @classmethod
@@ -146,6 +191,7 @@ class CustomerBasketComparison(BaseModel):
     trips: List[StoreTrip] = Field(default_factory=list)     # sklepy do odwiedzenia
     not_on_promo: List[str] = Field(default_factory=list)    # pozycje bez promocji (kup gdziekolwiek)
     skipped_stores: List[SkippedStore] = Field(default_factory=list)
+    app_savings: List[AppSaving] = Field(default_factory=list)  # ile dałyby aplikacje, których klient nie ma
     promo_total: float = 0.0
     savings_vs_regular: float = 0.0
     regular_known: int = 0                                   # dla ilu pozycji z planu gazetka podaje cenę regularną
@@ -171,5 +217,6 @@ class WatchStatus(BaseModel):
     deals: List[ProductDeal] = Field(default_factory=list)          # od najtańszej
     new_ids: List[str] = Field(default_factory=list)                # oferty, które doszły przy ostatnim sync
     group_offers: List[GroupOffer] = Field(default_factory=list)
+    app_offers: List[AppOffer] = Field(default_factory=list)        # tylko z aplikacją, której klient nie ma, albo za punkty
     error: Optional[str] = None                                     # nie udało się sprawdzić tej pozycji
     above_max: int = 0                                              # ile promocji jest, ale powyżej max_price
