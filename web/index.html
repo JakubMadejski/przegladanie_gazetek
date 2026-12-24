@@ -12,7 +12,7 @@
       --surface-2: #fafaf7;
       --ink: #15181c;
       --ink-2: #464c54;
-      --ink-3: #7c828a;
+      --ink-3: #646a72;
       --line: #e5e4de;
       --line-2: #efeee9;
       --brand: #0a7a4a;
@@ -30,6 +30,7 @@
       --shadow-lg: 0 10px 30px rgba(20, 22, 26, .10), 0 2px 6px rgba(20, 22, 26, .05);
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }   /* także tam, gdzie klasa ustawia display: flex */
     html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
@@ -114,7 +115,8 @@
 
     /* ---------- Results ---------- */
     main { flex: 1; }
-    #results { padding: 28px 0 56px; }
+    #results { padding: 28px 0 56px; scroll-margin-top: 44px; }
+    #resultsInner:focus, .daybar:focus { outline: none; }
     .results-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
     .results-head h2 { margin: 0; font-size: 22px; letter-spacing: -.015em; font-weight: 720; }
     .results-head p { margin: 3px 0 0; color: var(--ink-3); font-size: 14px; }
@@ -240,7 +242,7 @@
     details.other-kinds { display: block; margin-top: 18px; }
     details.other-kinds > .card { margin-top: 10px; }
     details.all-offers > .card { margin-top: 10px; }
-    .hide-btn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; color: #a3a29c; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+    .hide-btn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; color: var(--ink-3); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
     .hide-btn:hover { color: #9a1c1c; }
     .leaf-btn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; color: var(--info); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
     .leaf-btn:hover { color: var(--brand-ink); }
@@ -291,7 +293,7 @@
     .tick .tl { font-weight: 650; font-size: 16px; }
     .tick .tp { grid-column: 2; font-size: 13px; color: var(--ink-3); }
     .tick .tr { grid-row: 1 / span 2; grid-column: 3; font-weight: 700; text-align: right; }
-    .tick.done .tl, .tick.done .tp, .tick.done .tr { text-decoration: line-through; color: #b3b2ac; }
+    .tick.done .tl, .tick.done .tp, .tick.done .tr { text-decoration: line-through; color: var(--ink-3); }
     .tick .tn { color: #a1261a; font-weight: 600; }
     details.hidden-list { margin-top: 18px; }
     details.hidden-list .row .conds { color: var(--ink-3); }
@@ -305,6 +307,10 @@
     .watch .w-head .sub b { color: var(--ink); }
     .watch .w-title { flex: 1; min-width: 0; }
     .watch.off .w-head h3 { color: var(--ink-2); }
+    .watch .w-head h3 { overflow-wrap: anywhere; }
+    .watch .w-error { padding: 0 16px 14px; font-size: 13.5px; color: #a1261a; margin: 0; }
+    .form-error { margin: 8px 4px 0; font-size: 13.5px; color: #a1261a; }
+    .form-error:empty { margin: 0; }
     .watch .w-empty { padding: 0 16px 14px; font-size: 13.5px; color: var(--ink-3); margin: 0; }
     .watch .group-offers { padding: 0 16px 14px; margin: 0; }
     .watch .rows + .group-offers, .watch .w-empty + .group-offers { border-top: 1px solid var(--line-2); padding-top: 12px; }
@@ -327,7 +333,7 @@
     .matrix thead th button { border: 0; background: none; padding: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 6px; }
     .matrix thead th.sel { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
     .matrix td.best { color: var(--ink); font-weight: 700; }
-    .matrix td.miss { color: #b4b3ad; }
+    .matrix td.miss { color: var(--ink-3); }
     .matrix td .m { font-size: 10px; vertical-align: super; color: var(--info); margin-left: 2px; }
     .matrix tfoot td { font-weight: 720; border-bottom: 0; background: var(--surface-2); }
     .matrix tfoot td:first-child { background: var(--surface-2); }
@@ -343,6 +349,14 @@
     .detail-row .pname { font-weight: 600; }
     .detail-row .conds { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
     .detail-row.missing .pname { color: var(--ink-3); font-weight: 500; font-style: italic; }
+
+    /* ---------- Komunikat na dole ekranu ---------- */
+    .toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; width: max-content; max-width: min(560px, calc(100vw - 24px));
+             display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; background: #22262b; color: #fff; font-size: 14px; line-height: 1.4; box-shadow: var(--shadow-lg); }
+    .toast span { overflow-wrap: anywhere; }
+    .toast button { border: 0; background: none; color: #9be3bf; font-weight: 700; padding: 4px 2px; white-space: nowrap; }
+    .toast button:focus-visible { outline-color: #fff; }
+    .leaflet-missing { margin: 0; padding: 36px 24px; font-size: 14px; color: var(--ink-2); }
 
     /* ---------- States ---------- */
     .empty { text-align: center; padding: 44px 20px; }
@@ -367,7 +381,8 @@
       .wrap { padding: 0 14px; }
       .hero { padding-top: 28px; }
       .freshness .long { display: none; }
-      #settingsBtnText { display: none; }
+      /* sama ikona, ale czytnik ekranu nadal czyta nazwę przycisku */
+      #settingsBtnText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
       .logo small { display: none; }
       .field { flex-direction: column; }
       .btn { width: 100%; }
@@ -382,6 +397,14 @@
       .tab { flex: 1 1 0; justify-content: center; padding: 9px 4px; font-size: 13px; gap: 5px; white-space: nowrap; min-width: 0; }
       .tab svg { display: none; }
       .tab .count .long { display: none; }
+    }
+    @media (max-width: 360px) {
+      .topbar .wrap { gap: 8px; padding: 0 10px; }
+      .topbar-right { gap: 6px; }
+      .logo { font-size: 15.5px; gap: 7px; }
+      .freshness { padding: 5px 8px; }
+      .tab { flex: 1 1 auto; padding: 9px 2px; font-size: 12px; gap: 3px; }
+      .tab .count { min-width: 17px; height: 17px; padding: 0 4px; font-size: 10.5px; }
     }
   </style>
 </head>
@@ -432,7 +455,7 @@
               <div class="input-wrap">
                 <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 <label for="searchInput" class="visually-hidden">Nazwa produktu</label>
-                <input id="searchInput" class="input" type="search" placeholder="np. masło, Żubrówka, kawa ziarnista…"
+                <input id="searchInput" class="input" type="search" maxlength="120" placeholder="np. masło, Żubrówka, kawa ziarnista…"
                        role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list" enterkeyhint="search">
                 <div id="suggest" class="suggest" role="listbox" hidden></div>
               </div>
@@ -454,7 +477,7 @@
           <div id="view-basket" role="tabpanel" aria-labelledby="tab-basket" hidden>
             <form id="basketForm">
               <label for="basketInput" class="visually-hidden">Lista zakupów</label>
-              <textarea id="basketInput" class="textarea" placeholder="Wpisz produkty po przecinku lub w osobnych liniach, np.&#10;2x masło, mleko, 1 kg kurczaka, kawa ziarnista, banany"></textarea>
+              <textarea id="basketInput" class="textarea" maxlength="5000" placeholder="Wpisz produkty po przecinku lub w osobnych liniach, np.&#10;2x masło, mleko, 1 kg kurczaka, kawa ziarnista, banany"></textarea>
               <div class="basket-actions">
                 <span class="hint">Ilości: <b>2x masło</b>, <b>1 kg kurczaka</b> · <kbd>⌘</kbd>+<kbd>Enter</kbd> pokazuje plan</span>
                 <button class="btn" type="submit" id="basketBtn">Gdzie co kupić?</button>
@@ -472,11 +495,12 @@
           <div id="view-watch" role="tabpanel" aria-labelledby="tab-watch" hidden>
             <form class="watch-form" id="watchForm" autocomplete="off">
               <label for="watchInput" class="visually-hidden">Produkt do obserwowania</label>
-              <input id="watchInput" class="input" type="text" placeholder="np. kawa Lavazza, karp, Pepsi" enterkeyhint="done">
+              <input id="watchInput" class="input" type="text" maxlength="120" placeholder="np. kawa Lavazza, karp, Pepsi" enterkeyhint="done">
               <label for="watchMax" class="visually-hidden">Maksymalna cena</label>
-              <input id="watchMax" class="input" type="text" inputmode="decimal" placeholder="do … zł">
+              <input id="watchMax" class="input" type="text" inputmode="decimal" placeholder="do … zł" aria-describedby="watchError">
               <button class="btn" type="submit">Obserwuj</button>
             </form>
+            <p class="form-error" id="watchError" role="alert"></p>
             <div class="examples">
               <span class="hint">Pokażemy, gdzie produkt jest teraz w promocji, a po każdej aktualizacji gazetek oznaczymy nowe oferty. Limit ceny jest opcjonalny (dla towaru na wagę — za kg).</span>
             </div>
@@ -487,14 +511,17 @@
       </div>
     </section>
 
-    <section id="results" aria-live="polite">
-      <div class="wrap" id="resultsInner"></div>
+    <section id="results" aria-label="Wyniki">
+      <div class="wrap" id="resultsInner" tabindex="-1"></div>
     </section>
+    <!-- Czytnik ekranu dostaje jedno zdanie, a nie całą listę wyników po każdej zmianie -->
+    <p id="srStatus" class="visually-hidden" role="status"></p>
+    <div id="toast" class="toast" hidden></div>
   </main>
 
   <dialog class="leaflet" id="leafletDialog" aria-labelledby="leafletTitle">
     <div class="lhead"><b id="leafletTitle"></b><button type="button" id="leafletClose" aria-label="Zamknij">✕</button></div>
-    <div class="lbody"><img id="leafletImg" alt="Fragment gazetki z ofertą"></div>
+    <div class="lbody"><img id="leafletImg" alt="Fragment gazetki z ofertą"><p class="leaflet-missing" id="leafletMissing" hidden>Nie udało się pokazać tej strony gazetki. Mogła zniknąć po aktualizacji gazetek — cenę sprawdź w sklepie albo w aplikacji sieci.</p></div>
     <div class="lfoot"><span id="leafletInfo"></span><a id="leafletFull" target="_blank" rel="noopener">Cała strona gazetki ↗</a></div>
   </dialog>
 
@@ -547,6 +574,87 @@
       if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
       return many;
     };
+
+    // ---------- Rozmowa z serwerem ----------
+    // Każde żądanie ma limit czasu, a błąd — komunikat, który można pokazać klientowi
+    async function server(path, opts = {}, seconds = 15) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), seconds * 1000);
+      try {
+        const res = await fetch(API_BASE + path, { ...opts, signal: ctl.signal });
+        const text = await res.text();   // limit czasu obejmuje też treść odpowiedzi
+        return { ok: res.ok, status: res.status, json: async () => JSON.parse(text) };
+      } catch (e) {
+        throw new Error(ctl.signal.aborted ? `Serwer nie odpowiada od ${seconds} s. Może właśnie pobiera gazetki — spróbuj za chwilę.`
+          : location.protocol === 'file:' ? `Otwórz stronę z serwera: ${API_BASE}`
+          : 'Brak połączenia z serwerem. Sprawdź, czy program działa i czy jesteś w tej samej sieci Wi-Fi.');
+      } finally { clearTimeout(timer); }
+    }
+    async function serverJson(path, opts, seconds) {
+      const res = await server(path, opts, seconds);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data === null) {
+        const msg = typeof data?.detail === 'string' ? data.detail : `Serwer zgłosił błąd (${res.status}). Spróbuj ponownie.`;
+        throw Object.assign(new Error(msg), { status: res.status });
+      }
+      return data;
+    }
+    const withJson = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+    // ---------- Komunikaty ----------
+    let announceTimer = null;
+    function announce(text) {
+      clearTimeout(announceTimer);
+      $('srStatus').textContent = '';   // bez tego powtórzony komunikat nie zostałby przeczytany
+      announceTimer = setTimeout(() => { $('srStatus').textContent = text; }, 80);
+    }
+    let toastTimer = null;
+    function toast(text, action, onAction) {
+      const box = $('toast');
+      box.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
+      box.hidden = false;
+      const close = () => { clearTimeout(toastTimer); box.hidden = true; };
+      const arm = () => { clearTimeout(toastTimer); toastTimer = setTimeout(close, 10000); };
+      if (action) box.querySelector('button').onclick = () => { close(); onAction(); };
+      // Nie znika, gdy ktoś właśnie po niego sięga
+      box.onmouseenter = box.onfocusin = () => clearTimeout(toastTimer);
+      box.onmouseleave = box.onfocusout = arm;
+      arm();
+      announce(action ? `${text} Przycisk „${action}” jest na dole strony.` : text);
+    }
+
+    // ---------- Podmiana treści bez gubienia fokusu ----------
+    // Po przerysowaniu fokus wraca na ten sam przycisk (także po chwili ze szkieletem ładowania)
+    const lostFocus = new WeakMap();
+    function focusKey(root) {
+      const a = document.activeElement;
+      if (!a || a === root || !root.contains(a)) return null;
+      const sel = a.id ? `#${CSS.escape(a.id)}` : a.tagName.toLowerCase()
+        + [...a.attributes].filter(x => x.name.startsWith('data-')).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('');
+      return { sel, i: [...root.querySelectorAll(sel)].indexOf(a) };
+    }
+    function swap(root, html) {
+      const a = document.activeElement;
+      const key = focusKey(root) || (!a || a === document.body || a === root ? lostFocus.get(root) : null);
+      root.innerHTML = html;
+      lostFocus.delete(root);
+      if (!key) return;
+      const same = root.querySelectorAll(key.sel);
+      const el = same[key.i] || same[same.length - 1];
+      if (el && !el.disabled) { el.focus({ preventScroll: true }); return; }
+      lostFocus.set(root, key);
+      root.tabIndex = -1;
+      root.focus({ preventScroll: true });
+    }
+
+    // Na telefonie wyniki zaczynają się pod ekranem: po wyszukaniu przewijamy do nich
+    function showResults() {
+      if (matchMedia('(pointer: coarse)').matches && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) document.activeElement.blur();   // chowa klawiaturę
+      const top = $('results').getBoundingClientRect().top;
+      if (top >= 0 && top < innerHeight * 0.6) return;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      $('results').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    }
 
     const STORE_COLORS = {
       'Biedronka': '#e30613', 'Lidl': '#0050aa', 'Auchan': '#5aa02c', 'Żabka': '#00653a',
@@ -620,6 +728,11 @@
       stores: [],          // z /api/stats
       search: null,        // { data, query }
       basket: null,        // ostatnia odpowiedź /api/basket
+      searchQ: null,       // ostatnio szukane hasło i lista, dla której liczono plan (tekst w polu może być już inny)
+      basketQ: null,
+      searchKey: null,     // dla jakiego dnia i ustawień są wyniki (viewKey); inny klucz = wyniki nieaktualne
+      basketKey: null,
+      rev: 0,              // rośnie po zmianie ustawień i ukryciu oferty
       sort: 'price',
       onlyStores: null,    // Set nazw sklepów lub null (=wszystkie)
       noApp: false,
@@ -633,6 +746,8 @@
       savedId: null,       // zapisana lista, z której pochodzi tekst w polu
       days: [],            // z /api/days
       settings: { my_stores: [], regular_stores: [], trip_value: 3 },  // /api/settings
+      settingsLoaded: false,  // dopóki false, powyższe to tylko wartości domyślne — nie wolno ich zapisać
+      statsLoaded: false,
       allStores: false,    // wyszukiwarka: pokaż też sklepy spoza "moich"
     };
 
@@ -640,18 +755,21 @@
     const isoToday = () => { const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); };
     const shopDay = () => state.day || state.defaultDay || isoToday();
     const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
-    const dayInfo = () => state.days.find(d => d.date === shopDay());
+    // Dzień, dla którego policzono rysowane właśnie wyniki (wybrany w pasku może być już inny)
+    let viewDay = null;
+    const viewKey = () => `${shopDay()}|${state.rev}`;
+    const dayInfo = (day = shopDay()) => state.days.find(d => d.date === day);
     // "dziś", "jutro", "w śr. 23.12" — do zdań w wynikach
-    const whenText = () => {
-      const diff = dayDiff(shopDay(), isoToday());
+    const whenText = (day = viewDay || shopDay()) => {
+      const diff = dayDiff(day, isoToday());
       if (diff === 0) return 'dziś';
       if (diff === 1) return 'jutro';
-      const info = dayInfo();
-      return 'w ' + (info ? info.label : fmtDate(shopDay()));
+      const info = dayInfo(day);
+      return 'w ' + (info ? info.label : fmtDate(day));
     };
     // "ostatni dzień" / "do jutra" / "od czw." — kiedy promocja obowiązuje względem dnia zakupów
     function validityPill(d) {
-      const day = shopDay();
+      const day = viewDay || shopDay();
       if (d.valid_to) {
         const left = dayDiff(d.valid_to, day);
         if (left === 0) return `<span class="pill ends" title="Promocja ważna do ${fmtDate(d.valid_to)}">⏳ ostatni dzień</span>`;
@@ -669,9 +787,7 @@
     }
     async function loadDays() {
       try {
-        const res = await fetch(`${API_BASE}/api/days`);
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await serverJson('/api/days', {}, 6);
         state.days = data.days || [];
         state.defaultDay = data.default_day || null;
         state.defaultReason = data.default_reason || null;
@@ -685,12 +801,12 @@
       $('dayWhy').hidden = bar.hidden || !state.defaultReason || shopDay() !== state.defaultDay;
       $('dayWhy').textContent = `${state.defaultReason} — pokazujemy ${dayInfo()?.label || fmtDate(shopDay())}.`;
       const cur = shopDay();
-      bar.innerHTML = `<span class="label">Kiedy kupujesz?</span>` + state.days.map((d, i) => {
+      swap(bar, `<span class="label">Kiedy kupujesz?</span>` + state.days.map((d, i) => {
         const name = i === 0 ? 'Dziś' : i === 1 ? 'Jutro' : d.label.split(' ')[0];
         const sub = d.closed ? (d.open_stores.length ? 'tylko Żabka' : 'zamknięte') : fmtDate(d.date);
         const title = d.closed ? `${d.label}: ${d.closed} — większość sklepów zamknięta` : `${d.label}: ${d.deals_count} promocji`;
         return `<button type="button" class="day ${d.closed ? 'closed' : ''}" data-day="${d.date}" aria-pressed="${d.date === cur}" title="${esc(title)}">${esc(name)}<small>${esc(sub)}</small></button>`;
-      }).join('');
+      }).join(''));
       // Na telefonie pasek się przewija: wybrany dzień ma być widoczny
       const sel = bar.querySelector('[aria-pressed="true"]');
       if (sel) bar.scrollLeft = Math.max(bar.scrollLeft, sel.offsetLeft + sel.offsetWidth + 8 - bar.offsetLeft - bar.clientWidth);
@@ -700,17 +816,18 @@
       if (!b) return;
       state.day = b.dataset.day === (state.defaultDay || isoToday()) ? null : b.dataset.day;
       drawDays();
-      if (state.mode === 'search' && state.search) runSearch();
-      else if (state.mode === 'basket' && state.basket) runBasket();
+      // Drugą zakładkę odświeży refreshStale(), gdy klient na nią przejdzie
+      const typed = input.value.trim();
+      if (state.mode === 'search' && state.searchQ) runSearch({ q: typed.length > 1 ? typed : state.searchQ, scroll: false });
+      else if (state.mode === 'basket' && state.basketQ) runBasket({ q: listText() || state.basketQ, scroll: false });
     });
 
     // ---------- Init: stats & freshness ----------
     async function loadStats() {
       try {
-        const res = await fetch(`${API_BASE}/api/stats`);
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await serverJson('/api/stats');
         state.stores = data.stores || [];
+        state.statsLoaded = true;
         const names = state.stores.map(s => s.name);
         $('lead').textContent = `Sprawdź cenę produktu albo wklej listę zakupów — podpowiemy, co i gdzie kupić w promocji (${data.deals_count} ofert z gazetek ${names.length} ${plural(names.length, "sieci", "sieci", "sieci")}).`;
         $('footerStores').textContent = names.join(' · ');
@@ -719,7 +836,7 @@
         const tos = state.stores.map(s => s.valid_to).filter(Boolean).sort();
         if (tos.length) {
           const from = froms[0], to = tos[tos.length - 1];
-          const today = new Date().toISOString().slice(0, 10);
+          const today = isoToday();
           const stale = to < today;
           const pill = $('freshness');
           pill.hidden = false;
@@ -739,24 +856,52 @@
     // ---------- Tabs ----------
     function setMode(mode, { focus = false } = {}) {
       state.mode = mode;
-      for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.mode === mode));
+      for (const t of document.querySelectorAll('.tab')) {
+        t.setAttribute('aria-selected', String(t.dataset.mode === mode));
+        t.tabIndex = t.dataset.mode === mode ? 0 : -1;   // między zakładkami przechodzi się strzałkami
+      }
       $('view-search').hidden = mode !== 'search';
       $('view-basket').hidden = mode !== 'basket';
       $('view-watch').hidden = mode !== 'watch';
       drawDays();
       hideSuggest();
-      $('resultsInner').innerHTML = state.html[mode] || '';
+      $('resultsInner').style.minHeight = '';
+      swap($('resultsInner'), state.html[mode] || '');
       if (mode === 'watch') drawWatch();
       if (focus) ({ search: $('searchInput'), basket: $('basketInput'), watch: $('watchInput') })[mode].focus();
     }
-    document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
-      setMode(t.dataset.mode, { focus: true });
-      if (t.dataset.mode === 'watch') pushUrl({ obserwowane: '1' });
-    }));
+    function selectTab(mode, opts) {
+      setMode(mode, opts);
+      pushUrl(mode === 'watch' ? { obserwowane: '1' } : mode === 'basket' ? { lista: state.basketQ || '' } : state.searchQ ? { q: state.searchQ } : {});
+      refreshStale();
+    }
+    // Wyniki w tej zakładce policzono dla innego dnia albo innych ustawień: licz jeszcze raz
+    function refreshStale() {
+      if (state.mode === 'search' && state.searchQ && state.searchKey !== viewKey()) runSearch({ q: state.searchQ, push: false });
+      if (state.mode === 'basket' && state.basketQ && state.basketKey !== viewKey()) runBasket({ q: state.basketQ, push: false });
+    }
+    document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => selectTab(t.dataset.mode, { focus: true })));
+    document.querySelector('.tabs').addEventListener('keydown', (e) => {
+      const tabs = [...document.querySelectorAll('.tab')], i = tabs.indexOf(e.target.closest('.tab'));
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (i < 0 || to === undefined) return;
+      e.preventDefault();
+      const next = tabs[(to + tabs.length) % tabs.length];
+      selectTab(next.dataset.mode);
+      next.focus();
+    });
 
-    function setResults(mode, html) {
+    function setResults(mode, html, { loading = false } = {}) {
       state.html[mode] = html;
-      if (state.mode === mode) $('resultsInner').innerHTML = html;
+      if (state.mode !== mode) return;
+      // Szkielet jest niższy niż wyniki: bez minimalnej wysokości strona by podskoczyła
+      const box = $('resultsInner');
+      box.style.minHeight = loading ? `${Math.max(box.offsetHeight, innerHeight)}px` : '';
+      swap(box, html);
+    }
+    function showError(mode, msg) {
+      setResults(mode, errorBox(msg, mode));
+      announce(msg);
     }
 
     function updateListCount() {
@@ -785,28 +930,47 @@
       url.search = new URLSearchParams(params).toString();
       if (url.href !== location.href) history.pushState(params, '', url);
     }
+    // Strona główna albo pusta lista: poprzednie wyniki nie mogą zostać na ekranie
+    function resetSearch() {
+      searchSeq++;
+      state.search = state.searchQ = null;
+      state.html.search = input.value = '';
+    }
+    function resetBasket() {
+      basketSeq++;
+      state.basket = state.basketQ = null;
+      state.html.basket = '';
+      $('basketBtn').disabled = false;
+    }
     async function runFromUrl() {
       const shared = new URLSearchParams(location.search).get('zakupy');
       if (shared) { runShoppingList(shared); return; }
-      await daysReady;   // domyślny dzień zakupów zna serwer
       const p = new URLSearchParams(location.search);
+      if (!state.days.length && (p.get('q') || p.get('lista'))) swap($('resultsInner'), skeleton(3));
+      await daysReady;   // domyślny dzień zakupów zna serwer
       document.body.classList.remove('shopping');
       const dz = p.get('dzien');
-      state.day = dz && /^\d{4}-\d{2}-\d{2}$/.test(dz) && dz >= isoToday() && dz !== (state.defaultDay || isoToday()) ? dz : null;
+      if (p.get('obserwowane') === null) state.day = dz && /^\d{4}-\d{2}-\d{2}$/.test(dz) && dz >= isoToday() && dz !== (state.defaultDay || isoToday()) ? dz : null;
       drawDays();
       if (p.get('lista')) {
         if (p.get('lista') !== $('basketInput').value.trim()) state.savedId = null;
         $('basketInput').value = p.get('lista');
         updateListCount();
         setMode('basket');
-        runBasket({ push: false });
+        if (state.basket && state.basketQ === p.get('lista').trim()) refreshStale();   // Wstecz: plan jest już policzony
+        else runBasket({ push: false });
+      } else if (p.has('lista')) {
+        resetBasket();
+        setMode('basket');
       } else if (p.get('obserwowane') !== null) {
         setMode('watch');
       } else if (p.get('q')) {
         $('searchInput').value = p.get('q');
         setMode('search');
-        runSearch({ push: false });
+        if (state.search && state.searchQ === p.get('q').trim()) refreshStale();
+        else runSearch({ push: false });
       } else {
+        resetSearch();
         setMode('search');
       }
     }
@@ -841,8 +1005,7 @@
     async function fetchSuggest(q) {
       const seq = ++suggestSeq;
       try {
-        const res = await fetch(`${API_BASE}/api/suggestions?q=${encodeURIComponent(q)}`);
-        const data = await res.json();
+        const data = await serverJson(`/api/suggestions?q=${encodeURIComponent(q)}`, {}, 5);
         if (seq !== suggestSeq || input.value.trim() !== q) return; // przestarzała odpowiedź
         // Grupujemy ten sam produkt z różnych sklepów w jedną podpowiedź
         const byName = new Map();
@@ -909,27 +1072,42 @@
       input.value = b.dataset.q; setMode('search'); runSearch();
     }));
 
+    // Dzień do wysłania: gdy pasek dni się nie wczytał, domyślny dzień wybierze serwer
+    const askDay = () => state.day || state.defaultDay || null;
     let searchSeq = 0;
-    async function runSearch({ push = true } = {}) {
+    async function runSearch({ push = true, scroll = push, q = input.value.trim() } = {}) {
       hideSuggest();
-      const q = input.value.trim();
       if (q.length < 2) { input.focus(); return; }
       if (push) pushUrl({ q });
       const seq = ++searchSeq;
-      if (state.search && state.search.query !== q) state.allStores = false;
-      setResults('search', skeleton(4));
+      if (state.searchQ !== q) state.allStores = false;
+      state.search = null;   // starych wyników nie wolno już przerysować
+      state.searchQ = q;
+      state.searchKey = viewKey();
+      setResults('search', skeleton(4), { loading: true });
+      if (scroll) showResults();
       try {
-        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&day=${shopDay()}${state.allStores ? '&all_stores=true' : ''}`);
-        if (!res.ok) throw new Error(`Serwer zwrócił błąd ${res.status}`);
-        const data = await res.json();
+        const data = await serverJson(`/api/search?q=${encodeURIComponent(q)}${askDay() ? `&day=${askDay()}` : ''}${state.allStores ? '&all_stores=true' : ''}`);
         if (seq !== searchSeq) return;
         state.search = { data, query: q };
         state.onlyStores = null;
         drawSearch();
+        announceSearch();
+        if (scroll) showResults();
       } catch (err) {
         if (seq !== searchSeq) return;
-        setResults('search', errorBox(`Nie udało się połączyć z serwerem (${err.message}).`, 'search'));
+        showError('search', err.message);
       }
+    }
+    function visibleDeals() {
+      return (state.search.data.deals || []).filter(d =>
+        (!state.onlyStores || state.onlyStores.has(d.store)) && (!state.noApp || !classifyCondition(d.conditions)?.app));
+    }
+    function announceSearch() {
+      const { data, query } = state.search, deals = visibleDeals();
+      const best = [...deals].sort((a, b) => a.promo_price - b.promo_price)[0];
+      announce(`${best ? `${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')}` : 'Brak ofert'} dla „${data.corrected_query || query}”`
+        + (best ? `, najniższa cena ${money(best.promo_price)} w ${best.store}.` : '.'));
     }
 
     const metric = {
@@ -940,6 +1118,7 @@
 
     function drawSearch() {
       const { data, query } = state.search;
+      viewDay = data.day;
       const term = data.corrected_query || query;
       const all = data.deals || [];
       const groupList = (data.group_offers || []).filter(g => !state.noApp || !classifyCondition(g.conditions)?.app);
@@ -985,10 +1164,7 @@
 
       const storesInResults = [...new Set(all.map(d => d.store))];
       const m = metric[state.sort];
-      const deals = all.filter(d =>
-        (!state.onlyStores || state.onlyStores.has(d.store)) &&
-        (!state.noApp || !classifyCondition(d.conditions)?.app)
-      );
+      const deals = visibleDeals();
 
       // Grupowanie tej samej oferty z różnych sklepów: oferta trafia do grupy, jeśli zawiera
       // wszystkie słowa krótszej nazwy ('Jacobs Krönung 200g' + 'Jacobs Krönung 200g słoik')
@@ -1100,11 +1276,7 @@
     const listText = () => $('basketInput').value.trim();
     const savedList = () => state.saved.find(l => l.id === state.savedId) || state.saved.find(l => l.text === listText());
     async function savedApi(path, method, body) {
-      const res = await fetch(`${API_BASE}/api/saved-lists${path}`, body
-        ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(typeof data.detail === 'string' ? data.detail : `Błąd serwera ${res.status}`), { status: res.status });
-      return data;
+      return serverJson(`/api/saved-lists${path}`, body ? withJson(method, body) : { method });
     }
     async function loadSaved() {
       try { state.saved = await savedApi('', 'GET'); } catch (e) { /* bez zapisanych list reszta działa */ }
@@ -1114,11 +1286,11 @@
       const cur = savedList(), text = listText();
       const changed = cur && text && cur.text !== text;
       $('savedRow').hidden = !state.saved.length && !text;
-      $('savedRow').innerHTML = `<span class="label">Moje listy:</span>` + state.saved.map(l => `
+      swap($('savedRow'), `<span class="label">Moje listy:</span>` + state.saved.map(l => `
         <span class="saved-chip"><button class="chip" type="button" data-saved="${l.id}" aria-pressed="${l === cur}" title="${esc(l.text)}"><span>${esc(l.name)}</span></button><button
           class="chip" type="button" data-saved-edit="${l.id}" aria-pressed="${l === cur}" aria-label="Zmień listę ${esc(l.name)}" title="Zmień nazwę, produkty albo usuń">✎</button></span>`).join('')
         + (changed ? `<button class="chip" type="button" data-saved-update="${cur.id}">💾 Zaktualizuj „${esc(cur.name)}”</button>` : '')
-        + (text && (!cur || changed) ? `<button class="chip" type="button" data-saved-new="1">${changed ? '＋ Zapisz jako nową' : '💾 Zapisz tę listę'}</button>` : '');
+        + (text && (!cur || changed) ? `<button class="chip" type="button" data-saved-new="1">${changed ? '＋ Zapisz jako nową' : '💾 Zapisz tę listę'}</button>` : ''));
     }
     let savedEditing = null;   // lista otwarta w okienku (null = nowa)
     function openSaved(list) {
@@ -1182,30 +1354,28 @@
     });
 
     let basketSeq = 0;
-    async function runBasket({ push = true } = {}) {
-      const q = $('basketInput').value.trim();
+    async function runBasket({ push = true, scroll = push, q = listText() } = {}) {
       if (!q) { $('basketInput').focus(); return; }
       if (push) pushUrl({ lista: q });
       const seq = ++basketSeq;
       $('basketBtn').disabled = true;
-      setResults('basket', skeleton(3));
+      state.basket = null;   // starego planu nie wolno już przerysować ani wysłać na telefon
+      state.basketQ = q;
+      state.basketKey = viewKey();
+      setResults('basket', skeleton(3), { loading: true });
+      if (scroll) showResults();
       try {
-        const res = await fetch(`${API_BASE}/api/basket`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q, exclude_app: state.basketNoApp, day: shopDay() })
-        });
-        const data = await res.json().catch(() => ({}));
+        const data = await serverJson('/api/basket', withJson('POST', { query: q, exclude_app: state.basketNoApp, day: askDay() }), 60);
         if (seq !== basketSeq) return;
-        if (!res.ok) {
-          setResults('basket', errorBox(data.detail || `Serwer zwrócił błąd ${res.status}`, 'basket'));
-          return;
-        }
         state.basket = data;
         drawBasket();
+        const found = data.trips.reduce((a, t) => a + t.item_indexes.length, 0);
+        announce(`Plan zakupów ${whenText()}: ${found} z ${data.items_requested.length} pozycji w promocji`
+          + (found ? `, ${data.trips.length} ${plural(data.trips.length, 'sklep', 'sklepy', 'sklepów')}, razem ${money(data.promo_total)}.` : '.'));
+        if (scroll) showResults();
       } catch (err) {
         if (seq !== basketSeq) return;
-        setResults('basket', errorBox(`Nie udało się połączyć z serwerem (${err.message}).`, 'basket'));
+        showError('basket', err.message);
       } finally {
         if (seq === basketSeq) $('basketBtn').disabled = false;
       }
@@ -1270,6 +1440,7 @@
 
     function drawBasket() {
       const data = state.basket;
+      viewDay = data.day;
       const items = data.items_requested || [];
       const plan = data.plan || [];
       const trips = data.trips || [];
@@ -1411,34 +1582,39 @@
       const id = encodeURIComponent(btn.dataset.leaflet);
       $('leafletTitle').textContent = btn.dataset.lname;
       $('leafletInfo').textContent = btn.dataset.linfo;
+      $('leafletMissing').hidden = true;
+      $('leafletImg').hidden = $('leafletFull').hidden = false;
       $('leafletImg').src = `${API_BASE}/api/deals/${id}/leaflet`;
       $('leafletFull').href = `${API_BASE}/api/deals/${id}/leaflet?full=1`;
       $('leafletDialog').showModal();
     }
+    $('leafletImg').addEventListener('error', () => {
+      $('leafletMissing').hidden = false;
+      $('leafletImg').hidden = $('leafletFull').hidden = true;
+    });
     $('leafletClose').addEventListener('click', () => $('leafletDialog').close());
     $('leafletDialog').addEventListener('click', (e) => { if (e.target === $('leafletDialog')) $('leafletDialog').close(); });
-    $('leafletDialog').addEventListener('close', () => { $('leafletImg').removeAttribute('src'); });
+    // Zdarzenie close przychodzi z opóźnieniem: okienko mogło się już otworzyć z następną ofertą
+    $('leafletDialog').addEventListener('close', () => { if (!$('leafletDialog').open) $('leafletImg').removeAttribute('src'); });
 
     // ---------- Lista na telefon ----------
     function phonePayload() {
-      const data = state.basket, plan = data.plan || [];
+      const data = state.basket, plan = data.plan || [], day = data.day || shopDay();   // dzień planu, nie paska
       const label = (it) => `${qtyLabel(it)} ${it.query}${it.preference ? ` (${it.preference})` : ''}`.trim();
       const stores = (data.trips || []).map(t => ({
         store: t.store, total: t.total,
         items: t.item_indexes.map(i => {
           const p = plan[i], m = p.choice, d = m.matched_deal;
           return { label: label(p.item), product: d.name, price: m.calculated_price, amount: m.amount || null,
-                   conditions: d.conditions || null, note: d.valid_to === shopDay() ? 'ostatni dzień promocji' : null };
+                   conditions: d.conditions || null, note: d.valid_to === day ? 'ostatni dzień promocji' : null };
         }),
       }));
-      return { title: `Zakupy ${whenText()}`, day: shopDay(), stores, anywhere: plan.filter(p => !p.choice).map(p => label(p.item)) };
+      return { title: `Zakupy ${whenText(day)}`, day, stores, anywhere: plan.filter(p => !p.choice).map(p => label(p.item)) };
     }
     async function sendToPhone(btn) {
       btn.disabled = true;
       try {
-        const res = await fetch(`${API_BASE}/api/lists`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(phonePayload()) });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || res.status);
+        const data = await serverJson('/api/lists', withJson('POST', phonePayload()));
         $('phoneBody').innerHTML = data.url ? `
           <div class="qr">${data.qr_svg}</div>
           <p>Zeskanuj aparatem telefonu (ta sama sieć Wi-Fi). Na liście odhaczysz kupione produkty, sklep po sklepie.</p>
@@ -1448,7 +1624,7 @@
           <p><a href="${esc(data.local_path)}" target="_blank" rel="noopener">Otwórz listę tutaj ↗</a></p>`;
         $('phoneDialog').showModal();
       } catch (err) {
-        alert(`Nie udało się zapisać listy (${err.message}).`);
+        toast(`Nie udało się przygotować listy na telefon. ${err.message}`);
       } finally { btn.disabled = false; }
     }
     // ---------- Moje sklepy ----------
@@ -1465,10 +1641,29 @@
     }
     async function loadSettings() {
       try {
-        const res = await fetch(`${API_BASE}/api/settings`);
-        if (res.ok) state.settings = await res.json();
-      } catch (e) { /* domyślne ustawienia */ }
+        state.settings = await serverJson('/api/settings');
+        state.settingsLoaded = true;
+      } catch (e) { /* domyślne ustawienia; showSettings() spróbuje jeszcze raz */ }
       drawSettingsBtn();
+    }
+    // Okienko otwieramy dopiero z ustawieniami i sklepami z serwera: zapis wartości domyślnych skasowałby prawdziwe
+    async function showSettings() {
+      const dlg = $('settingsDialog'), save = $('settingsSave');
+      if (!state.settingsLoaded || !state.statsLoaded) {
+        save.disabled = true;
+        $('settingsInfo').textContent = '';
+        $('settingsBody').innerHTML = '<p>Wczytuję ustawienia…</p>';
+        if (!dlg.open) dlg.showModal();
+        await Promise.all([state.settingsLoaded || loadSettings(), state.statsLoaded || loadStats()]);
+        if (!dlg.open) return;
+        if (!state.settingsLoaded || !state.statsLoaded) {
+          $('settingsBody').innerHTML = '<div class="error" role="alert" style="margin-bottom:12px"><span>Nie udało się wczytać Twoich ustawień, więc nie można ich teraz zmienić.</span><button class="btn btn-ghost" type="button" data-settings="1">Spróbuj ponownie</button></div>';
+          return;
+        }
+        dlg.close();
+      }
+      save.disabled = false;
+      openSettings();
     }
     function drawSettingsBtn() {
       const n = state.settings.my_stores.length;
@@ -1534,7 +1729,7 @@
       const btn = $('settingsSave');
       btn.disabled = true;
       try {
-        const res = await fetch(`${API_BASE}/api/settings`, {
+        const res = await server('/api/settings', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ my_stores: mine.length === all.length ? [] : mine, regular_stores: reg, trip_value: trip, preferences })
         });
@@ -1544,6 +1739,7 @@
         drawSettingsBtn();
         $('settingsDialog').close();
         state.allStores = false;
+        state.rev++;   // wyniki w drugiej zakładce też są już nieaktualne
         if (state.mode === 'search' && state.search) runSearch({ push: false });
         else if (state.mode === 'basket' && state.basket) runBasket({ push: false });
       } catch (err) {
@@ -1553,30 +1749,70 @@
 
     document.addEventListener('click', (e) => {
       const so = e.target.closest('[data-settings]');
-      if (so) { openSettings(); return; }
+      if (so) { showSettings(); return; }
       const as = e.target.closest('[data-allstores]');
-      if (as) { state.allStores = as.dataset.allstores === '1'; runSearch({ push: false }); return; }
+      if (as) { state.allStores = as.dataset.allstores === '1'; runSearch({ push: false, q: state.searchQ }); return; }
       const c = e.target.closest('[data-close]');
       if (c) $(c.dataset.close).close();
       const cp = e.target.closest('[data-copy]');
-      if (cp) { navigator.clipboard?.writeText(cp.dataset.copy); cp.textContent = 'Skopiowano'; }
+      if (cp) copyLink(cp);
     });
+    async function copyLink(btn) {
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        ok = true;
+      } catch (e) {   // http://192.168… nie ma dostępu do schowka: starszy sposób przez zaznaczenie pola
+        const field = btn.parentElement.querySelector('input');
+        field.focus();
+        field.setSelectionRange(0, field.value.length);
+        try { ok = document.execCommand('copy'); } catch (e2) { /* zostaje zaznaczony tekst */ }
+      }
+      btn.textContent = ok ? 'Skopiowano' : 'Skopiuj ręcznie';
+      announce(ok ? 'Skopiowano link.' : 'Nie udało się skopiować. Link jest zaznaczony, skopiuj go ręcznie.');
+    }
+
+    // Lista otwarta na telefonie zostaje w jego pamięci: w sklepie domowy serwer jest niedostępny.
+    // Zapisana lista nigdy się nie zmienia, więc kopia z telefonu jest zawsze aktualna.
+    const phoneListKey = (id) => `lista-tel:${id}`;
+    function storedPhoneList(id) {
+      try { return JSON.parse(localStorage.getItem(phoneListKey(id)) || 'null')?.data || null; } catch (e) { return null; }
+    }
+    function storePhoneList(id, data) {
+      try {
+        for (const key of Object.keys(localStorage).filter(k => k.startsWith('lista-tel:'))) {
+          if (Date.now() - (JSON.parse(localStorage.getItem(key)).at || 0) < 30 * 86400000) continue;
+          localStorage.removeItem(key);   // serwer też kasuje listy po 30 dniach
+          localStorage.removeItem(key.replace('lista-tel:', 'zakupy:'));
+        }
+        localStorage.setItem(phoneListKey(id), JSON.stringify({ at: Date.now(), data }));
+      } catch (e) { /* tryb prywatny: lista działa, dopóki strona jest otwarta */ }
+    }
 
     async function runShoppingList(id) {
       document.body.classList.add('shopping');
-      $('resultsInner').innerHTML = skeleton(3);
+      const stored = storedPhoneList(id);
+      if (stored) { drawShoppingList(id, stored); return; }
+      swap($('resultsInner'), skeleton(3));
       try {
-        const res = await fetch(`${API_BASE}/api/lists/${encodeURIComponent(id)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || res.status);
+        const data = await serverJson(`/api/lists/${encodeURIComponent(id)}`);
+        storePhoneList(id, data);
         drawShoppingList(id, data);
       } catch (err) {
-        $('resultsInner').innerHTML = `<div class="card empty"><h3>Nie udało się otworzyć listy</h3><p>${esc(err.message)}</p><p><a href="/">Przejdź do porównywarki</a></p></div>`;
+        swap($('resultsInner'), `<div class="card empty"><h3>Nie udało się otworzyć listy</h3><p>${esc(err.message)}</p>${err.status === 404 ? '' : `
+          <p>Listę trzeba raz otworzyć w domu, w tej samej sieci Wi-Fi co komputer. Potem działa też w sklepie, bez zasięgu.</p>
+          <p><button class="btn btn-ghost" type="button" data-retry="list">Spróbuj ponownie</button></p>`}<p><a href="/">Przejdź do porównywarki</a></p></div>`);
+        announce(`Nie udało się otworzyć listy. ${err.message}`);
       }
     }
     function drawShoppingList(id, data) {
       const key = `zakupy:${id}`;
-      const done = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+      let ticked = [];
+      try { ticked = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { /* brak dostępu do pamięci */ }
+      const done = new Set(ticked);
+      drawTicks(id, data, key, done);
+    }
+    function drawTicks(id, data, key, done) {
       const all = [];
       const row = (k, label, product, price, extra) => { all.push(k); return `
         <label class="tick ${done.has(k) ? 'done' : ''}">
@@ -1596,44 +1832,57 @@
         <section class="card trip"><div class="trip-head"><span class="name">Gdziekolwiek</span><span class="cnt">bez promocji w gazetkach</span></div>
           ${data.anywhere.map((a, i) => row(`any:${i}`, a, '', null, '')).join('')}</section>` : '';
       const n = all.filter(k => done.has(k)).length;
-      $('resultsInner').innerHTML = `
+      swap($('resultsInner'), `
         <div class="results-head"><div><h2>${esc(data.title)}</h2><p>${n} z ${all.length} w koszyku</p></div>
           <button class="btn btn-ghost" type="button" id="tickReset">Odznacz wszystko</button></div>
         <div class="shop-progress"><span style="width:${all.length ? Math.round(100 * n / all.length) : 0}%"></span></div>
         ${cards}${anywhere}
-        <p style="text-align:center;margin-top:18px"><a href="/">← Porównywarka promocji</a></p>`;
+        ${storedPhoneList(id) ? '<p class="hint" style="text-align:center;margin:18px 0 0">Lista jest zapisana w tym urządzeniu — ten sam link otworzysz też w sklepie bez zasięgu.</p>' : ''}
+        <p style="text-align:center;margin-top:18px"><a href="/">← Porównywarka promocji</a></p>`);
       $('resultsInner').onchange = (e) => {
         const k = e.target.dataset.tick;
         if (!k) return;
         e.target.checked ? done.add(k) : done.delete(k);
-        localStorage.setItem(key, JSON.stringify([...done]));
-        drawShoppingList(id, data);
+        try { localStorage.setItem(key, JSON.stringify([...done])); } catch (e2) { /* tryb prywatny */ }
+        drawTicks(id, data, key, done);
       };
-      $('tickReset').onclick = () => { localStorage.removeItem(key); drawShoppingList(id, data); };
+      $('tickReset').onclick = () => {
+        try { localStorage.removeItem(key); } catch (e2) { /* tryb prywatny */ }
+        drawTicks(id, data, key, new Set());
+      };
     }
 
-    async function hideDeal(btn) {
+    async function hideDeal(btn, viaKeyboard) {
       const ok = confirm(`Ukryć „${btn.dataset.hname}” (${btn.dataset.hinfo})?\n\nOferta zniknie z wyszukiwarki, planu i obserwowanych — także po następnej aktualizacji gazetek. Przywrócisz ją w zakładce „Obserwowane”.`);
       if (!ok) return;
       btn.disabled = true;
-      const res = await fetch(`${API_BASE}/api/deals/${encodeURIComponent(btn.dataset.hide)}/hide`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'zła oferta' })
-      }).catch(() => null);
-      if (!res || !(res.ok || res.status === 404)) { btn.disabled = false; alert('Nie udało się ukryć oferty.'); return; }
-      const id = btn.dataset.hide;
+      const id = btn.dataset.hide, name = btn.dataset.hname;
+      try { await serverJson(`/api/deals/${encodeURIComponent(id)}/hide`, withJson('POST', { reason: 'zła oferta' })); }
+      catch (err) {
+        if (err.status !== 404) { btn.disabled = false; toast(`Nie udało się ukryć oferty. ${err.message}`); return; }
+      }
+      state.rev++;
       if (state.search) {
         const dd = state.search.data;
         state.search.data = Object.assign({}, dd, { deals: (dd.deals || []).filter(d => d.id !== id), other_deals: (dd.other_deals || []).filter(d => d.id !== id) });
       }
-      state.html.basket = '';
-      if (state.mode === 'search' && state.search) drawSearch();
-      else if (state.mode === 'basket' && state.basket) runBasket({ push: false });
+      // W wyszukiwarce wystarczy usunąć wiersz; plan trzeba policzyć od nowa (teraz albo po przejściu do zakładki)
+      if (state.mode === 'search' && state.search) { state.searchKey = viewKey(); drawSearch(); }
+      else if (state.mode === 'basket') refreshStale();
       loadWatches();
+      toast(`Ukryto „${name}”.`, 'Cofnij', () => unhideDeal(id));
+      if (viaKeyboard) $('toast').querySelector('button').focus();
     }
 
     async function unhideDeal(id) {
-      await fetch(`${API_BASE}/api/hidden/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+      try { await serverJson(`/api/hidden/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+      catch (err) {
+        if (err.status !== 404) { toast(`Nie udało się przywrócić oferty. ${err.message}`, 'Spróbuj ponownie', () => unhideDeal(id)); return; }
+      }
+      state.rev++;
+      refreshStale();
       loadWatches();
+      announce('Przywrócono ofertę.');
     }
 
     // ---------- Obserwowane ----------
@@ -1656,12 +1905,9 @@
 
     async function loadWatches() {
       try {
-        const res = await fetch(`${API_BASE}/api/watchlist`);
-        if (!res.ok) throw new Error(`Serwer zwrócił błąd ${res.status}`);
-        state.watches = await res.json();
+        state.watches = await serverJson('/api/watchlist', {}, 30);
         state.watchError = null;
-        const hr = await fetch(`${API_BASE}/api/hidden`).catch(() => null);
-        state.hidden = hr && hr.ok ? await hr.json() : [];
+        state.hidden = await serverJson('/api/hidden').catch(() => state.hidden || []);
       } catch (err) {
         state.watchError = err.message;
       }
@@ -1672,45 +1918,59 @@
     }
 
     async function addWatch(query, maxPrice, btn) {
+      const label = btn?.textContent;
       if (btn) { btn.disabled = true; btn.textContent = '…'; }
       try {
-        const res = await fetch(`${API_BASE}/api/watchlist`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, max_price: maxPrice })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `Serwer zwrócił błąd ${res.status}`);
+        const data = await serverJson('/api/watchlist', withJson('POST', { query, max_price: maxPrice }));
         state.watches = state.watches.filter(w => w.item.id !== data.item.id).concat([data]);
         updateWatchCount();
         if (btn) btn.textContent = '✓ Obserwujesz';
+        announce(`Obserwujesz: ${data.item.query}.`);
         if (state.mode === 'watch') drawWatch();
         return true;
       } catch (err) {
-        if (btn) { btn.disabled = false; btn.textContent = '🔔 Obserwuj'; }
-        alert(`Nie udało się dodać: ${err.message}`);
+        if (btn) { btn.disabled = false; btn.textContent = label; }
+        toast(`Nie udało się dodać „${query.slice(0, 60)}”. ${err.message}`);
         return false;
       }
     }
 
     async function removeWatch(id) {
-      const res = await fetch(`${API_BASE}/api/watchlist/${id}`, { method: 'DELETE' }).catch(() => null);
-      if (res && (res.ok || res.status === 404)) {
-        state.watches = state.watches.filter(w => w.item.id !== id);
-        updateWatchCount();
-        drawWatch();
+      const name = state.watches.find(w => w.item.id === id)?.item.query.slice(0, 60) || '';
+      try { await serverJson(`/api/watchlist/${id}`, { method: 'DELETE' }); }
+      catch (err) {
+        if (err.status !== 404) { toast(`Nadal obserwujesz „${name}”. ${err.message}`, 'Spróbuj ponownie', () => removeWatch(id)); return; }
       }
+      state.watches = state.watches.filter(w => w.item.id !== id);
+      updateWatchCount();
+      drawWatch();
+      announce(`Nie obserwujesz już: ${name}.`);
+    }
+
+    // "40", "39,99 zł", "1 299,99", "1.299,99" → liczba; puste → null; reszta → NaN
+    function parsePrice(raw) {
+      const s = raw.toLowerCase().replace(/[\s\u00a0\u202f]+/g, ' ').trim()
+        .replace(/^do /, '').replace(/ ?\/ ?(kg|l|szt\.?)$/, '').replace(/ ?(zł|zl|pln)$/, '').replace(/,-$/, '').trim();
+      if (!raw.trim()) return null;
+      const m = s.match(/^(\d{1,3}(?:[ .]\d{3})+|\d{1,7})(?:[.,](\d{1,2}))?$/);
+      const value = m ? Number(m[1].replace(/[ .]/g, '') + '.' + (m[2] || '0')) : NaN;
+      return value > 0 && value <= 1000000 ? value : NaN;
     }
 
     $('watchForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const q = $('watchInput').value.trim();
-      const rawMax = $('watchMax').value.replace(',', '.').replace(/[^\d.]/g, '');
+      const max = parsePrice($('watchMax').value), badPrice = Number.isNaN(max);
+      $('watchError').textContent = q.length < 2 ? 'Wpisz nazwę produktu.' : badPrice ? 'Nie rozumiem tej ceny. Wpisz kwotę, np. 39,99 albo 1 299,99.' : '';
+      $('watchMax').setAttribute('aria-invalid', String(badPrice));
       if (q.length < 2) { $('watchInput').focus(); return; }
-      const max = rawMax ? Number(rawMax) : null;
-      if (await addWatch(q, max && max > 0 ? max : null)) { $('watchInput').value = ''; $('watchMax').value = ''; $('watchInput').focus(); }
+      if (badPrice) { $('watchMax').focus(); return; }
+      if (await addWatch(q, max)) { $('watchInput').value = ''; $('watchMax').value = ''; $('watchInput').focus(); }
     });
 
     const watchPrice = (d) => d.sold_by_weight && d.unit_price ? `${money(d.unit_price)}/kg` : money(d.promo_price);
+    // Cena regularna w tej samej jednostce: gazetka podaje ją np. za 100 g, a tu pokazujemy cenę za kg
+    const watchRegular = (d) => d.sold_by_weight && d.unit_price && d.promo_price ? `${money(d.regular_price * d.unit_price / d.promo_price)}/kg` : money(d.regular_price);
 
     function drawWatch() {
       if (state.watchError && !state.watches.length) {
@@ -1733,7 +1993,9 @@
           const deals = w.deals;
           const limit = it.max_price != null ? `do <b class="num">${money(it.max_price)}</b>` : '';
           let sub;
-          if (deals.length) {
+          if (w.error) {
+            sub = 'Tej pozycji nie da się sprawdzić';
+          } else if (deals.length) {
             const stores = new Set(deals.map(d => d.store)).size;
             sub = `${deals.length} ${plural(deals.length, 'oferta', 'oferty', 'ofert')} w ${stores} ${plural(stores, 'sklepie', 'sklepach', 'sklepach')} · najtaniej <b class="num">${watchPrice(deals[0])}</b> w ${esc(deals[0].store)}`;
           } else if (w.group_offers.length) {
@@ -1747,12 +2009,12 @@
               <div class="conds"><span class="variant">${esc(d.name)}</span>${fresh.has(d.id) ? '<span class="pill new">nowe</span>' : ''}${condPills(d.conditions)}<span>${leafletBtn(d)}${hideBtn(d)}</span></div>
               <div class="price num">
                 <div class="now">${watchPrice(d)}</div>
-                ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${money(d.regular_price)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : (!d.sold_by_weight && unitPrice(d) ? `<div class="unit">${unitPrice(d)}</div>` : '')}
+                ${d.regular_price && d.regular_price > d.promo_price ? `<div class="was"><s>${watchRegular(d)}</s>${d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}</div>` : (!d.sold_by_weight && unitPrice(d) ? `<div class="unit">${unitPrice(d)}</div>` : '')}
               </div>
             </div>`).join('');
           const more = deals.length > 6 ? `<p class="w-empty">…i ${deals.length - 6} więcej — <button class="watch-btn" type="button" data-q2="${esc(it.query)}">pokaż wszystkie</button></p>` : '';
           const above = !deals.length && w.above_max ? `<p class="w-empty">Są ${w.above_max} ${plural(w.above_max, 'promocja', 'promocje', 'promocji')}, ale drożej niż Twój limit.</p>` : '';
-          const empty = !deals.length && !w.group_offers.length && !above ? `<p class="w-empty">Sprawdzimy znowu po następnej aktualizacji gazetek.</p>` : '';
+          const empty = w.error ? `<p class="w-error">${esc(w.error)}</p>` : !deals.length && !w.group_offers.length && !above ? `<p class="w-empty">Sprawdzimy znowu po następnej aktualizacji gazetek.</p>` : '';
           return `
             <article class="card watch ${deals.length || w.group_offers.length ? '' : 'off'}">
               <div class="w-head">
@@ -1782,7 +2044,7 @@
               </div>`).join('')}</div></div>
           </details>`;
       }
-      if (state.mode === 'watch') $('resultsInner').innerHTML = state.html.watch;
+      if (state.mode === 'watch') swap($('resultsInner'), state.html.watch);
     }
 
     // ---------- Delegated result actions ----------
@@ -1791,7 +2053,7 @@
       if (!t) return;
       if (t.dataset.leaflet) { openLeaflet(t); return; }
       if (t.dataset.phone) { sendToPhone(t); return; }
-      if (t.dataset.sort) { state.sort = t.dataset.sort; drawSearch(); }
+      if (t.dataset.sort) { state.sort = t.dataset.sort; drawSearch(); announceSearch(); }
       else if (t.dataset.store) {
         const all = [...new Set(state.search.data.deals.map(d => d.store))];
         const cur = state.onlyStores ? new Set(state.onlyStores) : new Set(all);
@@ -1802,6 +2064,7 @@
           state.onlyStores = (cur.size === 0 || cur.size === all.length) ? null : cur;
         }
         drawSearch();
+        announceSearch();
       }
       else if (t.dataset.add) {
         const ta = $('basketInput');
@@ -1816,16 +2079,19 @@
       else if (t.dataset.bulk) {
         $('basketInput').value = listWithQuantity(state.basket.items_requested, Number(t.dataset.bulk), t.dataset.n);
         updateListCount();
-        runBasket();
+        runBasket({ scroll: false });
       }
-      else if (t.dataset.hide) { hideDeal(t); }
+      else if (t.dataset.hide) { hideDeal(t, e.detail === 0); }
       else if (t.dataset.unhide) { unhideDeal(t.dataset.unhide); }
       else if (t.dataset.watch) { addWatch(t.dataset.watch, null, t); }
       else if (t.dataset.unwatch) { removeWatch(Number(t.dataset.unwatch)); }
-      else if (t.dataset.retry) { t.dataset.retry === 'basket' ? runBasket({ push: false }) : t.dataset.retry === 'watch' ? loadWatches() : runSearch({ push: false }); }
+      else if (t.dataset.retry === 'basket') runBasket({ push: false, q: state.basketQ });
+      else if (t.dataset.retry === 'search') runSearch({ push: false, q: state.searchQ });
+      else if (t.dataset.retry === 'watch') loadWatches();
+      else if (t.dataset.retry === 'list') runFromUrl();
     });
     $('resultsInner').addEventListener('change', (e) => {
-      if (e.target.id === 'noApp') { state.noApp = e.target.checked; drawSearch(); }
+      if (e.target.id === 'noApp') { state.noApp = e.target.checked; drawSearch(); announceSearch(); }
       if (e.target.id === 'basketNoApp') { state.basketNoApp = e.target.checked; runBasket({ push: false }); }
     });
 
