@@ -152,15 +152,19 @@ def download_page(client: httpx.Client, leaflet: Leaflet, page_number: int, url:
     return dest
 
 
-def prune_pages(leaflet: Leaflet, page_numbers: Iterable[int]) -> None:
-    """Usuwa z cache strony, których w gazetce już nie ma (inaczej dawałyby stare promocje na grupy)."""
+def prune_pages(leaflet: Leaflet, page_numbers: Iterable[int], files: Iterable[Path] = ()) -> None:
+    """Usuwa z cache strony, których w gazetce już nie ma (inaczej dawałyby stare promocje na grupy).
+
+    files: aktualne pliki stron, gdy nie zapisał ich download_page (PDF) — inne wersje tych stron też znikają.
+    """
     keep = set(page_numbers)
+    names = {f.name for f in files}
     folder = leaflet_dir(leaflet)
     if not keep or not folder.is_dir():
         return
     for f in folder.glob("page-*"):
         m = re.match(r"page-(\d+)", f.name)
-        if m and int(m.group(1)) not in keep:
+        if m and (int(m.group(1)) not in keep or (names and f.name.removesuffix(".ocr.json") not in names)):
             f.unlink()
 
 

@@ -330,5 +330,24 @@ class TestSyncResult(unittest.TestCase):
         self.assertIn("Dane mogą być niepełne: Lidl", text)
 
 
+class TestPrunePdfPages(unittest.TestCase):
+    def test_other_versions_of_pdf_pages_are_removed(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from models import Leaflet, StoreName
+        from scrapers import common
+        leaflet = Leaflet(id="x_1", store=StoreName.STOKROTKA, title="t", source_url="x")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(common, "LEAFLETS_DIR", Path(tmp)):
+            folder = common.leaflet_dir(leaflet)
+            folder.mkdir(parents=True)
+            for name in ("page-001-aaaaaaaa.jpg", "page-001-aaaaaaaa.jpg.ocr.json", "page-001-pdf.jpg",
+                         "page-001-pdf.jpg.ocr.json", "page-002-aaaaaaaa.jpg", "gazetka.pdf"):
+                (folder / name).write_text("x")
+            common.prune_pages(leaflet, {1: 0}, [folder / "page-001-pdf.jpg"])
+            self.assertEqual({f.name for f in folder.iterdir()},
+                             {"page-001-pdf.jpg", "page-001-pdf.jpg.ocr.json", "gazetka.pdf"})
+
+
 if __name__ == "__main__":
     unittest.main()

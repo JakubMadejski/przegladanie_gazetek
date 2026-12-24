@@ -73,7 +73,7 @@ class StokrotkaScraper(BaseScraper):
         raw = []
         for number, path in pages.items():
             raw += page_offers(path, leaflet, number)
-        prune_pages(leaflet, pages)
+        prune_pages(leaflet, pages, pages.values())
         return to_deals(raw, leaflet)
 
 
