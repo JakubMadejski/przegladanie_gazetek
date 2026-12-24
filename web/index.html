@@ -350,6 +350,26 @@
     .detail-row .conds { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
     .detail-row.missing .pname { color: var(--ink-3); font-weight: 500; font-style: italic; }
 
+    /* ---------- Strona startowa: „Najlepsze w tym tygodniu” ---------- */
+    .start-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+    .start-grid .skel-card { min-height: 148px; align-items: flex-start; }
+    .deal { display: flex; flex-direction: column; }
+    .deal:focus { outline: none; }
+    .deal .g-head { align-items: flex-start; padding-bottom: 10px; }
+    .deal h3 { overflow-wrap: break-word; }
+    .deal .g-title .sub { margin-top: 4px; }
+    .deal .was { white-space: nowrap; }
+    .deal .g-title .store { color: var(--ink); }
+    .deal .price { flex-shrink: 0; }
+    .deal .price .now { font-size: 21px; font-weight: 760; letter-spacing: -.02em; }
+    .deal .conds { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 16px 10px; }
+    .deal .others { margin: 0; padding: 0 16px 10px; }
+    .deal .acts { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 8px 10px 8px 16px; border-top: 1px solid var(--line-2); }
+    .start-more { text-align: center; margin-top: 16px; }
+    .invite { margin: 0 0 14px; align-items: center; }
+    .invite > span { flex: 1; }
+    .invite .link { text-decoration: underline; }
+
     /* ---------- Komunikat na dole ekranu ---------- */
     .toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; width: max-content; max-width: min(560px, calc(100vw - 24px));
              display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; background: #22262b; color: #fff; font-size: 14px; line-height: 1.4; box-shadow: var(--shadow-lg); }
@@ -393,6 +413,10 @@
       .row .price { grid-area: price; }
       .row .conds:empty { display: none; }
       .g-from { display: none; }
+      /* cena pod nazwą: obok ceny długie słowa łamałyby się w środku */
+      .deal .g-head { display: grid; grid-template-columns: 46px 1fr; gap: 6px 14px; }
+      .deal .tile { grid-row: span 2; }
+      .deal .price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; text-align: left; }
       .tabs { gap: 2px; }
       .tab { flex: 1 1 0; justify-content: center; padding: 9px 4px; font-size: 13px; gap: 5px; white-space: nowrap; min-width: 0; }
       .tab svg { display: none; }
@@ -727,6 +751,7 @@
       mode: 'search',
       stores: [],          // z /api/stats
       search: null,        // { data, query }
+      best: null,          // ostatnia odpowiedź /api/best (strona startowa)
       basket: null,        // ostatnia odpowiedź /api/basket
       searchQ: null,       // ostatnio szukane hasło i lista, dla której liczono plan (tekst w polu może być już inny)
       basketQ: null,
@@ -820,6 +845,7 @@
       const typed = input.value.trim();
       if (state.mode === 'search' && state.searchQ) runSearch({ q: typed.length > 1 ? typed : state.searchQ, scroll: false });
       else if (state.mode === 'basket' && state.basketQ) runBasket({ q: listText() || state.basketQ, scroll: false });
+      else if (state.mode === 'search') { pushUrl({}); loadStart(); }   // Wstecz z wyników wróci do tego samego dnia
     });
 
     // ---------- Init: stats & freshness ----------
@@ -877,6 +903,7 @@
     }
     // Wyniki w tej zakładce policzono dla innego dnia albo innych ustawień: licz jeszcze raz
     function refreshStale() {
+      if (state.mode === 'search' && !state.searchQ) loadStart();
       if (state.mode === 'search' && state.searchQ && state.searchKey !== viewKey()) runSearch({ q: state.searchQ, push: false });
       if (state.mode === 'basket' && state.basketQ && state.basketKey !== viewKey()) runBasket({ q: state.basketQ, push: false });
     }
@@ -943,11 +970,14 @@
       $('basketBtn').disabled = false;
     }
     async function runFromUrl() {
+      const address = location.search;
       const shared = new URLSearchParams(location.search).get('zakupy');
       if (shared) { runShoppingList(shared); return; }
       const p = new URLSearchParams(location.search);
       if (!state.days.length && (p.get('q') || p.get('lista'))) swap($('resultsInner'), skeleton(3));
+      else if (!state.days.length && !p.has('lista') && !p.has('obserwowane')) swap($('resultsInner'), startSkeleton());
       await daysReady;   // domyślny dzień zakupów zna serwer
+      if (location.search !== address) return;   // klient zdążył już czegoś poszukać
       document.body.classList.remove('shopping');
       const dz = p.get('dzien');
       if (p.get('obserwowane') === null) state.day = dz && /^\d{4}-\d{2}-\d{2}$/.test(dz) && dz >= isoToday() && dz !== (state.defaultDay || isoToday()) ? dz : null;
@@ -970,8 +1000,9 @@
         if (state.search && state.searchQ === p.get('q').trim()) refreshStale();
         else runSearch({ push: false });
       } else {
-        resetSearch();
+        if (state.searchQ) resetSearch();   // bez wyszukiwania nie kasujemy tego, co klient właśnie pisze
         setMode('search');
+        refreshStale();
       }
     }
     window.addEventListener('popstate', runFromUrl);
@@ -1058,13 +1089,103 @@
     input.addEventListener('blur', () => setTimeout(hideSuggest, 120));
 
     // ---------- Loading / errors ----------
-    const skeleton = (n = 3) => `<div class="groups">${Array.from({ length: n }, () => `
+    const skeleton = (n = 3, cls = 'groups') => `<div class="${cls}">${Array.from({ length: n }, () => `
       <div class="card skel-card">
         <div class="skel" style="width:46px;height:46px;border-radius:12px"></div>
         <div style="flex:1"><div class="skel" style="height:14px;width:55%"></div><div class="skel" style="height:11px;width:30%;margin-top:8px"></div></div>
         <div class="skel" style="height:22px;width:70px"></div>
       </div>`).join('')}</div>`;
     const errorBox = (msg, retry) => `<div class="error"><span>${esc(msg)}</span><button class="btn-ghost btn" type="button" data-retry="${retry}">Spróbuj ponownie</button></div>`;
+
+    // ---------- Strona startowa: „Najlepsze w tym tygodniu” ----------
+    // Wczytujemy ją po pasku dni i odświeżamy przy każdym powrocie: ranking zależy od gazetek, ustawień,
+    // obserwowanych, zapisanych list i ukrytych ofert. Gdy się nie uda albo nic nie ma, sekcji po prostu nie ma.
+    const START_FIRST = 8, START_MORE = 16, START_MAX = 60;
+    let startSeq = 0, startShown = START_FIRST;
+    const START_TITLE = '<h2>Najlepsze w tym tygodniu</h2>';
+    const startSkeleton = () => `<div class="results-head"><div>${START_TITLE}<p>Szukamy sprawdzonych obniżek…</p></div></div>${skeleton(START_FIRST, 'start-grid')}`;
+    async function loadStart() {
+      if (document.body.classList.contains('shopping')) return;
+      const day = shopDay(), seq = ++startSeq, before = state.best;
+      if (before?.day === day) drawStart();   // od razu to, co było; nowsze dane za chwilę
+      else {
+        state.best = null;
+        startShown = START_FIRST;
+        setResults('search', startSkeleton());
+      }
+      const data = await serverJson(`/api/best?limit=${START_MAX}${askDay() ? `&day=${askDay()}` : ''}`).catch(() => null);
+      if (seq !== startSeq || (data && JSON.stringify(data) === JSON.stringify(state.best))) return;
+      state.best = data;
+      drawStart();
+      if (before && before.day !== day && data?.offers.length && !state.searchQ) announce(`Najlepsze oferty ${whenText(data.day)}: ${data.offers.length}.`);
+    }
+    // Podpowiedź dla nowego klienta; znika po zamknięciu albo po zapisaniu ustawień (także „wszystkie sklepy”)
+    const INVITE_KEY = 'bez-zaproszenia';
+    function noInvite() {
+      try { localStorage.setItem(INVITE_KEY, '1'); } catch (e) { /* tryb prywatny */ }
+      state.noInvite = true;
+    }
+    function inviteHtml() {
+      let closed = state.noInvite;
+      try { closed ||= localStorage.getItem(INVITE_KEY); } catch (e) { /* tryb prywatny */ }
+      if (closed || !state.settingsLoaded || state.settings.my_stores.length || state.settings.regular_stores.length) return '';
+      return `
+        <div class="notice info invite">
+          <span>Chodzisz tylko do niektórych sklepów? Wybierz je: <button class="link" type="button" data-settings="1">⚙️ Ustawienia</button></span>
+          <button class="icon-btn" type="button" data-noinvite="1" aria-label="Zamknij podpowiedź" title="Zamknij">✕</button>
+        </div>`;
+    }
+    function reasonPill(reason, wanted) {
+      if (reason === 'z Twojej listy') return `<span class="pill best" title="Obserwujesz albo masz na zapisanej liście: ${esc(wanted)}">★ ${esc(reason)}</span>`;
+      if (reason === 'ostatni dzień') return `<span class="pill ends">⏳ ${esc(reason)}</span>`;
+      return `<span class="pill hist-good">✅ ${esc(reason)}</span>`;
+    }
+    // „KAWA MIELONA JACOBS” → „Kawa Mielona Jacobs”: część gazetek drukuje nazwy samymi wielkimi literami
+    const calmName = (name) => name.replace(/(?<!\p{L})\p{Lu}+(?!\p{L})/gu, (w, i) =>
+      i && /^(Z|ZE|W|WE|NA|DO|DLA|BEZ|LUB|I|O|OD|PO)$/.test(w) ? w.toLowerCase() : w.length > 3 ? w[0] + w.slice(1).toLowerCase() : w);
+    function startCard(o, onList) {
+      const d = o.deal, cut = `−${o.discount}%`, n = o.also.length;
+      // Sam procent stoi obok ceny, jak w wynikach wyszukiwania
+      const pills = o.reasons.filter(x => x !== cut).map(x => reasonPill(x, o.wanted)).join('') + condPills(d.conditions);
+      return `
+        <article class="card deal" tabindex="-1">
+          <div class="g-head">
+            ${tile(d)}
+            <div class="g-title"><h3>${esc(calmName(o.name))}</h3><div class="sub">${storeTag(d.store)} · ${esc(o.kind)}</div></div>
+            <div class="price num">
+              <div class="now">${esc(o.price_label)}</div>
+              <div class="was"><s>${esc(o.regular_label)}</s><span class="cut">${cut}</span></div>
+            </div>
+          </div>
+          ${pills ? `<div class="conds">${pills}</div>` : ''}
+          ${n ? `<details class="others"><summary>+${n} ${plural(n, 'podobny', 'podobne', 'podobnych')}</summary><ul>${o.also.map(a => `<li>${esc(a.store)}: ${esc(calmName(a.name))} — <b class="num">${esc(a.price_label)}</b></li>`).join('')}</ul></details>` : ''}
+          <div class="acts">
+            <span>${leafletBtn(d)}${hideBtn(d)}</span>
+            ${onList.has(o.list_text.toLowerCase())
+              ? '<button class="btn btn-ghost" type="button" disabled>✓ Na liście</button>'
+              : `<button class="btn btn-ghost" type="button" data-add="${esc(o.list_text)}">+ Do listy<span class="visually-hidden">: ${esc(o.name)}</span></button>`}
+          </div>
+        </article>`;
+    }
+    function drawStart() {
+      if (state.searchQ || document.body.classList.contains('shopping')) return;
+      const { offers = [], day, closed } = state.best || {};
+      if (!offers.length) { setResults('search', ''); return; }
+      const onList = new Set(splitList($('basketInput').value).map(x => x.toLowerCase()));
+      const left = offers.length - startShown;
+      setResults('search', `
+        ${inviteHtml()}
+        <div class="results-head"><div>${START_TITLE}
+          <p>Sprawdzone obniżki ${state.settings.my_stores.length ? 'z Twoich sklepów' : 'ze wszystkich sklepów'}, ważne ${esc(whenText(day))}${closed ? ` (${esc(closed)}, większość sklepów zamknięta)` : ''}.</p></div></div>
+        <div class="start-grid">${offers.slice(0, startShown).map(o => startCard(o, onList)).join('')}</div>
+        ${left > 0 ? `<div class="start-more"><button class="btn btn-ghost" type="button" data-more="1">Pokaż więcej (${left})</button></div>` : ''}`);
+    }
+    function moreStart() {
+      const from = startShown;
+      startShown += START_MORE;
+      drawStart();
+      document.querySelectorAll('#resultsInner .deal')[from]?.focus({ preventScroll: true });   // klawiatura: dalej od pierwszej nowej oferty
+    }
 
     // ---------- Product search ----------
     $('searchForm').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
@@ -1740,8 +1861,10 @@
         $('settingsDialog').close();
         state.allStores = false;
         state.rev++;   // wyniki w drugiej zakładce też są już nieaktualne
+        noInvite();
         if (state.mode === 'search' && state.search) runSearch({ push: false });
         else if (state.mode === 'basket' && state.basket) runBasket({ push: false });
+        else refreshStale();
       } catch (err) {
         $('settingsInfo').textContent = `Nie udało się zapisać (${err.message}).`;
       } finally { btn.disabled = false; }
@@ -1868,7 +1991,7 @@
       }
       // W wyszukiwarce wystarczy usunąć wiersz; plan trzeba policzyć od nowa (teraz albo po przejściu do zakładki)
       if (state.mode === 'search' && state.search) { state.searchKey = viewKey(); drawSearch(); }
-      else if (state.mode === 'basket') refreshStale();
+      else refreshStale();
       loadWatches();
       toast(`Ukryto „${name}”.`, 'Cofnij', () => unhideDeal(id));
       if (viaKeyboard) $('toast').querySelector('button').focus();
@@ -2074,6 +2197,7 @@
         updateListCount();
         t.textContent = '✓ Dodano do listy';
         t.disabled = true;
+        announce(`Dodano do listy: ${t.dataset.add}.`);
       }
       else if (t.dataset.q2) { input.value = t.dataset.q2; setMode('search'); runSearch(); }
       else if (t.dataset.bulk) {
@@ -2081,6 +2205,8 @@
         updateListCount();
         runBasket({ scroll: false });
       }
+      else if (t.dataset.more) moreStart();
+      else if (t.dataset.noinvite) { noInvite(); drawStart(); }
       else if (t.dataset.hide) { hideDeal(t, e.detail === 0); }
       else if (t.dataset.unhide) { unhideDeal(t.dataset.unhide); }
       else if (t.dataset.watch) { addWatch(t.dataset.watch, null, t); }
@@ -2096,7 +2222,7 @@
     });
 
     loadStats();
-    loadSettings();
+    loadSettings().then(() => state.best && drawStart());   // „z Twoich sklepów” i zaproszenie do ustawień
     const daysReady = loadDays();
     restoreList();
     loadSaved();

@@ -88,6 +88,9 @@ procentem albo ta sama oferta była niedawno droższa w historii cen. Odpadają 
 lub innych sklepów, oferty, które niedawno były tańsze albo są tańsze w innym Twoim sklepie, i alkohol. To samo zwraca
 `GET /api/best?day=2026-12-28&limit=20`. Reguły: `agent/best_deals.py`.
 
+W przeglądarce ta sekcja jest na stronie startowej, zanim czegoś poszukasz: dla wybranego dnia, z podglądem gazetki,
+„Zła oferta?” i przyciskiem „+ Do listy”.
+
 #### 🏪 Moje sklepy i opłacalność dodatkowej wizyty
 W przeglądarce: „⚙️ Ustawienia” w prawym górnym rogu. W terminalu:
 ```bash
