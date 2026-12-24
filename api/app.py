@@ -35,7 +35,7 @@ class BasketRequest(BaseModel):
     query: str
     stores: Optional[List[str]] = None
     exclude_app: bool = False  # pomiń ceny wymagające aplikacji lub karty
-    day: Optional[date] = None  # dzień zakupów (domyślnie dziś)
+    day: Optional[date] = None  # dzień zakupów (domyślnie dziś, a w święto najbliższy dzień z otwartymi sklepami)
     trip_value: Optional[float] = Field(None, ge=0, le=100)  # bez podania — z ustawień klienta
     regular_stores: Optional[List[str]] = None               # bez podania — z ustawień klienta
 
@@ -113,7 +113,8 @@ def shopping_days(days: int = Query(7, ge=1, le=14)):
             "deals_count": sum(counts.get(s.value, 0) for s in stores),
             "open_stores": [s.value for s in stores],
         })
-    return {"days": out}
+    day, reason = agent.default_day()
+    return {"days": out, "default_day": day.isoformat(), "default_reason": reason}
 
 
 @app.get("/api/suggestions")
@@ -133,13 +134,13 @@ def search_deals(q: str = Query(..., min_length=2), store: Optional[str] = None,
 
     Domyślnie tylko w "moich sklepach" z ustawień; all_stores=true pokazuje wszystkie.
     """
-    day = day or date.today()
     target_store = None
     if store:
         for s in StoreName:
             if s.value.lower() == store.lower():
                 target_store = s
                 break
+    day = day or agent.default_day([target_store] if target_store else None)[0]
 
     term = q
     open_now = set(open_stores(list(StoreName), day))
@@ -197,7 +198,8 @@ def compare_basket(request: BasketRequest):
         settings.trip_value = request.trip_value
     if request.regular_stores is not None:
         settings.regular_stores = parse_stores(request.regular_stores)
-    return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app, day=request.day,
+    day = request.day or agent.default_day(target_stores, settings)[0]
+    return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app, day=day,
                                 settings=settings)
 
 

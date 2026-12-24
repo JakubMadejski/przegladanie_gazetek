@@ -54,6 +54,10 @@ python -m cli.main basket "masło, mleko, kawa" --bez-aplikacji   # bez cen z ap
 python -m cli.main basket "masło, karp, jajka" --dzien środa      # plan na dany dzień (jutro, czwartek, 23.12)
 ```
 
+W święto i niedzielę niehandlową, gdy otwarte są tylko Żabki, wyszukiwarka i plan (na stronie i w terminalu) domyślnie
+pokazują najbliższy dzień z otwartymi sklepami. Dzisiejszy dzień można nadal wybrać na pasku dni albo przez `--dzien dziś`.
+Kto w „Moich sklepach” ma tylko Żabkę, zostaje przy dzisiaj.
+
 #### 📈 Historia cen
 Każde pobranie gazetek dopisuje ceny do historii, a wyniki pokazują np. „od 24.12 taniej: 1,99 zł”,
 „było taniej: 3,99 zł (do 14.12)” albo „najniższa cena od 5 tyg.”.

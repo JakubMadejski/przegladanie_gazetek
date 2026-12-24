@@ -5,7 +5,7 @@ czerwca i sierpnia, niedziela przed Wielkanocą oraz trzy niedziele przed Bożym
 Żabki zwykle są otwarte (w sklepie pracuje właściciel), więc ich to nie dotyczy.
 """
 from datetime import date, timedelta
-from typing import Optional
+from typing import Iterable, Optional, Tuple
 
 ALWAYS_OPEN = {"Żabka"}
 
@@ -64,6 +64,22 @@ def closed_reason(day: date) -> Optional[str]:
     if day.weekday() == 6 and day not in trading_sundays(day.year):
         return "niedziela niehandlowa"
     return None
+
+
+def default_day(stores: Iterable[str] = (), today: Optional[date] = None) -> Tuple[date, Optional[str]]:
+    """Domyślny dzień zakupów i powód, gdy to nie dziś: najbliższy dzień z otwartymi sklepami.
+
+    `stores` to nazwy sklepów klienta (puste = wszystkie): kto chodzi tylko do Żabki, zostaje przy dzisiaj.
+    """
+    today = today or date.today()
+    reason = closed_reason(today)
+    stores = set(stores)
+    if reason is None or (stores and stores <= ALWAYS_OPEN):
+        return today, None
+    day = today
+    while closed_reason(day):
+        day += timedelta(days=1)
+    return day, f"Dziś {reason}, otwarte tylko Żabki"
 
 
 _WEEKDAY_PREFIXES = ["pon", "wt", "sr", "czw", "pi", "so", "nie"]

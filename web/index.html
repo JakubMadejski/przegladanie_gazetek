@@ -181,9 +181,11 @@
     .day small { font-size: 10.5px; font-weight: 550; color: var(--ink-3); }
     .day[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
     .day[aria-pressed="true"] small { color: rgba(255,255,255,.85); }
-    .day.closed { color: var(--ink-3); background: #f6f5f1; }
-    .day.closed small { color: #a1261a; }
+    .day.closed:not([aria-pressed="true"]) { color: var(--ink-3); background: #f6f5f1; }
+    .day.closed:not([aria-pressed="true"]) small { color: #a1261a; }
     .day:not([aria-pressed="true"]):hover { border-color: var(--brand); color: var(--brand-ink); }
+
+    .day-why { margin: -4px 4px 10px; }
 
     /* ---------- Basket (plan zakupów) ---------- */
     .section-title { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); font-weight: 650; }
@@ -411,6 +413,7 @@
           </div>
 
           <div class="daybar" id="dayBar" role="group" aria-label="Dzień zakupów" hidden></div>
+          <p class="hint day-why" id="dayWhy" role="status" hidden></p>
 
           <div id="view-search" role="tabpanel" aria-labelledby="tab-search">
             <form class="field" id="searchForm" autocomplete="off">
@@ -590,7 +593,9 @@
       basketNoApp: false,
       html: { search: '', basket: '', watch: '' },
       watches: [],         // /api/watchlist
-      day: null,           // dzień zakupów 'RRRR-MM-DD' (null = dziś)
+      day: null,           // wybrany dzień zakupów 'RRRR-MM-DD' (null = domyślny)
+      defaultDay: null,    // z /api/days: dziś albo, w święto, najbliższy dzień z otwartymi sklepami
+      defaultReason: null, // "Dziś Wigilia, otwarte tylko Żabki"
       days: [],            // z /api/days
       settings: { my_stores: [], regular_stores: [], trip_value: 3 },  // /api/settings
       allStores: false,    // wyszukiwarka: pokaż też sklepy spoza "moich"
@@ -598,7 +603,7 @@
 
     // ---------- Dzień zakupów ----------
     const isoToday = () => { const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); };
-    const shopDay = () => state.day || isoToday();
+    const shopDay = () => state.day || state.defaultDay || isoToday();
     const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
     const dayInfo = () => state.days.find(d => d.date === shopDay());
     // "dziś", "jutro", "w śr. 23.12" — do zdań w wynikach
@@ -631,7 +636,10 @@
       try {
         const res = await fetch(`${API_BASE}/api/days`);
         if (!res.ok) return;
-        state.days = (await res.json()).days || [];
+        const data = await res.json();
+        state.days = data.days || [];
+        state.defaultDay = data.default_day || null;
+        state.defaultReason = data.default_reason || null;
         drawDays();
       } catch (e) { /* bez paska dni działa "dziś" */ }
     }
@@ -639,6 +647,8 @@
       const bar = $('dayBar');
       if (!state.days.length) return;
       bar.hidden = state.mode === 'watch';
+      $('dayWhy').hidden = bar.hidden || !state.defaultReason || shopDay() !== state.defaultDay;
+      $('dayWhy').textContent = `${state.defaultReason} — pokazujemy ${dayInfo()?.label || fmtDate(shopDay())}.`;
       const cur = shopDay();
       bar.innerHTML = `<span class="label">Kiedy kupujesz?</span>` + state.days.map((d, i) => {
         const name = i === 0 ? 'Dziś' : i === 1 ? 'Jutro' : d.label.split(' ')[0];
@@ -646,11 +656,14 @@
         const title = d.closed ? `${d.label}: ${d.closed} — większość sklepów zamknięta` : `${d.label}: ${d.deals_count} promocji`;
         return `<button type="button" class="day ${d.closed ? 'closed' : ''}" data-day="${d.date}" aria-pressed="${d.date === cur}" title="${esc(title)}">${esc(name)}<small>${esc(sub)}</small></button>`;
       }).join('');
+      // Na telefonie pasek się przewija: wybrany dzień ma być widoczny
+      const sel = bar.querySelector('[aria-pressed="true"]');
+      if (sel) bar.scrollLeft = Math.max(bar.scrollLeft, sel.offsetLeft + sel.offsetWidth + 8 - bar.offsetLeft - bar.clientWidth);
     }
     $('dayBar').addEventListener('click', (e) => {
       const b = e.target.closest('[data-day]');
       if (!b) return;
-      state.day = b.dataset.day === isoToday() ? null : b.dataset.day;
+      state.day = b.dataset.day === (state.defaultDay || isoToday()) ? null : b.dataset.day;
       drawDays();
       if (state.mode === 'search' && state.search) runSearch();
       else if (state.mode === 'basket' && state.basket) runBasket();
@@ -695,7 +708,7 @@
       $('view-search').hidden = mode !== 'search';
       $('view-basket').hidden = mode !== 'basket';
       $('view-watch').hidden = mode !== 'watch';
-      if (state.days.length) $('dayBar').hidden = mode === 'watch';
+      drawDays();
       hideSuggest();
       $('resultsInner').innerHTML = state.html[mode] || '';
       if (mode === 'watch') drawWatch();
@@ -725,12 +738,14 @@
       url.search = new URLSearchParams(params).toString();
       if (url.href !== location.href) history.pushState(params, '', url);
     }
-    function runFromUrl() {
+    async function runFromUrl() {
+      const shared = new URLSearchParams(location.search).get('zakupy');
+      if (shared) { runShoppingList(shared); return; }
+      await daysReady;   // domyślny dzień zakupów zna serwer
       const p = new URLSearchParams(location.search);
-      if (p.get('zakupy')) { runShoppingList(p.get('zakupy')); return; }
       document.body.classList.remove('shopping');
       const dz = p.get('dzien');
-      state.day = dz && /^\d{4}-\d{2}-\d{2}$/.test(dz) && dz > isoToday() ? dz : null;
+      state.day = dz && /^\d{4}-\d{2}-\d{2}$/.test(dz) && dz >= isoToday() && dz !== (state.defaultDay || isoToday()) ? dz : null;
       drawDays();
       if (p.get('lista')) {
         $('basketInput').value = p.get('lista');
@@ -914,7 +929,7 @@
             ${data.closed ? `<p><b>${esc(fmtDate(data.day))} (${esc(data.closed)}) większość sklepów jest zamknięta.</b></p>` : ''}<h3>Brak ofert dla „${esc(term)}”${elsewhere ? ' w Twoich sklepach' : ''}</h3>
             ${elsewhere
               ? `<p>W pozostałych sklepach ${plural(data.other_stores_count, 'jest', 'są', 'jest')} ${data.other_stores_count} ${plural(data.other_stores_count, 'oferta', 'oferty', 'ofert')} — <button class="link" type="button" data-allstores="1">pokaż wszystkie sklepy</button>.</p>`
-              : `<p>Żadna gazetka nie ma ${esc(whenText())} tego produktu w promocji. Spróbuj ogólniejszej nazwy${state.day ? ' albo innego dnia' : ''}.</p>`}
+              : `<p>Żadna gazetka nie ma ${esc(whenText())} tego produktu w promocji. Spróbuj ogólniejszej nazwy${data.closed || shopDay() !== isoToday() ? ' albo innego dnia' : ''}.</p>`}
             <div class="examples">${['masło', 'kawa', 'kurczak', 'piwo', 'jaja'].map(x => `<button class="chip" type="button" data-q2="${x}">${x}</button>`).join('')}</div>
           </div>`);
         return;
@@ -1364,6 +1379,7 @@
         });
         if (!res.ok) throw new Error(`błąd ${res.status}`);
         state.settings = await res.json();
+        await loadDays();   // od moich sklepów zależy domyślny dzień (Żabka jest otwarta w święta)
         drawSettingsBtn();
         $('settingsDialog').close();
         state.allStores = false;
@@ -1654,7 +1670,7 @@
 
     loadStats();
     loadSettings();
-    loadDays();
+    const daysReady = loadDays();
     loadWatches();
     runFromUrl();
   </script>

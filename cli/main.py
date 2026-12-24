@@ -19,9 +19,39 @@ def print_banner():
     console.print(Panel(banner, subtitle="Biedronka • Lidl • Aldi • Netto • Dino • Stokrotka • POLOmarket • Żabka", border_style="cyan"))
 
 
-def handle_search(query: str, agent: DealHunterAgent):
-    console.print(f"[bold cyan]🔍 Szukanie promocji dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
-    deals = agent.search_single_product(query)
+def _default_day(agent: DealHunterAgent):
+    """Dzień zakupów, gdy klient go nie podał: None (dziś) albo — w święto — najbliższy dzień z otwartymi sklepami."""
+    from agent.deal_hunter import day_label
+    day, reason = agent.default_day()
+    if reason is None:
+        return None
+    console.print(f"[yellow]📅 {reason} — pokazuję {day_label(day)}[/yellow] [dim](search, basket i lista: --dzien dziś)[/dim]")
+    return day
+
+
+def _take_day(args):
+    """Wyjmuje z argumentów '--dzien jutro' → (reszta, dzień albo None); ValueError, gdy dnia nie da się odczytać."""
+    from agent.shop_days import parse_day
+    rest, day, i = [], None, 0
+    while i < len(args):
+        if args[i] in ("--dzien", "--dzień", "--kiedy"):
+            value = args[i + 1] if i + 1 < len(args) else ""
+            day = parse_day(value)
+            if day is None:
+                raise ValueError(f"Nie rozumiem dnia: {value or '(brak)'} (np. jutro, czwartek, 24.12)")
+            i += 2
+            continue
+        rest.append(args[i])
+        i += 1
+    return rest, day
+
+
+def handle_search(query: str, agent: DealHunterAgent, day=None):
+    from agent.deal_hunter import day_label
+    day = day or _default_day(agent)
+    when = f" ({day_label(day)})" if day else ""
+    console.print(f"[bold cyan]🔍 Szukanie promocji{when} dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
+    deals = agent.search_single_product(query, day=day)
 
     if not deals:
         console.print("[red]❌ Nie znaleziono żadnych aktualnych promocji dla tego produktu.[/red]")
@@ -59,6 +89,7 @@ def handle_search(query: str, agent: DealHunterAgent):
 
 def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False, day=None):
     from agent.deal_hunter import day_label
+    day = day or _default_day(agent)
     when = f" na {day_label(day)}" if day else ""
     console.print(f"[bold cyan]🧺 Plan zakupów{when} dla:[/bold cyan] [bold yellow]{query}[/bold yellow]\n")
     items = agent.parse_customer_query_to_items(query)
@@ -355,6 +386,7 @@ def interactive_chat(agent: DealHunterAgent):
     print_banner()
     console.print("[dim]Wpisz pytanie (np. 'ile kosztuje kawa w biedronce', 'masło, jaja i mleko - gdzie najtaniej'), lub 'exit' aby zakończyć.[/dim]\n")
 
+    day = _default_day(agent)
     while True:
         try:
             user_input = Prompt.ask("[bold green]Ty[/bold green]")
@@ -362,7 +394,7 @@ def interactive_chat(agent: DealHunterAgent):
                 console.print("[cyan]Do widzenia! Udanych i tanich zakupów! 👋[/cyan]")
                 break
 
-            response = agent.answer_customer_prompt(user_input)
+            response = agent.answer_customer_prompt(user_input, day=day)
             console.print(Panel(response, title="GazetkoAgent", border_style="cyan"))
         except (KeyboardInterrupt, EOFError):
             console.print("\n[cyan]Do widzenia![/cyan]")
@@ -408,28 +440,24 @@ def main():
 
     if command == "search":
         if len(sys.argv) < 3:
-            console.print("[red]Użycie: python -m cli.main search \"nazwa_produktu\"[/red]")
+            console.print("[red]Użycie: python -m cli.main search \"nazwa_produktu\" [--dzien jutro][/red]")
             return
-        query = " ".join(sys.argv[2:])
-        handle_search(query, agent)
+        try:
+            rest, day = _take_day(sys.argv[2:])
+        except ValueError as e:
+            console.print(f"[red]{e}[/red]")
+            return
+        handle_search(" ".join(rest), agent, day=day)
     elif command in ["basket", "koszyk", "compare"]:
         if len(sys.argv) < 3:
             console.print("[red]Użycie: python -m cli.main basket \"masło, mleko, kawa\" "
                           "[--bez-aplikacji] [--dzien jutro|czwartek|24.12][/red]")
             return
-        from agent.shop_days import parse_day
-        args, rest, day = sys.argv[2:], [], None
-        i = 0
-        while i < len(args):
-            if args[i] in ("--dzien", "--dzień", "--kiedy") and i + 1 < len(args):
-                day = parse_day(args[i + 1])
-                if day is None:
-                    console.print(f"[red]Nie rozumiem dnia: {args[i + 1]} (np. jutro, czwartek, 24.12)[/red]")
-                    return
-                i += 2
-                continue
-            rest.append(args[i])
-            i += 1
+        try:
+            rest, day = _take_day(sys.argv[2:])
+        except ValueError as e:
+            console.print(f"[red]{e}[/red]")
+            return
         exclude_app = "--bez-aplikacji" in rest
         query = " ".join(a for a in rest if a != "--bez-aplikacji")
         handle_basket(query, agent, exclude_app=exclude_app, day=day)
@@ -445,7 +473,7 @@ def main():
     else:
         # Traktujemy jako bezpośrednie zapytanie
         full_query = " ".join(sys.argv[1:])
-        console.print(Panel(agent.answer_customer_prompt(full_query), title="GazetkoAgent", border_style="cyan"))
+        console.print(Panel(agent.answer_customer_prompt(full_query, day=_default_day(agent)), title="GazetkoAgent", border_style="cyan"))
 
 
 if __name__ == "__main__":

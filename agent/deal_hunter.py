@@ -3,7 +3,7 @@ import re
 from datetime import date
 from typing import Dict, List, Optional, Tuple
 from agent.price_history import price_note
-from agent.shop_days import ALWAYS_OPEN, closed_reason
+from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, strip_accents
 from extractor.taxonomy import classify, head_noun
@@ -302,7 +302,8 @@ class DealHunterAgent:
         day = day or date.today()
         mine = None if store else self.my_stores()
         deals = self.db.search_deals(product_query, store=store, limit=40, stores=mine)
-        return [d for d in deals if available_on(d, day)][:10]
+        open_now = open_stores(list(StoreName), day)
+        return [d for d in deals if available_on(d, day) and d.store in open_now][:10]
 
     @staticmethod
     def same_kind(query: str, deals: List[ProductDeal]) -> Tuple[List[ProductDeal], List[ProductDeal]]:
@@ -587,6 +588,14 @@ class DealHunterAgent:
         stores = [s for s in StoreName if s.value in present]
         chosen = [s for s in stores if s in settings.my_stores]
         return chosen or stores
+
+    def default_day(self, stores: Optional[List[StoreName]] = None,
+                    settings: Optional[UserSettings] = None) -> Tuple[date, Optional[str]]:
+        """Dzień zakupów, gdy klient go nie wybrał, i powód, jeśli to nie dziś (np. Wigilia)."""
+        if not stores:
+            settings = settings or self.db.get_settings()
+            stores = self.my_stores(settings) + settings.regular_stores
+        return default_day(s.value for s in stores)
 
     def compare_basket(self, items: List[BasketItemRequest], stores: Optional[List[StoreName]] = None,
                        exclude_app: bool = False, day: Optional[date] = None,
@@ -896,7 +905,7 @@ class DealHunterAgent:
         parts.extend(skip_lines)   # przy remisie (ta sama cena) nie ma czego tłumaczyć
         return "\n".join(parts)
 
-    def answer_customer_prompt(self, prompt: str) -> str:
+    def answer_customer_prompt(self, prompt: str, day: Optional[date] = None) -> str:
         """Główny punkt wejściowy agenta: przyjmuje dowolny prompt klienta i odpowiada."""
         items = self.parse_customer_query_to_items(prompt)
         
@@ -906,7 +915,7 @@ class DealHunterAgent:
         # Jeśli zapytanie dotyczy pojedynczego produktu (np. "ile kosztuje masło")
         if len(items) == 1 and items[0].quantity == 1.0:
             item = items[0]
-            deals = self.search_single_product(item.query)
+            deals = self.search_single_product(item.query, day=day)
             if not deals:
                 return f"Niestety nie znalazłem żadnych aktualnych promocji na produkt: **{item.query}**."
 
@@ -924,5 +933,5 @@ class DealHunterAgent:
             return "\n".join(lines)
 
         # Jeśli to koszyk wielu produktów
-        comparison = self.compare_basket(items)
+        comparison = self.compare_basket(items, day=day)
         return comparison.recommendation
