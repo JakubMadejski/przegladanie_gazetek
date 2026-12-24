@@ -1,11 +1,14 @@
-from typing import List, Set
+from typing import List, Optional, Set, Tuple
 from .normalizer import same_word, strip_accents
+
+# W gazetkach energetyk to często sama marka ("Napój Monster") albo skrót ("Napój energet.")
+ENERGY_DRINKS = ["energetyczn", "energetyk", "energet", "monster", "red bull", "tiger", "bepower", "be power", "kong strong"]
 
 # Słownik synonimów, powiązanych marek i pojęć handlowych w polskich sklepach
 SYNONYM_GROUPS = {
-    "energetyk": ["energetyczn", "energet", "energetyk", "monster", "red bull", "tiger", "black", "bepower", "kong strong"],
-    "energetyki": ["energetyczn", "energet", "energetyk", "monster", "red bull", "tiger", "black", "bepower", "kong strong"],
-    "energy": ["energetyczn", "energet", "energetyk", "monster", "red bull", "tiger", "black"],
+    "energetyk": ENERGY_DRINKS,
+    "energetyki": ENERGY_DRINKS,
+    "energy": ENERGY_DRINKS,
     "monster": ["monster", "energetyczn"],
     "redbull": ["red bull", "energetyczn"],
     "tiger": ["tiger", "energetyczn"],
@@ -103,3 +106,13 @@ def expand_search_terms(query: str) -> List[str]:
                 expanded.update(syns)
 
     return list(expanded)
+
+
+def kind_brands(word: str) -> Tuple[Optional[str], List[str]]:
+    """Marki, które znaczą dokładnie to, co hasło, i rodzaj produktu, w którym to obowiązuje.
+
+    'energetyki' → napoje Monster, Red Bull...; poza napojami już nie ('Zabawka Hot Wheels Monster Trucks').
+    """
+    if word == "energy" or word.startswith("energetyk"):
+        return "napoje", ENERGY_DRINKS
+    return None, []

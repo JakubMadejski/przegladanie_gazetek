@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Generator, List, Optional, Set, Tuple
 from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem
 
-from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, stem_polish_word
+from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, kind_brands, stem_polish_word
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
+from extractor.taxonomy import classify
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gazetki.db"
 
@@ -616,6 +617,9 @@ class Database:
             # 2a. Odmiany i bliskie formy ('jajka' → 'jaja', 'kawy' → 'kawa') — każde słowo zapytania musi trafić
             close_by_word = [[t for t in expanded_terms if t == w or _close_forms(t, w)] or [w] for w in words]
             close = [r for r in rows if all(any(hit(r, t) for t in terms) for terms in close_by_word)]
+            # Marka zamiast nazwy ('energetyki' → 'Napój Monster'), ale tylko w tym samym rodzaju produktów
+            brand_kind, brands = kind_brands(words[0]) if len(words) == 1 else (None, [])
+            close += [r for r in rows if brands and any(hit(r, t) for t in brands) and classify(r["name"]) == brand_kind]
             if exact or close:
                 seen, merged = set(), []
                 for r in sorted(exact + close, key=lambda r: r["promo_price"]):

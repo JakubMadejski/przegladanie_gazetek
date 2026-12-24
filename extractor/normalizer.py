@@ -1,8 +1,10 @@
 import re
 import unicodedata
+from functools import lru_cache
 from typing import Optional, Tuple
 
 
+@lru_cache(maxsize=32768)   # korekta literówek pyta o te same słowa setki tysięcy razy
 def strip_accents(text: str) -> str:
     """Zamienia polskie znaki diakrytyczne na ich łacińskie odpowiedniki."""
     if not text:

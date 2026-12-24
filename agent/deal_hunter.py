@@ -6,6 +6,7 @@ from agent.price_history import price_note
 from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, strip_accents
+from extractor.synonyms import kind_brands
 from extractor.taxonomy import classify, head_noun
 from extractor.variants import find_preference, preferred_query, read_query, same_product, split_variants
 from models import (
@@ -392,7 +393,9 @@ class DealHunterAgent:
         else:
             same, others = list(deals), []
         # 'orzechy': 'Czekolada z orzechami' to czekolada — na czele produkty, których nazwa zaczyna się od hasła
-        stems = query_stems(read_query(query).base)
+        base = read_query(query).base
+        # 'Napój Monster' to energetyk, choć tego słowa nie ma w nazwie
+        stems = query_stems(base) + [b.split()[0] for b in kind_brands(strip_accents(base))[1] if len(b.split()[0]) > 2]
         if any(head_is_query(stems, d) for d in same):
             others = [d for d in same if head_is_query(stems, d) is False] + others
             same = [d for d in same if head_is_query(stems, d) is not False]
