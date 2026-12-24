@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Generator, List, Optional, Set, Tuple
 from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem
 
-from extractor.synonyms import expand_search_terms, stem_polish_word
+from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, stem_polish_word
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gazetki.db"
@@ -612,7 +612,7 @@ class Database:
             #    (nie dla krótkich słów: 'mak' to nie literówka w 'maki')
             if all(len(w) <= 3 for w in words):
                 return [], None
-            vocab = self._get_vocabulary()
+            vocab = self._get_vocabulary() | set(SYNONYM_GROUPS)
             corrected_query, has_corrections = correct_query_typos(norm_query, vocab)
 
             if has_corrections and corrected_query != norm_query:

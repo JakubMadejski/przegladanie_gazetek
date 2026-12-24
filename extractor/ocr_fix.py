@@ -67,8 +67,24 @@ def fix_token(token: str, vocab: Counter) -> str:
     return best
 
 
+# OCR gubi kreskę w "ł": "kosoś", "Satatka", "Kierbasa". Zamknięta lista słów, dla których taka pomyłka
+# nie daje innego prawdziwego słowa (dlatego nie ma tu "masła": "maska" to co innego)
+WORDS_WITH_L = ("łosoś", "łososia", "łososiem", "łopatka", "sałatka", "sałatki", "kiełbasa", "kiełbasy", "kiełbaski",
+                "powidła", "jabłko", "jabłka", "jabłkowy", "wołowina", "wołowe", "wołowy")
+LOST_L = re.compile("|".join(r"\b" + w.replace("ł", "[ktfrl]") + r"\b" for w in WORDS_WITH_L), re.I)
+_BY_SHAPE = {re.compile(w.replace("ł", "[ktfrl]"), re.I): w for w in WORDS_WITH_L}
+
+
+def fix_lost_l(name: str) -> str:
+    """'kosoś norweski' → 'łosoś norweski', 'SATATKA' → 'SAŁATKA'."""
+    def fix(m: re.Match) -> str:
+        token = m.group(0)
+        return _same_case(token, next(w for rx, w in _BY_SHAPE.items() if rx.fullmatch(token)))
+    return LOST_L.sub(fix, name)
+
+
 def fix_name(name: str, vocab: Counter) -> str:
-    return TOKEN_RE.sub(lambda m: fix_token(m.group(0), vocab), name)
+    return fix_lost_l(TOKEN_RE.sub(lambda m: fix_token(m.group(0), vocab), name))
 
 
 def fix_ocr_digits(deals: List[ProductDeal], vocab: Counter) -> List[ProductDeal]:

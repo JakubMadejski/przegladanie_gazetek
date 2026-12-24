@@ -18,6 +18,24 @@ def strip_accents(text: str) -> str:
     return ''.join(c for c in text if not unicodedata.combining(c))
 
 
+_ENDINGS = ("ami", "ach", "ow", "ów", "ę", "ą", "em", "om", "ia", "ie", "a", "u", "y", "i", "e", "o")
+
+
+def _word_stem(word: str) -> str:
+    """'mleka' → 'mlek', 'jajek' → 'jajk', 'cukru'/'cukier' → 'cukr' (z polskimi znakami, jeśli są)."""
+    stem = next((word[:-len(s)] for s in _ENDINGS if word.endswith(s) and len(word) - len(s) >= 3), word)
+    return re.sub(r"i?e([kr])$", r"\1", stem) if len(stem) >= 5 else stem
+
+
+def same_word(a: str, b: str) -> bool:
+    """Czy to odmiany jednego słowa. Krótkie rdzenie porównujemy z polskimi znakami: 'mak' to nie 'mąka'."""
+    a, b = a.lower(), b.lower()
+    if strip_accents(a) == strip_accents(b):
+        return True
+    sa, sb = _word_stem(a), _word_stem(b)
+    return sa == sb or (len(sa) > 3 and strip_accents(sa) == strip_accents(sb))
+
+
 def parse_price(price_str: str) -> Optional[float]:
     """Konwertuje napis cenowy np. '3,99', '19.99 zł', '4 99' na float."""
     if not price_str:

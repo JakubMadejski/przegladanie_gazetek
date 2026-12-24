@@ -1,6 +1,5 @@
-import difflib
 from typing import Dict, Iterable, List, Optional, Set, Tuple
-from .normalizer import strip_accents
+from .normalizer import same_word, strip_accents
 
 
 def damerau_levenshtein_distance(s1: str, s2: str) -> int:
@@ -29,35 +28,41 @@ def damerau_levenshtein_distance(s1: str, s2: str) -> int:
 
 
 def find_best_typo_match(word: str, candidates: Iterable[str]) -> Optional[str]:
-    """Znajduje najlepiej pasujące słowo z listy kandydatów przy literówkach."""
+    """Znajduje słowo, którego literówką jest `word` ('kruczak' → 'kurczak'), albo None.
+
+    Lepiej nic nie znaleźć, niż podać inny produkt ('opłatek' to nie 'płatki', 'soczki' to nie 'kaczki'),
+    więc: ta sama pierwsza litera (albo zamienione dwie pierwsze) i 1 błąd, a 2 dopiero od 7 liter.
+    Słowo, które leksykon zna, nie jest literówką — zostają tylko jego odmiany ('buraki' → 'buraczki').
+    """
     norm_word = strip_accents(word)
-    if len(norm_word) < 3:
+    if len(norm_word) < 4:
         return None
+    from .taxonomy import classify, noun_kind
+    kind = classify(norm_word)
+    max_dist = 1 if len(norm_word) <= 6 else 2
 
-    # Dopuszczalny próg błędów w zależności od długości słowa
-    max_dist = 1 if len(norm_word) <= 5 else 2
-
-    best_match = None
-    min_dist = max_dist + 1
-
+    best = None
     for cand in candidates:
         norm_cand = strip_accents(cand)
-        # Szybkie odrzucenie jeśli różnica długości jest zbyt duża
-        if abs(len(norm_word) - len(norm_cand)) > max_dist:
+        if len(norm_cand) < 4 or abs(len(norm_word) - len(norm_cand)) > 2:
             continue
-
+        if same_word(norm_word, norm_cand):
+            limit = 4   # odmiana, nie błąd: 'bułek' → 'bułki'
+        elif kind:
+            if norm_cand[:4] != norm_word[:4] or noun_kind(norm_cand) != kind:
+                continue
+            limit = 2
+        else:
+            if norm_cand[0] != norm_word[0] and norm_cand[:2] != norm_word[1::-1]:
+                continue
+            limit = max_dist
         dist = damerau_levenshtein_distance(norm_word, norm_cand)
-        if dist <= max_dist and dist < min_dist:
-            min_dist = dist
-            best_match = cand
-
-    # Fallback: difflib przy dłuższych słowach
-    if not best_match and len(norm_word) >= 5:
-        close = difflib.get_close_matches(norm_word, list(candidates), n=1, cutoff=0.68)
-        if close:
-            best_match = close[0]
-
-    return best_match
+        if dist <= limit:
+            # Przy tej samej odległości: znane słowo przed nieznanym (może samo być błędem OCR), potem alfabetycznie
+            key = (dist if limit < 4 else 0, noun_kind(norm_cand) is None, norm_cand)
+            if best is None or key < best[0]:
+                best = (key, cand)
+    return best[1] if best else None
 
 
 def correct_query_typos(query: str, vocabulary: Iterable[str]) -> Tuple[str, bool]:

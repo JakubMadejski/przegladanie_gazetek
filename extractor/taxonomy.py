@@ -46,11 +46,11 @@ OVERRIDES: List[Tuple[str, str]] = [
     ("zwierzeta", r"dla (psa|psow|kota|kotow|ptakow|gryzoni)|\bkarma\b|zwirek|whiskas|pedigree|sheba|gourmet gold|friskies"),
     ("alkohol", r"\b(lech|tyskie|zywiec(?!\s+zdr)|desperados|budweiser|budvar|kasztelan|tatra|perla|zlaty|warka|harnas|okocim|"
                 r"heineken|carlsberg|lomza|kozel|porter|aperitivo|martini|(?<!herbatka )grzaniec|spirytus|shot|miod pitny|"
-                r"zestaw piw)\b"),
+                r"zestaw piw|ballantine|bacardi|zoladkowa)\b"),
     ("dom", r"\b\d+\s*w\b|silvercrest|parkside|livarno|ernesto|crivit|\bmop\b|odkurzacz|ekspres do kawy|czajnik|toster|blender|"
             r"patelni|garnk|garnek|\blamp|lampki|swiec|znicz|bombk|choinka sztuczn|zabawk|klock|ksiazk|kredki|puzzle|"
             r"posciel|przescierad|reczniki? (?!papier)|skarpet|rajstop|podkolanow|kapcie|pizam|kurtk|bluz|spodnie|koszul|"
-            r"termos|pojemnik|nozyczk|wiertark|bateri|zarowk|figurk(?!.*czekolad)|ozdob|dekorac|kwiat|doniczk|ogni|petard|"
+            r"termos|pojemnik|nozyczk|wiertark|bateri|zarowk|figurk(?!.*czekolad)|ozdob|dekorac|\bkwiat|doniczk|ogni|petard|"
             r"wieszak|koc\b|poduszk|kubek z lodem|lod w kostkach|serwetki|bieznik|drzewko|jodla|swierk|storczyk|"
             r"gwiazda betlejemska|jemiol|galazka|czapka|dlugopis|naklejki|kolorowank|balon|rekawiczki|termofor|"
             r"torba|uchwyt|mlynek|pierogownic|rekaw do pieczenia|woreczki|wklad olejowy|linek|led\b|rozdzk"),
@@ -66,7 +66,8 @@ OVERRIDES: List[Tuple[str, str]] = [
                r"papier toaletow|reczniki? papierow|chusteczk|worki na smieci|zawieszk\w* (do wc|wc|toalet)|odswiezacz|tabletki do zmywar|"
                r"finish|domestos|ariel|persil|lenor|vizir|perwoll|coccolino|vanish|ludwik|fairy|glade|bref|cillit|"
                r"sidolux|\bzmywak|gabk|scierk|folia (spoz|aluminiow)|papier do pieczenia|kostka do wc|ocet"),
-    ("slodycze", r"\bkinder\b|milka|wedel|lindt|raffaello|ferrero|rocher|haribo|prince polo|m&m|snickers|twix|bounty|"
+    ("ryby_przetw", r"(krajank\w*|koreczki|platy?) sledziow"),
+    ("slodycze", r"\bkinder\b|bake rolls|milka|wedel|lindt|raffaello|ferrero|rocher|haribo|prince polo|m&m|snickers|twix|bounty|"
                  r"kitkat|kit kat|toffifee|merci|delicje|princessa|grzeski|mentos|chupa|oreo|alpejskie mleczko|"
                  r"w czekoladzie|z czekolad"),
     ("kawa_herbata", r"\bkawa\b|\bkawy\b|espresso|cappuccino|lavazza|jacobs|tchibo|nescafe|\bherbat|lipton|dilmah|"
@@ -81,7 +82,7 @@ NOUNS: Dict[str, List[str]] = {
               r"skrzydl(a|o|ka)|skrzydelk[ao]", r"udk[ao]|ud(a|o)", r"polędwiczk[ai]|poledwiczk[ai]", r"rostbef", r"antrykot",
               r"ligaw[ay]", r"kotlet(y)?", r"gulasz(owe)?", r"medaliony", r"watrob(ka|ki)", r"zoladki", r"serca",
               r"podgardle", r"szponder", r"wolowe|wieprzowe|drobiowe"],
-    "wedliny": [r"szyn(ka|ki|ek)", r"kielbas(a|y|ki)", r"parow(ki|ka|ek)", r"kabanos(y|ki|ow)?", r"salami", r"pasztet(y)?",
+    "wedliny": [r"szyn(ka|ki|ek)|szynecz(ka|ki)", r"kielbas(a|y|ki)", r"parow(ki|ka|ek)", r"kabanos(y|ki|ow)?", r"salami", r"pasztet(y)?",
                 r"mielonka", r"baleron", r"krakowska", r"podwawelska", r"slaska", r"wedlin(a|y)", r"salceson", r"kaszanka",
                 r"leberka", r"frankfurter(ki)?", r"polędwica|poledwica", r"bekon", r"pastrami", r"kindziuk", r"mortadel(a|i)",
                 r"chorizo", r"ligaw(ka|ki)", r"pasztetow(a|y)|pasztetow", r"metk(a|i)", r"serdel(ki|ek)", r"winerki",
@@ -97,11 +98,11 @@ NOUNS: Dict[str, List[str]] = {
                r"camembert", r"mascarpone", r"feta", r"gouda", r"edamer", r"parmezan", r"ricott[ai]", r"halloumi", r"skyr",
                r"budyn", r"deser(y)?", r"actimel", r"danio", r"jogobella"],
     "jaja": [r"jaj(a|ka|ko|ek)", r"jajeczk[ai]"],
-    "pieczywo": [r"chleb(a|y)?", r"bul(ka|ki|eczki|eczka)", r"kajzer(ka|ki)", r"bagiet(ka|ki)", r"rogal(e|ik|iki)?",
+    "pieczywo": [r"chleb(a|y)?", r"bul(ka|ki|ek|eczki|eczka)", r"kajzer(ka|ki)", r"bagiet(ka|ki)", r"rogal(e|ik|iki)?",
                  r"croissant(y)?", r"ciabatt[ai]", r"chalk[ai]", r"pieczywo", r"tortill[ai]", r"pita", r"grahamk[ai]",
                  r"bochen(ek)?", r"chlebek", r"schiacci[ao]t(a|y)", r"bajgle"],
-    "owoce_warzywa": [r"jablk(a|o)|jablek", r"banan(y|ow)?", r"cytryn(y|a)", r"pomarancz(e|a)", r"mandaryn(ki|ka)",
-                      r"winogron(a|o)?", r"gruszk(a|i)", r"sliwk(i|a)", r"kiwi", r"ananas(y)?", r"awokado", r"granat(y)?",
+    "owoce_warzywa": [r"jablk(a|o)|jablek", r"banan(y|ow)?", r"cytryn(y|a)?", r"pomarancz(e|a|y)", r"mandaryn(ki|ka|ek)",
+                      r"winogron(a|o)?", r"gruszk(a|i)|gruszek", r"sliwk(i|a)|sliwek", r"kiwi", r"ananas(y)?", r"awokado", r"granat(y)?",
                       r"pomelo", r"nektaryn(ki|ka)", r"brzoskwini(e|a)", r"liczi", r"kaki", r"sharon", r"zurawin(a|y)",
                       r"borowk(i|a)", r"truskaw(ki|ka)", r"malin(y|a)", r"pomidor(y|ow|ki|ek)?", r"ogor(ki|ek|kow)",
                       r"ziemniak(i|ow)?", r"cebul(a|i|ka)", r"marchew|marchewk(a|i)", r"papryk(a|i)", r"salat(a|y)",
@@ -110,13 +111,13 @@ NOUNS: Dict[str, List[str]] = {
                       r"bakłazan|baklazan", r"pieczark(i|a)", r"grzyby", r"szpinak", r"rukol(a|i)", r"wloszczyzn(a|y)",
                       r"dyni(a|e)", r"kukurydz(a|y)", r"fasolk(a|i)", r"ziol(a)", r"bazyli(a|i)", r"grzyb(y|ow)",
                       r"borowik(i)?", r"podgrzyb(ek|ki)", r"kurki", r"groszek", r"wisni(e|a)", r"minipomidory",
-                      r"minisalata", r"czeresni(e|a)"],
+                      r"minisalata", r"czeresni(e|a)", r"natk(a|i)", r"koper(ek|ku)?", r"szczypior(ek|ku)?"],
     "przetwory": [r"przecier", r"koncentrat", r"passat(a|y)", r"polpa", r"pelati", r"ketchup", r"majonez", r"musztard(a|y)",
                   r"sos(y)?", r"dzem(y)?", r"konfitur(a|y)", r"powidl(a)", r"miod", r"korniszon(y)?", r"oliwki", r"kapary",
                   r"chrzan", r"konserw(a|y)", r"pesto", r"hummus", r"zupa w proszku", r"przypraw(a|y)", r"aromat",
                   r"drozdze", r"cukier wanilinowy", r"budyn", r"galaretk(a|i)", r"kisiel", r"mus(y)?", r"zakwas",
                   r"cwikl(a|y)", r"bulion", r"zelatyn(a|y)", r"cynamon", r"krem", r"nutella", r"barszcz", r"mieszanka warzywna",
-                  r"lukier", r"posypk(a|i)", r"mas(a|y)"],
+                  r"lukier", r"posypk(a|i)", r"mas(a|y)", r"pieprz(u)?"],
     "sypkie": [r"mak(a|i)", r"cukier|cukru", r"ryz(u)?", r"kasz(a|y|ka)", r"makaron(y|u)?", r"platki", r"musli",
                r"granol(a|i)", r"bulgur", r"kuskus", r"sol", r"spaghetti", r"penne", r"lazanki", r"nitki", r"swiderki",
                r"tagliatelle", r"bulka tarta", r"groch", r"soczewic(a|y)", r"fasola", r"ciecierzyc(a|y)", r"spody",
@@ -128,7 +129,7 @@ NOUNS: Dict[str, List[str]] = {
               r"kebab", r"sushi", r"calzone|minicalzone", r"minipizza", r"paszteciki?", r"kopytka", r"kluski", r"gnocchi",
               r"pyzy", r"kapusniak", r"rolad(ka|ki) wolow", r"roladka", r"flaki", r"lunchbox", r"nuggetsow"],
     "slodycze": [r"mleczk[oa]", r"czekolad(a|y|ki)", r"baton(y|ik)?", r"cukierk(i|ow)", r"praliny", r"wafel(ek|ki)?|wafl(e|i)",
-                 r"ciast(ka|eczka)", r"herbatniki", r"zelki", r"lizak(i)?", r"chips(y)?", r"chrupki", r"paluszki",
+                 r"ciast(ka|ek|eczka)", r"herbatniki", r"zelki", r"lizak(i)?", r"chips(y)?", r"chrupki", r"paluszki",
                  r"orzeszki|orzechy", r"pierni(k|ki|czki)", r"marcepan(ka)?", r"chalwa", r"krakers(y)?", r"popcorn",
                  r"bakalie", r"migdaly", r"rodzynki", r"daktyle", r"figi", r"pistacje", r"draze", r"drops", r"gumy?",
                  r"bombonier(a|ka)", r"kalendarz adwentowy", r"figurk(a|i) z czekolad", r"mikolaj", r"krowki",
@@ -138,14 +139,15 @@ NOUNS: Dict[str, List[str]] = {
                  r"cantuccini", r"trufle", r"kuwertur(a|y)", r"lubisie", r"markizy", r"marmoladki", r"pastylki",
                  r"precelki", r"obwarzanki", r"prazynki", r"ziemniaczki", r"pianki", r"makaroniki", r"biszkopty",
                  r"batonik(i)?", r"mieszanka", r"pestki", r"nasiona", r"chatwa", r"paleczki", r"przekask(a|i)",
-                 r"choinka piernikowa", r"ciasteczk(o|a)", r"wafle"],
+                 r"choinka piernikowa", r"oplat(ek|ki|kow)", r"ciasteczk(o|a)", r"wafle"],
     "kawa_herbata": [r"kaw(a|y)", r"herbat(a|y)", r"kakao", r"cappuccino", r"espresso", r"yerba"],
     "napoje": [r"wod(a|y)", r"sok(i)?", r"napoj(e)?|n1poj|npoj", r"nektar(y)?", r"lemoniad(a|y)", r"energetyk(i)?",
                r"cola", r"pepsi", r"fanta", r"sprite", r"oranzad(a|y)", r"syrop(y)?", r"tymbark", r"kubus", r"oshee",
-               r"izotonik", r"smoothie"],
+               r"izotonik", r"smoothie", r"socz(ek|ki|kow)"],
     "alkohol": [r"piw(o|a)", r"win(o|a)", r"wodk(a|i)", r"whisk(y|ey)", r"likier(y)?", r"brandy", r"koniak", r"gin",
                 r"rum", r"tequila", r"szampan", r"prosecco", r"cydr", r"nalewk(a|i)", r"cytrynowka", r"jagermeister",
                 r"drink", r"aperitif", r"spritz", r"lezak", r"radler"],
+    "dom": [r"szklan(ka|ki)", r"kielisz(ek|ki)"],
 }
 
 # "Filet", "płat", "porcja" same nic nie mówią — rozstrzyga kolejne słowo ("filet z karpia", "filet z kurczaka")
@@ -186,6 +188,12 @@ def _noun_kind(token: str) -> Optional[str]:
         if rx.match(token):
             return kind
     return None
+
+
+@lru_cache(maxsize=32768)
+def noun_kind(word: str) -> Optional[str]:
+    """Rodzaj pojedynczego słowa ('groszek' → 'owoce_warzywa') albo None, gdy leksykon go nie zna."""
+    return _noun_kind(strip_accents(word))
 
 
 @lru_cache(maxsize=8192)

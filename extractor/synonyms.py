@@ -1,12 +1,11 @@
 from typing import List, Set
-from .normalizer import strip_accents
-from .fuzzy import find_best_typo_match
+from .normalizer import same_word, strip_accents
 
 # Słownik synonimów, powiązanych marek i pojęć handlowych w polskich sklepach
 SYNONYM_GROUPS = {
-    "energetyk": ["energetyczn", "energetyk", "monster", "red bull", "tiger", "black", "bepower", "kong strong"],
-    "energetyki": ["energetyczn", "energetyk", "monster", "red bull", "tiger", "black", "bepower", "kong strong"],
-    "energy": ["energetyczn", "energetyk", "monster", "red bull", "tiger", "black"],
+    "energetyk": ["energetyczn", "energet", "energetyk", "monster", "red bull", "tiger", "black", "bepower", "kong strong"],
+    "energetyki": ["energetyczn", "energet", "energetyk", "monster", "red bull", "tiger", "black", "bepower", "kong strong"],
+    "energy": ["energetyczn", "energet", "energetyk", "monster", "red bull", "tiger", "black"],
     "monster": ["monster", "energetyczn"],
     "redbull": ["red bull", "energetyczn"],
     "tiger": ["tiger", "energetyczn"],
@@ -51,6 +50,13 @@ SYNONYM_GROUPS = {
     "banan": ["banan", "banany"],
     "ser": ["ser", "gouda"],
     "czekolada": ["czekolada", "milka", "fin carre"],
+    "sledz": ["sledz", "sledzie", "sledziow"],
+    "sledzie": ["sledz", "sledzie", "sledziow"],
+    "szyneczka": ["szynka"],
+    "bulka": ["bulka", "bulki"],
+    "bulki": ["bulka", "bulki"],
+    "soczek": ["soczek", "soczki", "sok"],
+    "soczki": ["soczek", "soczki", "sok"],
     "slodycze": ["czekolada", "milka", "baton", "ciastka", "chipsy"]
 }
 
@@ -75,48 +81,25 @@ def stem_polish_word(word: str) -> str:
 
 
 def expand_search_terms(query: str) -> List[str]:
-    """Zwraca listę słów kluczowych i synonimów dla zapytania (uwzględniając literówki)."""
+    """Zwraca listę słów kluczowych i synonimów dla zapytania.
+
+    Literówek tu nie poprawiamy: robi to wyszukiwarka w ostatnim kroku i mówi o tym klientowi.
+    """
     norm = strip_accents(query)
     tokens = [t for t in norm.split() if len(t) > 1]
-    
+
     expanded: Set[str] = set(tokens)
-
-    # 1. Sprawdzamy bezpośrednie synonimy lub literówki całego zapytania
-    if norm in SYNONYM_GROUPS:
-        for syn in SYNONYM_GROUPS[norm]:
-            expanded.add(syn)
-    else:
-        # Sprawdzamy czy to nie literówka w kluczu synonimów
-        typo_match = find_best_typo_match(norm, SYNONYM_GROUPS.keys())
-        if typo_match and typo_match in SYNONYM_GROUPS:
-            expanded.add(typo_match)
-            for syn in SYNONYM_GROUPS[typo_match]:
-                expanded.add(syn)
-
-    # 2. Sprawdzamy per token
+    expanded.update(SYNONYM_GROUPS.get(norm, []))
     for tok in tokens:
-        matched_tok = tok
-        if tok in SYNONYM_GROUPS:
-            for syn in SYNONYM_GROUPS[tok]:
-                expanded.add(syn)
-        else:
-            # Sprawdzenie literówki w tokenie
-            tok_typo = find_best_typo_match(tok, SYNONYM_GROUPS.keys())
-            if tok_typo and tok_typo in SYNONYM_GROUPS:
-                matched_tok = tok_typo
-                expanded.add(tok_typo)
-                for syn in SYNONYM_GROUPS[tok_typo]:
-                    expanded.add(syn)
-
+        expanded.update(SYNONYM_GROUPS.get(tok, []))
         # Sprawdzamy po rdzeniu słowa — tylko dla słów spoza słownika: 'wódka' i 'woda' mają ten sam
         # rdzeń 'wod', ale to różne produkty
-        stem = stem_polish_word(matched_tok)
+        stem = stem_polish_word(tok)
         expanded.add(stem)
-        if matched_tok in SYNONYM_GROUPS:
+        if tok in SYNONYM_GROUPS:
             continue
         for key, syns in SYNONYM_GROUPS.items():
-            if stem == stem_polish_word(key):
-                for syn in syns:
-                    expanded.add(syn)
+            if stem == stem_polish_word(key) or same_word(tok, key):
+                expanded.update(syns)
 
     return list(expanded)
