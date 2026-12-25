@@ -219,6 +219,8 @@ def are_comparable(a: ProductDeal, b: ProductDeal) -> bool:
             return max(a.promo_price, b.promo_price) <= UNKNOWN_SIZE_PRICE_RATIO * min(a.promo_price, b.promo_price)
     if not size_a or not size_b:
         return True
+    if unit_a == "szt." and classify(a.name) == classify(b.name) == "jaja":
+        return max(size_a, size_b) / min(size_a, size_b) <= 2      # sześć i dziesięć jajek to nadal zwykłe opakowanie
     return max(size_a, size_b) / min(size_a, size_b) <= MAX_SIZE_RATIO
 
 
@@ -971,7 +973,7 @@ class DealHunterAgent:
                                              if g.store in stores], blocked)
             reference = layout.references[idx]
             status, status_note = self._status(item, choice, row, [d for d in candidates_by_item[idx] if d.store in stores],
-                                               reference, blocked)
+                                               reference, blocked, bool(max_stores))
             # "Kup więcej" tylko w sklepach z planu — chyba że dla tej pozycji i tak jest osobna wizyta
             here = set(assignment.values()) | set(regular)
             alone = choice and list(assignment.values()).count(choice.store) == 1
@@ -1354,7 +1356,7 @@ class DealHunterAgent:
 
     def _status(self, item: BasketItemRequest, choice: Optional[StoreBasketMatch], row: Dict[StoreName, StoreBasketMatch],
                 candidates: List[ProductDeal], reference: Optional[ProductDeal],
-                blocked: Collection[StoreName]) -> Tuple[str, Optional[str]]:
+                blocked: Collection[StoreName], limited: bool = False) -> Tuple[str, Optional[str]]:
         """(status pozycji, jedno zdanie dla kupującego) — patrz ItemPlan.status."""
         def price(m: StoreBasketMatch) -> str:
             return apps.money(m.calculated_price) + (f" za {m.amount}" if m.amount else "")
@@ -1370,17 +1372,21 @@ class DealHunterAgent:
             best = found[0]
             sure = "" if not is_unconfirmed(best.matched_deal) else " (cena niepotwierdzona)"
             what = "Najniższa zwykła cena" if is_ordinary(best.matched_deal) else "W promocji"
-            return "not_worth", f"{what} {store_locative(best.store)}: {price(best)}{sure}, ale dodatkowa wizyta się nie opłaca."
+            why = "" if limited else ", ale dodatkowa wizyta się nie opłaca"   # przy "tylko jeden sklep" to wybór klienta
+            return "not_worth", _sentence(f"{what} {store_locative(best.store)}: {price(best)}{sure}{why}")
         more = [d for d in usable if not is_ordinary(d) and min_quantity(d) > 1 and not self.applies(item, d)
                 and not is_unconfirmed(d) and (reference is None or wants_pieces(item) or are_comparable(reference, d)
                                              or (choice and choice.matched_deal.id == d.id))]
         single = choice or next(iter(found), None)
+        if single:   # promocja droższa od zwykłej ceny innego produktu niczego nie zmienia, a w innym sklepie to inny plan
+            each = single.calculated_price / (single.packs or 1)
+            more = [d for d in more if d.promo_price < each and (not choice or d.store == choice.store)]
         if more:
-            here = [d for d in more if choice and d.store == choice.store]
-            d = min(here or more, key=lambda d: (price_per_unit(d), d.promo_price))
+            d = min(more, key=lambda d: (price_per_unit(d), d.promo_price))
             now = f", a zwykła cena {store_locative(single.store)} to {price(single)}" if single and not choice else ""
             return "multi", _sentence(f"Promocja {store_locative(d.store)} dopiero od {pieces(d)}: po {apps.money(d.promo_price)}{now}")
-        points = [d for d in only_app if d.needs_points and (reference is None or are_comparable(reference, d))]
+        points = [d for d in only_app if d.needs_points and (reference is None or are_comparable(reference, d))
+                  and (not choice or d.store == choice.store)]
         if points:
             return "points", f"Promocja {store_locative(points[0].store)} tylko za punkty z aplikacji {apps.app_name(points[0].store)}."
         if found:
@@ -1414,6 +1420,11 @@ class DealHunterAgent:
 
         bulk = [d for d in comparable if d.store in stores and not is_unconfirmed(d) and min_quantity(d) > 1
                 and not self.applies(item, d) and sensible(d)]
+        if not bulk:
+            return None
+        if choice is not None and choice.packs:
+            each = choice.calculated_price / choice.packs    # bez wielkości opakowania porównujemy same ceny za sztukę
+            bulk = [d for d in bulk if d.promo_price < each or not (_size_unknown(d) or _size_unknown(choice.matched_deal))]
         if not bulk:
             return None
         best = min(bulk, key=lambda d: (price_per_unit(d), d.promo_price))

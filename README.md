@@ -97,6 +97,7 @@ W przeglądarce: „⚙️ Ustawienia” w prawym górnym rogu. W terminalu:
 python -m cli.main sklepy                              # pokaż ustawienia
 python -m cli.main sklepy moje lidl biedronka dino     # wyszukiwarka i plan tylko w tych sklepach (albo: moje wszystkie)
 python -m cli.main sklepy zawsze biedronka             # tam chodzę i tak (albo: zawsze nic)
+python -m cli.main basket "masło, mleko" --sklepy 1   # najlepszy plan w jednym sklepie (2: w dwóch)
 python -m cli.main sklepy prog 5                       # dodatkowy sklep tylko, gdy oszczędza min. 5 zł
 python -m cli.main sklepy bez-aplikacji biedronka      # nie mam aplikacji ani karty tego sklepu (albo: bez-aplikacji nic)
 ```

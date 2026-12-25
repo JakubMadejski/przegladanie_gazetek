@@ -192,6 +192,21 @@ class TestQuantities(PlanCase):
         self.assertEqual(res.plan[0].status_note, "Promocja w Dino dopiero od 6 szt.: po 1,89 zł.")
         self.assertNotIn("Bez promocji", res.recommendation)
 
+    def test_status_does_not_contradict_the_plan(self):
+        # Zwykła cena soku jest niższa niż "promocja" na inny sok: nie ma o czym mówić
+        agent = self.agent_with([self.deal(P, "Sok jabłkowy Hortex 1l", 5.49, "przy zakupie 2 szt.", regular=6.99),
+                                 self.deal(P, "Sok jabłkowy Ogród 1l", 1.99, "z aplikacją POLOmarket", regular=2.99)])
+        p = self.plan(agent, "sok", no_app_stores=[P], regular_stores=[P]).plan[0]
+        self.assertEqual((p.status, p.status_note, p.bulk_tip, p.choice.calculated_price), ("regular", None, None, 2.99))
+        # Klient sam wybrał jeden sklep: nie mówimy, że wizyta w drugim się nie opłaca
+        agent = self.agent_with([self.deal(L, COFFEE, 30.0, regular=60.0), self.deal(D, CHEESE, 5.0, regular=30.0)])
+        notes = [p.status_note for p in self.plan(agent, "kawa ziarnista, ser gouda", max_stores=1).plan]
+        self.assertEqual(notes, [None, "W promocji w Dino: 5,00 zł."])
+
+    def test_eggs_in_packs_of_six_and_ten(self):
+        agent = self.agent_with([self.deal(D, "Jaja świeże M ściółkowe 10szt", 8.99), self.deal(B, "Jaja ekologiczne 6 szt.", 10.50)])
+        self.assertEqual(self.plan(agent, "jajka").plan[0].choice.store, D)
+
     def test_30_day_price_is_not_the_price_of_one_piece(self):
         deal = self.deal(N, "Woda Cisowianka 1,5 l", 1.95, "przy zakupie 6 szt.", regular=2.75)
         lowest = deal.model_copy(update={"raw_text": "*w odniesieniu do najniższej ceny z 30 dni przed obniżką: 2,75"})
