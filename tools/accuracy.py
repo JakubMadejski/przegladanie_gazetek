@@ -4,12 +4,14 @@
     python -m tools.accuracy --list               # każdy błąd z osobna
     python -m tools.accuracy --save przed.json    # zapisz wynik...
     python -m tools.accuracy --compare przed.json # ...i porównaj z nim nowy
+    python -m tools.accuracy --images             # z drugim odczytem cen z obrazów stron, które są w data/leaflets
 
 Uruchamia prawdziwą ścieżkę scraperów (OCR z pliku → oferty → DealParser), bez sieci, obrazów i OCR.
 Etykiety powstały z samych obrazów stron, przed obejrzeniem wyniku parsera; opis pól: tests/truth/README.md.
 """
 import argparse
 import contextlib
+import hashlib
 import json
 import re
 import sys
@@ -27,7 +29,7 @@ if str(ROOT) not in sys.path:
 
 import extractor.leaflet_parser as leaflet_parser  # noqa: E402
 from extractor.normalizer import strip_accents  # noqa: E402
-from extractor.ocr import OcrLine, OcrPage  # noqa: E402
+from extractor.ocr import OcrLine, OcrPage, ocr_region  # noqa: E402
 from models import Leaflet, ProductDeal, StoreName  # noqa: E402
 from scrapers import common, dino  # noqa: E402
 
@@ -65,33 +67,44 @@ def _dedupe_per_page(original):
     return dedupe
 
 
+def page_image(leaflet: Leaflet, page: int, sha1: str) -> Optional[Path]:
+    """Obraz opisanej strony z cache gazetek; None, gdy go nie ma albo sklep podmienił stronę."""
+    return next((f for f in common.leaflet_dir(leaflet).glob(f"page-{page:03d}*") if f.suffix != ".json"
+                 and hashlib.sha1(f.read_bytes()).hexdigest().startswith(sha1)), None)
+
+
 @contextlib.contextmanager
-def offline():
-    """Podmienia sieć, zegar i OCR. Drugi OCR wycinków ("grosze") zawsze zwraca nic: wynik ma być taki sam
-    na każdym komputerze, także bez obrazów stron i bez macOS."""
+def offline(images: Optional[Dict[int, Path]] = None):
+    """Podmienia sieć, zegar i OCR. Bez `images` drugi OCR wycinków ("grosze") zawsze zwraca nic: wynik ma być
+    taki sam na każdym komputerze, także bez obrazów stron i bez macOS."""
     def page_path(client, leaflet, page_number, url):
         return ocr_file(leaflet.id, page_number)
 
     patches = [mock.patch.object(common, "is_current", lambda *a, **k: True),
                mock.patch.object(common, "dedupe", _dedupe_per_page(common.dedupe)),
                mock.patch.object(dino, "http_client", lambda: contextlib.nullcontext())]
+
+    def region(path, *args, **kw):
+        image = (images or {}).get(int(re.search(r"_p(\d+)\.json$", Path(path).name).group(1)))
+        return ocr_region(image, *args, **kw) if image else []
+
     for module in (common, dino):
         patches += [mock.patch.object(module, "download_page", page_path),
                     mock.patch.object(module, "ocr_image", read_ocr),
                     mock.patch.object(module, "prune_pages", lambda *a, **k: None)]
-    if hasattr(leaflet_parser, "ocr_region"):
-        patches.append(mock.patch.object(leaflet_parser, "ocr_region", lambda *a, **k: []))
+    patches += [mock.patch.object(m, "ocr_region", region) for m in (leaflet_parser, dino) if hasattr(m, "ocr_region")]
     with contextlib.ExitStack() as stack:
         for p in patches:
             stack.enter_context(p)
         yield
 
 
-def run_parser(truth_leaflet: dict) -> List[ProductDeal]:
+def run_parser(truth_leaflet: dict, images: bool = False) -> List[ProductDeal]:
     leaflet = Leaflet(id=truth_leaflet["id"], store=StoreName(truth_leaflet["store"]), title=truth_leaflet["title"],
                       valid_from=truth_leaflet["valid_from"], valid_to=truth_leaflet["valid_to"], source_url="")
     pages = [p["page"] for p in truth_leaflet["pages"]]
-    with offline():
+    files = {p["page"]: f for p in truth_leaflet["pages"] if images for f in [page_image(leaflet, p["page"], p["image_sha1"])] if f}
+    with offline(files):
         if leaflet.store != StoreName.DINO:
             return common.ocr_leaflet(None, leaflet, [(n, "") for n in pages])
         # Nazwy i ceny Dino pochodzą z danych strony sklepu, tu: z zapisanych pinezek produktów
@@ -353,10 +366,10 @@ def evaluate_page(leaflet: dict, page: dict, deals: List[ProductDeal]) -> Result
     return r
 
 
-def evaluate(leaflets: Optional[List[dict]] = None) -> Dict[str, Result]:
+def evaluate(leaflets: Optional[List[dict]] = None, images: bool = False) -> Dict[str, Result]:
     results: Dict[str, Result] = {}
     for leaflet in leaflets if leaflets is not None else load_truth():
-        deals = run_parser(leaflet)
+        deals = run_parser(leaflet, images)
         for page in leaflet["pages"]:
             r = evaluate_page(leaflet, page, [d for d in deals if d.page_number == page["page"]])
             results.setdefault(leaflet["store"], Result()).add(r)
@@ -403,8 +416,9 @@ def main(argv=None) -> None:
     ap.add_argument("--list", action="store_true", help="pokaż każdy błąd")
     ap.add_argument("--save", type=Path, metavar="PLIK", help="zapisz wynik do JSON")
     ap.add_argument("--compare", type=Path, metavar="PLIK", help="porównaj z zapisanym wynikiem")
+    ap.add_argument("--images", action="store_true", help="z drugim odczytem cen z obrazów w data/leaflets")
     args = ap.parse_args(argv)
-    data = to_json(evaluate())
+    data = to_json(evaluate(images=args.images))
     before = json.loads(args.compare.read_text(encoding="utf-8")) if args.compare else None
     if args.list:
         print("\n".join(data["RAZEM"]["errors"]) + "\n")

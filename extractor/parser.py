@@ -246,7 +246,7 @@ class DealParser:
             promo_price = parse_price(promo_price)
         if promo_price is None or promo_price <= 0:
             return None
-        if looks_like_junk(name) or implausible_price(name, promo_price):
+        if not raw_data.get("real_name") and looks_like_junk(name) or implausible_price(name, promo_price):
             return None
 
         regular_price = raw_data.get("regular_price")
