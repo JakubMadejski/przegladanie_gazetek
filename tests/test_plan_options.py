@@ -210,10 +210,13 @@ class TestHonestNumbers(PlanCase):
         self.assertEqual(res.plan[0].status_note, "W Lidlu odczytaliśmy 1,99 zł, ale gazetka tego nie potwierdza. Sprawdź przy półce.")
 
     def test_sweets_mean_a_pack_not_a_kilogram(self):
-        loose = [self.flagged(st, "Cukierki czekoladowe Śnieżka kg", 19.65).model_copy(update={"sold_by_weight": True, "unit": "kg", "unit_price": 19.65})
-                 for st in (D, N)]
-        res = self.one(loose + [self.deal(P, "Cukierki Choco Pszczółka 100 g", 3.49)], "cukierki")
-        self.assertEqual((res.plan[0].choice.store, res.plan[0].choice.calculated_price), (P, 3.49))
+        loose = [self.deal(st, name, price, raw_text=f"{name} 1 kg - {price:.2f} zł".replace(".", ","))
+                 .model_copy(update={"sold_by_weight": True, "unit": "kg", "unit_price": price})
+                 for st, name, price in ((D, "Cukierki Śnieżka kg", 19.65), (P, "Cukierki Brownie z wiśnią", 24.90))]
+        agent = self.agent_with(loose + [self.deal(P, "Cukierki Choco Pszczółka 100 g", 3.49)])
+        choice = self.plan(agent, "cukierki").plan[0].choice
+        self.assertEqual((choice.store, choice.calculated_price), (P, 3.49))
+        self.assertEqual(self.plan(agent, "1 kg cukierków").plan[0].choice.calculated_price, 19.65)
 
     def test_single_price_of_a_multi_buy_competes_with_big_packs(self):
         """Jeden "twaróg" to kostka 340 g po cenie jednej sztuki, a nie kilogram, który akurat jest w promocji bez warunku."""

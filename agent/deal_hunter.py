@@ -655,6 +655,10 @@ class DealHunterAgent:
             # Odrzucamy oferty z innym rzeczownikiem na czele, jeśli są takie z właściwym.
             if any(head_is_query(stems, d) for d in deals):
                 deals = [d for d in deals if head_is_query(stems, d) is not False]
+        if kind == "slodycze" and item.unit not in WEIGHT_UNITS and any(not d.sold_by_weight for d in deals):
+            # "Cukierki" to paczka, a nie kilogram luzem (mięso, sery i warzywa na wagę są zwykłym zakupem)
+            related += [d for d in deals if d.sold_by_weight]
+            deals = [d for d in deals if not d.sold_by_weight]
         deals, variants = split_variants(item.query, deals)
         return deals, sorted(variants, key=price_per_unit) + sorted(related, key=price_per_unit)
 
@@ -669,9 +673,7 @@ class DealHunterAgent:
         best, best_score = None, None
         for c in candidates:
             comparable = [d for d in candidates if are_comparable(c, d)]
-            # "Cukierki" to paczka, a nie kilogram luzem (mięso, sery i warzywa na wagę są zwykłym zakupem)
-            loose_sweets = c.sold_by_weight and classify(c.name) == "slodycze"
-            score = (any(usable(d) for d in comparable), not loose_sweets, len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
+            score = (any(usable(d) for d in comparable), len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
             if best_score is None or score > best_score:
                 best, best_score = c, score
         return best
