@@ -2,18 +2,20 @@
 import hashlib
 import logging
 import re
+import socket
 import time
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple, TypeVar
 from urllib.parse import urlsplit
 
 import httpx
 
+from db.problems import is_disk_full
 from extractor.group_offers import extract_group_offers
 from extractor.leaflet_parser import extract_offers
 from extractor.normalizer import strip_accents
-from extractor.ocr import ocr_image
+from extractor.ocr import OcrUnavailable, ocr_image
 from extractor.parser import DealParser
 from models import GroupOffer, Leaflet, ProductDeal
 from .printed_dates import GUESSED_VALIDITY, complete, dates_on, page_dates, typical_dates
@@ -48,12 +50,80 @@ class LeafletGone(ScraperError):
     """Sklep zdjął gazetkę ze strony (404/410 albo przekierowanie na listę gazetek)."""
 
 
+class NoOffers(ScraperError):
+    """Sklep odpowiedział, ale nie ma z czego zrobić ofert."""
+
+
 class ServerBusy(ScraperError):
     """Błąd przejściowy serwera (5xx, 429) — warto spróbować jeszcze raz."""
 
     def __init__(self, message: str, retry_after: int = 0):
         super().__init__(message)
         self.retry_after = retry_after
+
+
+OFFLINE = "brak połączenia z internetem"
+# Wystarczy, że odpowie jeden z nich
+ONLINE_HOSTS = ("www.lidl.pl", "www.biedronka.pl", "www.zabka.pl")
+WAKE_TIME = 180   # po wybudzeniu laptopa Wi-Fi wraca po kilku–kilkunastu sekundach, czasem dłużej
+
+
+def online() -> bool:
+    for host in ONLINE_HOSTS:
+        try:
+            socket.create_connection((host, 443), timeout=5).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def wait_online(patient: bool = False) -> bool:
+    """Czy jest internet; patient: czeka na niego do WAKE_TIME sekund."""
+    waited = 0
+    while not online():
+        if not patient or waited >= WAKE_TIME:
+            return False
+        time.sleep(10)
+        waited += 10
+    return True
+
+
+def explain(e: BaseException) -> str:
+    """Krótki powód dla klienta, bez adresów i nazw błędów (te zostają w logu)."""
+    text = str(e)
+    m = re.search(r"→ (?:HTTP (\d+))?", text)
+    if m and isinstance(e, ScraperError):
+        code = int(m.group(1) or 0)
+        if code in (401, 403, 429):
+            return "sklep odmówił pobrania gazetek"
+        if code in (404, 410):
+            return "strona sklepu z gazetkami zniknęła albo zmieniła adres"
+        return "strona sklepu nie działa" if code else "brak połączenia ze stroną sklepu"
+    if isinstance(e, (RuntimeError, OcrUnavailable)) and text:   # nasze własne komunikaty
+        return text
+    if isinstance(e, (httpx.HTTPError, OSError)):
+        return "brak połączenia ze stroną sklepu"
+    return "strona sklepu wygląda inaczej niż dotąd i nie umiemy jej odczytać"
+
+
+def date_in_slug(slug: str, today: date) -> Optional[date]:
+    """Data z adresu gazetki: "oferta-od-28-12", "gazetka-04-01", "od-28-12-2026", "kazdego-dnia-25122026".
+
+    Rok bez podania zgadujemy z kontekstu: "od-4-01" oglądane w grudniu to styczeń. Z dwóch dat liczy się pierwsza.
+    """
+    m = re.search(r"(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)", slug)
+    # Najpierw data po "od"; "tydzien-52-53-od-28-12" nie może dać 52 ani 53
+    for m in [m] if m else [*re.finditer(r"\bod-(?:[a-z]+-)?(\d{1,2})-(\d{1,2})(?:-(20\d{2}))?(?!\d)", slug),
+                            *re.finditer(r"(?<!\d)(\d{1,2})-(\d{1,2})(?:-(20\d{2}))?(?!\d)", slug)]:
+        day, month = int(m.group(1)), int(m.group(2))
+        ahead = month - today.month
+        year = int(m.group(3)) if m.group(3) else today.year + (1 if ahead < -6 else -1 if ahead > 6 else 0)
+        try:
+            return date(year, month, day)
+        except ValueError:
+            continue
+    return None
 
 
 def http_client() -> httpx.Client:
@@ -99,12 +169,22 @@ def get_json(client: httpx.Client, url: str):
     return fetch(client, url).json()
 
 
+SLUG_MAX = 60
+
+
 def slugify(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", strip_accents(text)).strip("-")[:60]
+    return re.sub(r"[^a-z0-9]+", "-", strip_accents(text)).strip("-")[:SLUG_MAX]
+
+
+def folder_name(leaflet_id: str) -> str:
+    name = slugify(leaflet_id)
+    if len(name) == SLUG_MAX:   # ucięta końcówka to często data: dwie gazetki trafiłyby do jednego katalogu
+        name += "-" + hashlib.sha1(leaflet_id.encode()).hexdigest()[:8]
+    return name
 
 
 def leaflet_dir(leaflet: Leaflet) -> Path:
-    return LEAFLETS_DIR / slugify(leaflet.store.value) / slugify(leaflet.id)
+    return LEAFLETS_DIR / slugify(leaflet.store.value) / folder_name(leaflet.id)
 
 
 def download(client: httpx.Client, url: str, dest: Path) -> Path:
@@ -114,6 +194,9 @@ def download(client: httpx.Client, url: str, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     r = fetch(client, url)
     time.sleep(PAGE_PAUSE)
+    # Strona błędu z kodem 200 zapisana jako obrazek zostałaby w cache na zawsze
+    if not r.content or r.content[:200].lstrip().startswith((b"<!", b"<html", b"{")):
+        raise ScraperError(f"{url}: zamiast obrazu przyszło coś innego")
     tmp = dest.with_suffix(dest.suffix + ".part")
     tmp.write_bytes(r.content)
     tmp.replace(dest)
@@ -198,7 +281,17 @@ def ocr_leaflet(client: httpx.Client, leaflet: Leaflet, pages: Iterable[Tuple[in
                     return failed + todo[i + 1:]
                 continue
             in_row = 0
-            raw[page_number] = page_offers(path, leaflet, page_number)
+            try:
+                raw[page_number] = page_offers(path, leaflet, page_number)
+            except OcrUnavailable:
+                raise
+            except Exception as e:   # uszkodzony obraz albo ucięty wynik OCR (np. po wyłączeniu komputera): od nowa
+                if is_disk_full(e):
+                    raise
+                log.warning("Strona %s gazetki %s nieczytelna: %s", page_number, leaflet.id, e)
+                for f in (path, path.with_name(path.name + ".ocr.json")):
+                    f.unlink(missing_ok=True)
+                failed.append((page_number, url))
         return failed
 
     failed = read(pages)
@@ -256,16 +349,38 @@ def _apply_one_day_prefix(r: Dict, leaflet: Leaflet) -> None:
 def dedupe(deals: List[ProductDeal]) -> List[ProductDeal]:
     """Ta sama oferta bywa na okładce i na stronie działu albo w dwóch gazetkach — zostawiamy jedną.
 
-    Spośród duplikatów wygrywa ta z najdłużej ważną datą i najpełniejszym opisem warunków.
+    Spośród duplikatów wygrywa ta z najdłużej ważną datą i najpełniejszym opisem warunków. Gdy ta sama cena jest
+    w gazetce na ten i na następny tydzień, oferta obowiązuje od pierwszego dnia pierwszej z nich.
     """
-    best: Dict[tuple, ProductDeal] = {}
+    best: Dict[tuple, List[ProductDeal]] = {}
     for d in deals:
-        key = (re.sub(r"[^a-z0-9]+", "", strip_accents(d.name)), d.promo_price)
-        cur = best.get(key)
-        rank = (d.valid_to or date.max, len(d.conditions or ""))
-        if cur is None or rank > (cur.valid_to or date.max, len(cur.conditions or "")):
-            best[key] = d
-    return list(best.values())
+        same = best.setdefault((re.sub(r"[^a-z0-9]+", "", strip_accents(d.name)), d.promo_price), [])
+        for i, cur in enumerate(same):
+            merged = merge_offers(cur, d)
+            if merged:
+                same[i] = merged
+                break
+        else:
+            same.append(d)
+    return [d for same in best.values() for d in same]
+
+
+def merge_offers(a: ProductDeal, b: ProductDeal) -> Optional[ProductDeal]:
+    """Jedna oferta z dwóch takich samych; None, gdy to osobne promocje (przerwa między nimi albo inny warunek)."""
+    def rank(d: ProductDeal):
+        return d.valid_to or date.max, len(d.conditions or "")
+    winner, other = (b, a) if rank(b) > rank(a) else (a, b)
+    if winner.valid_from and other.valid_to and other.valid_to < winner.valid_from:
+        if other.valid_to + timedelta(days=1) < winner.valid_from or winner.conditions != other.conditions:
+            return None
+    elif a.leaflet_id == b.leaflet_id:
+        return winner
+    earlier = winner.valid_from and (other.valid_from is None or other.valid_from < winner.valid_from)
+    if not earlier:
+        return winner
+    if winner.conditions != other.conditions:
+        return None   # w tym tygodniu bez karty, w następnym z kartą
+    return winner.model_copy(update={"valid_from": other.valid_from})
 
 
 def is_current(valid_to: Optional[date], today: Optional[date] = None) -> bool:

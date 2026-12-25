@@ -19,7 +19,9 @@ SKIP_RES = [(re.compile(p), why) for p, why in (
 # Nazwa gazetki nic nie mówi: "gazetka-28-12-katalog-kw53" to same fajerwerki i narzędzia, a "Rewolucja
 # cenowa" to jedzenie. Lidl opisuje każdą stronę zdaniem (altText) — po nim poznajemy strony z jedzeniem.
 MIN_FOOD_PAGES = 0.3
-WEEKLY = "Gazetka"   # zwykła gazetka tygodniowa — zawsze ją bierzemy
+MANY_FOOD_PAGES = 10   # tyle stron z jedzeniem warto przeczytać nawet w grubym katalogu
+# Zwykła gazetka tygodniowa: "Gazetka", "Gazetka od poniedziałku", "Lidl gazetka 04-01" (ale nie "Katalog…")
+WEEKLY_RE = re.compile(r"^(?:lidl\s+)?gazetka\b(?!.*katalog)", re.I)
 
 
 class LidlScraper(BaseScraper):
@@ -30,7 +32,7 @@ class LidlScraper(BaseScraper):
     def fetch_leaflets(self) -> List[Leaflet]:
         leaflets = []
         with http_client() as client:
-            slugs = sorted(set(re.findall(r"/gazetki/([a-z0-9-]+)/", get_text(client, LIST_URL))))
+            slugs = sorted(set(re.findall(r"/gazetki/([a-z0-9-]+)(?=[/\"'?#])", get_text(client, LIST_URL))))
             if not slugs:
                 raise ScraperError("Lidl zmienił stronę z gazetkami — nie widać żadnej")
             for slug in slugs:
@@ -52,7 +54,9 @@ class LidlScraper(BaseScraper):
                     if why:
                         self.skip(slug, why)
                         continue
-                    if flyer.get("name") != WEEKLY and has_regular_prices(pages):
+                    if not any(p.get("altText") for p in pages):
+                        self.unsure_ids.add(f"lidl_{slug}")
+                    if not is_weekly(flyer) and has_regular_prices(pages):
                         self._regular_price_ids.add(f"lidl_{slug}")
                     name = (flyer.get("name") or "gazetka").strip(" !")
                     leaflets.append(Leaflet(
@@ -91,13 +95,16 @@ def is_food_page(alt_text: str) -> bool:
 
 def not_food_reason(flyer: dict) -> Optional[str]:
     """Dlaczego pomijamy gazetkę (None = gazetka z jedzeniem)."""
-    if flyer.get("name") == WEEKLY:
-        return None
     texts = [p.get("altText") or "" for p in flyer.get("pages") or []]
-    if not any(texts):
-        return "nie wiadomo, czy to jedzenie (brak opisów stron)"
+    if not any(texts):   # Lidl przestał opisywać strony: rozstrzygną odczytane oferty (unsure_ids)
+        return None
     food = sum(map(is_food_page, texts))
-    return None if food >= MIN_FOOD_PAGES * len(texts) else f"nie spożywcza (stron z jedzeniem: {food} z {len(texts)})"
+    enough = 1 if is_weekly(flyer) else min(MIN_FOOD_PAGES * len(texts), MANY_FOOD_PAGES)
+    return None if food >= enough else f"nie spożywcza (stron z jedzeniem: {food} z {len(texts)})"
+
+
+def is_weekly(flyer: dict) -> bool:
+    return bool(WEEKLY_RE.search((flyer.get("name") or "").strip()))
 
 
 def has_regular_prices(pages: List[dict]) -> bool:

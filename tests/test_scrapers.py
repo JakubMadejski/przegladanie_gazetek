@@ -173,7 +173,8 @@ class TestSkippedLeaflets(NoSleep):
         self.assertIsNone(not_food_reason(food))
         self.assertIn("nie spożywcza", not_food_reason(tools))
         self.assertIsNotNone(not_food_reason(compare))
-        self.assertIn("nie wiadomo", not_food_reason({"name": "Nowa", "pages": [{}]}))
+        self.assertIsNone(not_food_reason({"name": "Nowa", "pages": [{}]}))   # bez opisów rozstrzygną oferty
+        self.assertIsNone(not_food_reason({**food, "name": "Lidl gazetka 04-01", "pages": food["pages"] + tools["pages"] * 9}))
 
     def test_aldi_non_food_and_polomarket_catalogs(self):
         from scrapers import aldi, polomarket

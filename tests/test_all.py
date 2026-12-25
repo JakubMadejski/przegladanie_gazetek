@@ -1042,7 +1042,7 @@ class TestSync(unittest.TestCase):
             ScraperManager(db=db, scrapers={StoreName.DINO: FakeScraper(["Chleb"])}).sync_all()
             self.assertEqual([d.name for d in db.get_deals_by_store(StoreName.DINO)], ["Chleb"])
             res = ScraperManager(db=db, scrapers={StoreName.DINO: FakeScraper([])}).sync_all()
-            self.assertIn("error", res["Dino"])
+            self.assertIn("nie odczytano z niej żadnej oferty", res["Dino"]["warnings"][0])
             self.assertEqual(len(db.get_deals_by_store(StoreName.DINO)), 1)
         finally:
             db_path.unlink(missing_ok=True)

@@ -14,7 +14,7 @@ LIST_PAGES = [
 ]
 PUB_RE = re.compile(r"https?://gazetka\.zabka\.pl/([a-z0-9-]+)/?")
 IMAGE_HOST = "https://view.publitas.com"
-VALIDITY_RE = re.compile(r"od\s+(\d{1,2})\.(\d{2})(?:\.(\d{4}))?\s*(?:r\.)?\s*do\s+(\d{1,2})\.(\d{2})\.(\d{4})")
+VALIDITY_RE = re.compile(r"od\s+(?:dnia\s+)?(\d{1,2})\.(\d{2})(?:\.(\d{4}))?\s*(?:r\.?)?\s*(?:do(?:\s+dnia)?|[-–])\s*(\d{1,2})\.(\d{2})\.(\d{4})", re.I)
 
 
 class ZabkaScraper(BaseScraper):

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -14,7 +15,8 @@ from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, kind_brands,
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
 from extractor.taxonomy import classify
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gazetki.db"
+# GAZETKI_DB: inne miejsce bazy (testy nigdy nie dotykają prawdziwej)
+DEFAULT_DB_PATH = Path(os.environ.get("GAZETKI_DB") or Path(__file__).resolve().parent.parent / "data" / "gazetki.db")
 
 # Ile sekund czekać, gdy inny proces (sync) właśnie zapisuje. Zostajemy przy zwykłym dzienniku SQLite, bez WAL:
 # baza bywa kopiowana jako jeden plik, a WAL nie działa bezpiecznie, gdy dzieli ją Mac z kontenerem.
@@ -24,6 +26,9 @@ BUSY_TIMEOUT_S = 15
 # "dopisz" z telefonu bez zasięgu nie przywróciło czegoś, co inni już usunęli)
 OWN_ITEMS_MAX = 100
 OWN_ITEMS_EVER_MAX = 500
+
+# Oferta bez daty końca obowiązuje najwyżej tyle dni od pobrania gazetki
+UNDATED_DAYS = 7
 
 
 def one_transaction(method):
@@ -249,13 +254,13 @@ class Database:
                 )
             """)
 
+            # Baza ze starszej wersji programu: dokładamy brakujące kolumny (błąd zapisu nie może przejść po cichu)
+            present = {r["name"] for r in cur.execute("PRAGMA table_info(product_deals)")}
             for column in ("is_promo INTEGER DEFAULT 1", "sold_by_weight INTEGER DEFAULT 0", "source_box TEXT",
                            "pack_count INTEGER", "unconfirmed INTEGER DEFAULT 0", "low_30 REAL", "size_label TEXT",
                            "thumb_box TEXT"):
-                try:
+                if column.split()[0] not in present:
                     cur.execute(f"ALTER TABLE product_deals ADD COLUMN {column}")
-                except Exception:
-                    pass
 
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS group_offers (
@@ -350,18 +355,21 @@ class Database:
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_store ON product_deals(store)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_normalized ON product_deals(normalized_name)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_deals_promo_price ON product_deals(promo_price)")
-
-            cur.execute("""
-                CREATE VIRTUAL TABLE IF NOT EXISTS deals_fts USING fts5(
-                    id UNINDEXED,
-                    store,
-                    name,
-                    normalized_name,
-                    category,
-                    conditions,
-                    tokenize='unicode61'
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS sync_status (
+                    store TEXT PRIMARY KEY,
+                    tried_at TEXT NOT NULL,
+                    ok INTEGER NOT NULL,
+                    ok_at TEXT,
+                    problem TEXT,
+                    problem_since TEXT,
+                    recent TEXT NOT NULL DEFAULT '[]'
                 )
             """)
+            conn.execute("CREATE TABLE IF NOT EXISTS sync_meta (key TEXT PRIMARY KEY, value TEXT)")
+            # Wyszukiwanie pełnotekstowe z pierwszej wersji: nic z niego nie czyta, a podwajało zapis ofert
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'deals_fts'").fetchone():
+                conn.execute("DROP TABLE deals_fts")
 
     def save_leaflet(self, leaflet: Leaflet):
         with self._connection() as conn:
@@ -431,26 +439,12 @@ class Database:
                     deal.thumb_box,
                 ))
 
-                cur.execute("DELETE FROM deals_fts WHERE id = ?", (deal.id,))
-                cur.execute("""
-                    INSERT INTO deals_fts (id, store, name, normalized_name, category, conditions)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """, (
-                    deal.id,
-                    deal.store.value,
-                    deal.name,
-                    norm_name,
-                    deal.category or "",
-                    deal.conditions or ""
-                ))
-
     @one_transaction
     def replace_store_data(self, store: StoreName, leaflets: List[Leaflet], deals: List[ProductDeal],
                            group_offers: Optional[List[GroupOffer]] = None):
         """Zastępuje wszystkie gazetki i oferty sklepu nowymi (stare gazetki znikają z bazy)."""
         with self._connection() as conn:
             cur = conn.cursor()
-            cur.execute("DELETE FROM deals_fts WHERE store = ?", (store.value,))
             cur.execute("DELETE FROM product_deals WHERE store = ?", (store.value,))
             cur.execute("DELETE FROM leaflets WHERE store = ?", (store.value,))
             cur.execute("DELETE FROM group_offers WHERE store = ?", (store.value,))
@@ -467,10 +461,13 @@ class Database:
 
     def purge_expired(self, today: Optional[date] = None) -> int:
         """Usuwa oferty i gazetki, których ważność minęła — także sklepów, których sync się nie udał."""
-        day = (today or date.today()).isoformat()
+        today = today or date.today()
+        day, undated = today.isoformat(), (today - timedelta(days=UNDATED_DAYS)).isoformat()
         with self._connection() as conn:
-            conn.execute("DELETE FROM deals_fts WHERE id IN (SELECT id FROM product_deals WHERE valid_to < ?)", (day,))
             removed = conn.execute("DELETE FROM product_deals WHERE valid_to < ?", (day,)).rowcount
+            # Bez daty końca: tydzień od pobrania gazetki, inaczej zostałyby na zawsze, gdy sklep przestanie się pobierać
+            removed += conn.execute("DELETE FROM product_deals WHERE valid_to IS NULL AND leaflet_id IN "
+                                    "(SELECT id FROM leaflets WHERE scraped_at < ?)", (undated,)).rowcount
             conn.execute("DELETE FROM group_offers WHERE valid_to < ?", (day,))
             conn.execute("DELETE FROM leaflets WHERE valid_to < ? "
                          "AND id NOT IN (SELECT leaflet_id FROM product_deals)", (day,))
@@ -493,15 +490,21 @@ class Database:
     def get_settings(self) -> UserSettings:
         with self._connection() as conn:
             rows = conn.execute("SELECT key, value FROM settings").fetchall()
-        raw = {r["key"]: json.loads(r["value"]) for r in rows}
         known = {s.value for s in StoreName}
-        for key in ("my_stores", "regular_stores", "no_app_stores"):   # sklep usunięty z aplikacji nie psuje ustawień
-            if key in raw:
-                raw[key] = [v for v in raw[key] if v in known]
-        try:
-            return UserSettings(**{k: v for k, v in raw.items() if k in UserSettings.model_fields})
-        except ValueError:
-            return UserSettings()
+        good: dict = {}
+        for r in rows:   # jedna zła wartość nie może skasować pozostałych ustawień
+            key = r["key"]
+            if key not in UserSettings.model_fields:
+                continue
+            try:
+                value = json.loads(r["value"])
+                if key in ("my_stores", "regular_stores", "no_app_stores"):   # sklep usunięty z aplikacji
+                    value = [v for v in value if v in known]
+                UserSettings(**{key: value})
+            except (ValueError, TypeError):
+                continue
+            good[key] = value
+        return UserSettings(**good)
 
     def save_settings(self, settings: UserSettings) -> UserSettings:
         data = settings.model_dump(mode="json")
@@ -901,7 +904,6 @@ class Database:
                          (deal.id, deal.store.value, deal.name, reason, datetime.now().isoformat(timespec="seconds"),
                           deal.model_dump_json()))
             conn.execute("DELETE FROM product_deals WHERE id = ?", (deal_id,))
-            conn.execute("DELETE FROM deals_fts WHERE id = ?", (deal_id,))
         return deal
 
     def list_hidden(self) -> List[dict]:

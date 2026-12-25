@@ -3,6 +3,7 @@ import json
 import re
 from datetime import date, timedelta
 from typing import List, Optional, Tuple
+from urllib.parse import urljoin
 
 from extractor.ocr_fix import fix_with_reference, reference_vocab
 from models import Leaflet, ProductDeal, StoreName
@@ -12,8 +13,9 @@ from .common import ScraperError, get_text, http_client, is_current, ocr_leaflet
 LIST_URL = "https://www.aldi.pl/gazetki.html"
 # "2026_cw52_mo_promotion_26k52g01" — rok, tydzień, dzień startu, rodzaj. "promotion" to gazetka spożywcza,
 # "special" i "promotion_non-food" to przemysłówka (zabawki, tekstylia, fajerwerki) — pomijamy
-LEAFLET_RE = re.compile(r'href="(https://www\.aldi\.pl/gazetki/((\d{4})_cw(\d{1,2})_([a-z]{2})_([a-z0-9_-]+))\.html)"')
-FOOD_RE = re.compile(r"^promotion(?!.*non-?food)")
+LEAFLET_RE = re.compile(r'href="((?:https://www\.aldi\.pl)?/gazetki/((\d{4})_cw(\d{1,2})_([a-z]{2})_([a-z0-9_-]+))\.html)["?#]')
+FOOD_RE = re.compile(r"^promotion(?!.*non[-_]?food)")
+NON_FOOD_RE = re.compile(r"^special|non[-_]?food")   # inny, nieznany rodzaj czytamy i sprawdzamy, czy to jedzenie
 VIEWER_RE = re.compile(r"https://gazetki\.aldi\.pl/\d{4}/kw\d+/[a-z0-9_-]+/")
 DAYS = {"mo": 1, "tu": 2, "we": 3, "th": 4, "fr": 5, "sa": 6, "su": 7}
 
@@ -25,7 +27,7 @@ class AldiScraper(BaseScraper):
 
     def fetch_leaflets(self) -> List[Leaflet]:
         today = date.today()
-        leaflets = []
+        leaflets, used = [], set()
         with http_client() as client:
             html = get_text(client, LIST_URL)
             found = list(dict.fromkeys(LEAFLET_RE.findall(html)))
@@ -33,19 +35,27 @@ class AldiScraper(BaseScraper):
                 raise ScraperError("Aldi zmieniło stronę z gazetkami — nie widać żadnej")
             for url, name, year, week, day, kind in found:
                 valid_from, valid_to = week_range(int(year), int(week), day)
-                if not FOOD_RE.search(kind):
+                if NON_FOOD_RE.search(kind):
                     self.skip(name, "przemysłówka albo stałe ceny bez dat")
                     continue
                 # Gazetki na przyszły tydzień też bierzemy (Aldi publikuje je z wyprzedzeniem), stare pomijamy
-                if not valid_from or not is_current(valid_to):
+                if not valid_from:
+                    self.problems.append(f"gazetka {name}: nie rozumiem numeru tygodnia")
+                    continue
+                if not is_current(valid_to):
                     self.skip(name, "stara")
                     continue
                 if valid_from > today + timedelta(days=14):
                     self.skip(name, f"dopiero od {valid_from:%d.%m}")
                     continue
                 leaflet_id = f"aldi_{year}_cw{int(week):02d}_{day}"
+                if leaflet_id in used:   # druga gazetka od tego samego dnia
+                    leaflet_id += f"_{kind[:40]}"
+                used.add(leaflet_id)
+                if not FOOD_RE.search(kind):
+                    self.unsure_ids.add(leaflet_id)
                 with self.guard(leaflet_id, name):
-                    viewer = VIEWER_RE.search(get_text(client, url))
+                    viewer = VIEWER_RE.search(get_text(client, urljoin(LIST_URL, url)))
                     if not viewer:
                         raise ScraperError("na stronie nie ma przeglądarki gazetki")
                     viewer_html = get_text(client, viewer.group(0))
@@ -74,11 +84,13 @@ class AldiScraper(BaseScraper):
 
 def week_range(year: int, week: int, day: str) -> Tuple[Optional[date], Optional[date]]:
     """Tydzień ISO i dzień startu → ważność gazetki (do niedzieli tego tygodnia; dokładne daty stron z OCR)."""
-    try:
-        start = date.fromisocalendar(year, week, DAYS.get(day, 1))
-        return start, date.fromisocalendar(year, week, 7)
-    except ValueError:
-        return None, None
+    for y in (year, year - 1):   # "2027_cw53": przełom roku — tydzień 53 należy jeszcze do 2026
+        try:
+            return date.fromisocalendar(y, week, DAYS.get(day, 1)), date.fromisocalendar(y, week, 7)
+        except ValueError:
+            if week < 52:
+                break
+    return None, None
 
 
 def page_texts(html: str) -> List[str]:

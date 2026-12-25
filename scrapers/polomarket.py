@@ -34,6 +34,9 @@ class PolomarketScraper(BaseScraper):
             cards = CARD_RE.findall(html)
             if not cards and "/gazetka/" in html:
                 raise ScraperError("POLOmarket zmienił stronę z gazetkami — nie umiem jej odczytać")
+            links = len(set(re.findall(r'href="/gazetka/(\d+)\?path=', html)))
+            if links > len(cards):   # inaczej brakująca gazetka zniknęłaby bez śladu
+                self.problems.append(f"z listy odczytano {len(cards)} z {links} gazetek")
             for name in dict.fromkeys(CATALOG_RE.findall(html)):
                 self.skip(name, "katalog bez zwykłych promocji spożywczych")
             for path, title, dates in cards:

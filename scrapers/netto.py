@@ -40,6 +40,7 @@ class NettoScraper(BaseScraper):
                     continue
                 valid_from, valid_to = _local_date(c.get("run_from")), _local_date(c.get("run_till"))
                 if not is_current(valid_to):
+                    self.skip(label, "stara")
                     continue
                 leaflets.append(Leaflet(
                     id=f"netto_{c['id']}",

@@ -8,13 +8,12 @@ from datetime import date
 from typing import Iterable, List, NamedTuple, Set
 
 from extractor.normalizer import strip_accents
+from db.database import UNDATED_DAYS
 from models import Leaflet, ProductDeal
 from .common import is_current
 
 # Sklepy zdejmują gazetkę zwykle rano ostatniego dnia, choć wydrukowane ceny jeszcze obowiązują
 WITHDRAWN_DAYS = 2
-# Oferty bez daty końca nie mogą żyć wiecznie
-UNDATED_DAYS = 7
 # Mniej niż tyle z wciąż ważnych poprzednich ofert = coś poszło nie tak (zmieniona strona sklepu, OCR)
 SUSPICIOUS_DROP = 0.5
 MIN_TO_JUDGE = 20   # przy kilku ofertach spadek o połowę nic nie znaczy

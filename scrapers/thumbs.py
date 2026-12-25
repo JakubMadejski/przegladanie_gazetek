@@ -14,7 +14,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from extractor.ocr import OcrLine, ocr_image, ocr_region
 from extractor.product_photo import GRID, VERSION, Offer, PagePhotos, available, brands_of, image_labels, words_of
 from models import ProductDeal, StoreName
-from .common import LEAFLETS_DIR, slugify
+from .common import LEAFLETS_DIR, folder_name, slugify
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ SWITCHED_OFF = set()
 
 
 def leaflet_folder(deal: ProductDeal) -> Path:
-    return LEAFLETS_DIR / slugify(deal.store.value) / slugify(deal.leaflet_id)
+    return LEAFLETS_DIR / slugify(deal.store.value) / folder_name(deal.leaflet_id)
 
 
 def page_path(deal: ProductDeal) -> Optional[Path]:

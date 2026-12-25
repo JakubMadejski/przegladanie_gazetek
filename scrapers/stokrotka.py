@@ -101,7 +101,7 @@ def pdf_pages(client: httpx.Client, leaflet: Leaflet) -> Dict[int, Path]:
         check_status(r, leaflet.pdf_url)
         # Nazwa i rozmiar pliku z nagłówków mówią, czy to wciąż ta sama wersja gazetki
         name = re.search(r'filename="([^"]+)"', r.headers.get("content-disposition", ""))
-        version = slugify(f"{name.group(1) if name else leaflet.id}-{r.headers.get('content-length', '')}")
+        version = slugify(name.group(1) if name else leaflet.id)[:45] + f"-{r.headers.get('content-length', '')}"
         cached = {int(p.name[5:8]): p for p in folder.glob(f"page-???-{version}.jpg")}
         marker = folder / f"pages-{version}.txt"
         if marker.exists() and len(cached) == int(marker.read_text() or 0) > 0:
