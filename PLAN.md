@@ -27,18 +27,19 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
       „pizza mrożona” i „parówki dla dzieci” znajdują oferty.
 - [x] Niepewna cena nigdy nie trafia do planu; pozycja mówi, ile odczytaliśmy i że trzeba sprawdzić przy półce.
 
-## 4. Teksty, które mylą
+## 4. Teksty, które mylą — zrobione 25.12.2026
 
-- [ ] „cena za 1 szt.” przy opakowaniu 10 jajek i przy kwocie za dwa mleka; „cena zwykła” i „cena regularna” — jedno określenie.
-- [ ] „Zwykle 3,99 zł” (za 100 g) obok ceny 4,98 zł za 20 dkg szynki; tak samo ser.
-- [ ] Jajka: „Bez żadnych warunków 10,50 zł w Żabce” to 6 sztuk; pokazać wielkość.
-- [ ] Powtórzenia w nazwach: „Żywiec 0.5 l 0,5 l”, „Pepsi Pepsi-Cola”; „od” przy cenie sera.
+- [x] Jedno określenie „zwykła cena” w planie, wyszukiwarce i liście do sklepu, bez „cena za 1 szt.” przy opakowaniu jajek.
+- [x] Towar na wagę: „Zwykle” i „najniższa cena z 30 dni” zawsze za kg, jak cena w planie.
+- [x] Najtańsza cena w wyszukiwarce z wielkością: „10,50 zł za 6 szt.”.
+- [x] Powtórzenia w nazwach: „Żywiec 0.5 l 0,5 l”, „Pepsi Pepsi-Cola”.
+- [ ] „od” przy cenie, gdy gazetka podaje cenę najtańszego wariantu („od 5,50”).
 
-## 5. Telefon
+## 5. Telefon — zrobione 25.12.2026
 
-- [ ] Po „Gdzie co kupić?” zwinąć formularz („12 produktów · pon. 28.12 · Zmień”), żeby od razu było widać plan.
-- [ ] Podpowiedź na wierszu, gdy więcej sztuk kosztuje razem mniej (3 masła 8,97 zł, dwa 9,98 zł).
-- [ ] „Zobacz w gazetce” wyżej w rozwiniętym produkcie; uwaga o gazetkach sklepów nad listą, gdy wpływa na wynik.
+- [x] Po „Gdzie co kupić?” formularz zwija się do paska „12 produktów, w pon. 28.12 · Zmień”.
+- [x] Podpowiedź na wierszu, gdy więcej sztuk kosztuje w tym sklepie razem mniej.
+- [x] „Zobacz w gazetce” na początku rozwiniętego produktu; uwaga o gazetkach nad listą, gdy klient wybrał swoje sklepy.
 
 ## 6. Źle odczytane ceny
 

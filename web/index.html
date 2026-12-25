@@ -261,6 +261,13 @@
     details.fold > summary:hover { color: var(--ink); }
 
     /* ---------- Plan zakupów ---------- */
+    /* telefon: gdy plan jest gotowy, formularz zwija się do jednego paska */
+    .list-bar { display: none; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; font-size: 15px; color: var(--ink); background: var(--surface-2); border: 1px solid var(--field); border-radius: var(--r); cursor: pointer; }
+    .list-bar b { color: var(--info); font-weight: 650; }
+    @media (max-width: 820px) {
+      body.planned .list-bar { display: flex; }
+      body.planned #basketForm, body.planned #view-basket .examples, body.planned #dayRow, body.planned #dayBar, body.planned #dayWhy { display: none !important; }
+    }
     .opts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
     .opt { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-content: center; gap: 1px 10px; text-align: left; border: 1px solid var(--field); border-radius: var(--r-card); background: var(--surface); padding: 11px 14px; min-height: 62px; }
     .opt:hover { border-color: var(--brand); }
@@ -587,6 +594,7 @@
           </div>
 
           <div id="view-basket" role="tabpanel" aria-labelledby="tab-basket" hidden>
+            <button type="button" class="list-bar" id="listBar"><span id="listBarText"></span><b>Zmień</b></button>
             <form id="basketForm">
               <label for="basketInput" class="visually-hidden">Lista zakupów</label>
               <textarea id="basketInput" class="textarea" maxlength="5000" placeholder="Wpisz produkty po przecinku lub w osobnych liniach, np.&#10;2x masło, mleko, 1 kg kurczaka, kawa ziarnista, banany"></textarea>
@@ -823,9 +831,11 @@
 
     // ---------- Nazwy, warunki i stany oferty ----------
     // „KAWA MIELONA JACOBS” → „Kawa Mielona Jacobs”: część gazetek drukuje nazwy samymi wielkimi literami
-    const calmName = (name) => name.replace(/(?<!\p{L})\p{Lu}+(?!\p{L})/gu, (w, i) =>
+    const calmName = (name) => name.replace(/(?<!\p{L})(\p{L}{3,}) (?=\1(?!\p{L}))/giu, '')   // „Pepsi Pepsi-Cola”
+      .replace(/(?<!\p{L})\p{Lu}+(?!\p{L})/gu, (w, i) =>
       i && /^(Z|ZE|W|WE|NA|DO|DLA|BEZ|LUB|I|O|OD|PO)$/.test(w) ? w.toLowerCase() : w.length > 3 ? w[0] + w.slice(1).toLowerCase() : w);
-    const flat = (s) => (s || '').toLowerCase().replace(/[\s.]+/g, '').replace(/,/g, '.');
+    // „0.5 l” i „0,5 l” to to samo; kropka po skrócie („szt.”) nic nie znaczy
+    const flat = (s) => (s || '').toLowerCase().replace(/,/g, '.').replace(/\s+/g, '').replace(/\.(?!\d)/g, '');
     // Ilość z pola size_label, o ile nie ma jej już w nazwie
     const extraSize = (d) => d.size_label && !flat(d.name).includes(flat(d.size_label)) ? d.size_label : '';
     const plainName = (d) => calmName(d.name) + (extraSize(d) ? `, ${extraSize(d)}` : '');
@@ -860,7 +870,7 @@
       if (d.unconfirmed) out.push('<span class="st warn" title="Ceny z tej oferty nie udało się potwierdzić w gazetce">sprawdź w sklepie</span>');
       if (ends) out.push('<span class="st bad">ostatni dzień</span>');
       if (out.length) return out.join('');
-      if (regular) return '<span class="st calm">cena zwykła</span>';
+      if (regular) return '<span class="st calm">zwykła cena</span>';
       if (/^(od |było)/.test(d.history_note || '')) return `<span class="st warn">${esc(d.history_note)}</span>`;
       return '';
     }
@@ -881,8 +891,11 @@
     // Szczegóły oferty: cena zwykła, historia, ważność, cena z aplikacją i przyciski
     function dealFacts(d, { times = 1, unit = true, skipApp = false } = {}) {
       const c = conditionsOf(d), out = [], was = d.regular_price && d.regular_price > d.promo_price;
-      if (was) out.push(`Zwykle <s>${money(d.regular_price * times)}</s>${d.discount_percent ? ` <span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}`);
-      if (d.low_30) out.push(`Najniższa cena z 30 dni: <span class="num">${money(d.low_30 * times)}</span>`);
+      // Na wagę: gazetka podaje cenę za 100 g albo za kg, a my zawsze za kg, żeby pasowała do ceny w planie
+      const perKg = d.sold_by_weight && d.unit_price ? d.unit_price / d.promo_price : 0;
+      const price = (v) => perKg ? `${money(v * perKg)}/kg` : money(v * times);
+      if (was) out.push(`Zwykle <s>${price(d.regular_price)}</s>${d.discount_percent ? ` <span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}`);
+      if (d.low_30) out.push(`Najniższa cena z 30 dni: <span class="num">${price(d.low_30)}</span>`);
       if (unit && unitPrice(d)) out.push(`<span class="num">${unitPrice(d)}</span>`);
       if (d.history_note) out.push(esc(d.history_note[0].toUpperCase() + d.history_note.slice(1)));
       if (d.unconfirmed) out.push('Nie udało się potwierdzić tej ceny w gazetce. Sprawdź ją na półce.');
@@ -1038,8 +1051,17 @@
 
     // ---------- Tabs ----------
     const drawWorking = () => document.body.classList.toggle('working', state.mode === 'search' ? !!state.searchQ : state.mode === 'basket' ? !!state.basketQ : true);
+    // Plan gotowy: na telefonie zamiast formularza jeden pasek „12 produktów, pon. 28.12, Zmień”
+    function drawListBar() {
+      const plan = state.basket?.plan || [], show = state.mode === 'basket' && plan.length > 0 && !state.editList;
+      document.body.classList.toggle('planned', show);
+      if (show) $('listBarText').textContent = `${plan.length} ${plural(plan.length, 'produkt', 'produkty', 'produktów')}, ${whenText(state.basket.day)}`;
+    }
+    $('listBar').addEventListener('click', () => { state.editList = true; drawListBar(); $('basketInput').focus(); });
+
     function setMode(mode, { focus = false } = {}) {
       state.mode = mode;
+      drawListBar();
       drawWorking();
       for (const t of document.querySelectorAll('.tab')) {
         t.setAttribute('aria-selected', String(t.dataset.mode === mode));
@@ -1498,7 +1520,8 @@
       list.sort((a, b) => m(a[0]) - m(b[0]) || a[0].promo_price - b[0].promo_price);
 
       const { best, plain } = lowestOffers(deals);
-      const lowest = (d) => `<b class="num">${money(d.promo_price)}</b> ${esc(inStore(d.store))}`;
+      // Wielkość obok ceny: 10,50 zł za 6 jajek to nie to samo, co 8,99 zł za 10
+      const lowest = (d) => `<b class="num">${money(d.promo_price)}</b>${d.size_label ? ` za ${esc(d.size_label.replace(/\.$/, ''))}` : ''} ${esc(inStore(d.store))}`;
       const lowestCond = best && condText(best);
       const word = data.kind ? ` (${esc(data.kind.toLowerCase())})` : '';
       const head = `
@@ -1656,6 +1679,8 @@
         const data = await serverJson('/api/basket', withJson('POST', { query: q, exclude_app: state.basketNoApp, day: askDay(), ...(state.maxStores ? { max_stores: state.maxStores } : {}) }), 60);
         if (seq !== basketSeq) return;
         state.basket = data;
+        state.editList = false;
+        drawListBar();
         drawBasket();
         const c = planCounts(data);
         announce(c.bought ? `Plan zakupów ${whenText()}: ${c.promo} z ${c.all} pozycji w promocji, ${data.trips.length} ${plural(data.trips.length, 'sklep', 'sklepy', 'sklepów')}, razem ${money(data.promo_total)}.`
@@ -1663,6 +1688,7 @@
         if (scroll) showResults();
       } catch (err) {
         if (seq !== basketSeq) return;
+        drawListBar();
         showError('basket', err.message);
       } finally {
         if (seq === basketSeq) { $('basketBtn').disabled = false; $('resultsInner').classList.remove('busy'); }
@@ -1749,16 +1775,18 @@
       // Limit albo niepełny komplet ("3+1 gratis" przy 6 szt.): część po zwykłej cenie, więc proste mnożenie by kłamało
       const even = Math.abs(m.packs * d.promo_price - m.calculated_price) < 0.015;
       const packs = m.packs > 1 ? (even ? `${m.packs} × ${money(d.promo_price)}` : 'część w zwykłej cenie') : weighed && m.amount !== '1 kg' ? `${money(d.unit_price)}/kg` : '';
-      const alts = p.alternatives.map(a => `<li>${storeTag(a.store)} <span class="num">${money(a.calculated_price)}</span>${isRegular(a.matched_deal) ? ', cena zwykła' : ''}${
+      const t = p.bulk_tip, more = t && t.store === m.store && t.total <= m.calculated_price + 0.005
+        ? `<span class="cond multi">${t.quantity} ${t.deal.pack_count > 1 ? 'opak.' : 'szt.'} kosztuje tu mniej: ${money(t.total)}${t.deal.needs_app ? ' z aplikacją' : ''}</span>` : '';
+      const alts = p.alternatives.map(a => `<li>${storeTag(a.store)} <span class="num">${money(a.calculated_price)}</span>${isRegular(a.matched_deal) ? ', zwykła cena' : ''}${
         condText(a.matched_deal) ? `, ${esc(condText(a.matched_deal))}` : ''}${/^od /.test(a.matched_deal.history_note || '') ? ` (${esc(a.matched_deal.history_note)})` : ''}</li>`).join('');
       return itemRow({
         key: `plan:${idx}:${d.id}`, pic: tile(d), title: itemName(it),
         sub: nameHtml(d) + (m.amount_note ? ` <span class="st warn">(${esc(m.amount_note)})</span>` : ''),
-        line: condHtml(d) + statusHtml(d, { regular: false, ends: endsOn(d) && !sameEnd }) + fixedNote(p),
-        price: money(m.calculated_price), small: [packs, regular ? 'cena zwykła' : ''].filter(Boolean).join('<br>'),
-        more: `${p.status_note && !p.bulk_tip ? `<p>${esc(p.status_note)}</p>` : ''}${dealFacts(d, { times: weighed ? 1 : packsFor(m), skipApp: true })}${appHints(p)}
+        line: condHtml(d) + more + statusHtml(d, { regular: false, ends: endsOn(d) && !sameEnd }) + fixedNote(p),
+        price: money(m.calculated_price), small: [packs, regular ? 'zwykła cena' : ''].filter(Boolean).join('<br>'),
+        more: `${acts(d)}${p.status_note && !p.bulk_tip ? `<p>${esc(p.status_note)}</p>` : ''}${dealFacts(d, { times: weighed ? 1 : packsFor(m), skipApp: true })}${appHints(p)}
           ${alts ? `<h4>Gdzie indziej</h4><ul>${alts}</ul>` : ''}
-          ${p.bulk_tip ? `<h4>Taniej przy większej liczbie</h4>${bulkTipHtml(p, idx)}` : ''}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(it)}${acts(d)}`,
+          ${p.bulk_tip ? `<h4>Taniej przy większej liczbie</h4>${bulkTipHtml(p, idx)}` : ''}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(it)}`,
       });
     }
     // Dlaczego pozycji nie ma w planie. Serwer mówi to w status_note; starszy serwer: z tego, co wiadomo o pozycji
@@ -1883,7 +1911,7 @@
           <div class="plan-side">${route}
             <div class="plan-act"><button class="btn" type="button" data-phone="1">Lista do sklepu</button></div>
             <div class="plan-tools">${appToggle}${whyHtml(data)}</div></div>
-          <div class="plan-list">${cards}${missingCard}${status}</div>
+          <div class="plan-list">${data.my_stores_applied ? status : ''}${cards}${missingCard}${data.my_stores_applied ? '' : status}</div>
         </div>${matrixHtml(data)}`);
     }
 
@@ -1918,7 +1946,7 @@
         items: t.item_indexes.map(i => {
           const p = plan[i], m = p.choice, d = m.matched_deal, name = plainName(d);
           const amount = m.amount && !(flat(name).includes(flat(m.amount)) && !(m.packs > 1)) ? m.amount : null;
-          return { label: label(p.item), product: name, price: m.calculated_price, amount, conditions: d.conditions || null,
+          return { label: label(p.item), product: name, price: m.calculated_price, amount, conditions: isRegular(d) ? 'zwykła cena' : d.conditions || null,
                    note: [d.unconfirmed ? 'sprawdź w sklepie' : '', endsOn(d, day) ? 'ostatni dzień promocji' : ''].filter(Boolean).join(', ') || null };
         }),
       }));

@@ -167,7 +167,7 @@ def single_version(deal: ProductDeal) -> Optional[ProductDeal]:
     return apps.regular_version(deal, SINGLE_PRICE)
 
 
-SINGLE_PRICE = "cena za 1 szt."
+SINGLE_PRICE = "cena regularna"      # jedna nazwa zwykłej ceny; "za 1 szt." przy opakowaniu 10 jajek myliło
 UNCONFIRMED_NOTE = "Tej ceny nie potwierdza gazetka: sprawdź ją przy półce."
 
 
