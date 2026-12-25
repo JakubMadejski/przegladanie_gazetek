@@ -60,7 +60,8 @@ def load(path: Path = LISTS) -> List[ShoppingList]:
 
     def expected(text: str) -> Expected:
         if text.startswith("!"):
-            return Expected(text, re.compile(text[1:]), None, 1.0, None)
+            pattern, _, count = text[1:].partition(" *")
+            return Expected(text, re.compile(pattern), None, float(re.match(r"[\d.]+", count).group()) if count else 1.0, re.sub(r"[\d.]+", "", count) or None)
         m = AMOUNT_RE.search(text)
         key = AMOUNT_RE.sub("", text).strip()
         good, bad = products[key]

@@ -102,7 +102,7 @@ NOUNS: Dict[str, List[str]] = {
     "jaja": [r"jaj(a|ka|ko|ek)", r"jajeczk[ai]"],
     "pieczywo": [r"chleb(a|y)?", r"bul(ka|ki|ek|eczki|eczka)", r"kajzer(ka|ki)", r"bagiet(ka|ki)", r"rogal(e|ik|iki)?",
                  r"croissant(y)?", r"ciabatt[ai]", r"chalk[ai]", r"pieczywo", r"tortill[ai]", r"pita", r"grahamk[ai]",
-                 r"bochen(ek)?", r"chlebek", r"schiacci[ao]t(a|y)", r"bajgle", r"wrap(y)?", r"rozek", r"tost(y)?"],
+                 r"bochen(ek)?", r"chlebek", r"schiacci[ao]t(a|y)", r"bajgle", r"wrap(y)?", r"rozek", r"suchar(y|ki)?", r"tost(y)?"],
     "owoce_warzywa": [r"jablk(a|o)|jablek", r"banan(y|ow)?", r"cytryn(y|a)?", r"pomarancz(e|a|y)", r"mandaryn(ki|ka|ek)",
                       r"winogron(a|o)?", r"gruszk(a|i)|gruszek", r"sliwk(i|a)|sliwek", r"kiwi", r"ananas(y)?", r"awokado", r"granat(y)?",
                       r"pomelo", r"nektaryn(ki|ka)", r"brzoskwini(e|a)", r"liczi", r"kaki", r"sharon", r"zurawin(a|y)",

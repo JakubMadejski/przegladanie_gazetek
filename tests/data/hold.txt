@@ -1,0 +1,584 @@
+# Listy zakupów pisane tak, jak piszą ludzie, i to, czego rozsądny człowiek oczekuje od każdej pozycji.
+#
+# Produkty: "@ nazwa = wzorzec !! wzorzec zakazany" (nazwy ofert bez polskich znaków, małe litery). Oferta pokazana dla
+# pozycji musi pasować do pierwszego i nie pasować do drugiego. To opis oczekiwań, a nie tego, co aplikacja umie dziś.
+# Listy: "## tytuł", dalej wiersze tak, jak je wpisano; pod każdym "= oczekiwane pozycje" oddzielone "|".
+#   "mleko *2" to dwie sztuki, "*1.5l", "*500g" miara, "*10szt" sztuki w opakowaniu (jajka), "*2op" opakowania,
+#   samo "=" znaczy: w tym wierszu nie ma produktu (nagłówek, notatka).
+
+# --- nabiał i jaja
+@ mleko = \bmleko\b !! w proszku|zageszcz|nan |bebi|bebilon|hipp|shake|muller|nastepn|kokos|wiejskie serek
+@ mleko bez laktozy = \bmleko\b.*(bez laktoz|b/l)
+@ mleko 3,2 = \bmleko\b.*3,2 !! w proszku
+@ mleko 2 = \bmleko\b.*2% !! w proszku|3,2%
+@ mleko 1,5 = \bmleko\b.*1,5%
+@ mleko w proszku = mleko w proszku !! bebi|nan
+@ mleko modyfikowane = bebi|bebilon|\bnan\b|nastepne|hipp.*mleko
+@ mleko zageszczone = mleko zageszcz
+@ mleko owsiane = nap\w+ owsian|mleko owsian
+@ mleko kokosowe = mlec?z?ko kokos
+@ maslo = \bmaslo\b !! klarowan|orzech|czosn|roslin
+@ maslo orzechowe = maslo orzech|krem orzech
+@ margaryna = margaryn|delma|smakowita|palma|rama\b
+@ jogurt naturalny = jogurt.*(natural|greck) !! pitn|skyr
+@ jogurt grecki = jogurt.*greck|greek
+@ jogurt = jogurt|activia|jogobella !! \bdeser
+@ jogurt pitny = jogurt.*pitn|twist
+@ kefir = \bkefir|\bketir
+@ maslanka = maslank
+@ smietana = smietana !! mix|smietank
+@ smietana 18 = smietana.*18 !! mix
+@ smietana 12 = smietana.*12 !! mix
+@ smietanka 30 = smietank.*30 !! bita|czekol
+@ smietanka = smietan.*(18|30|36|kremow) !! mix|bita|czekol
+@ twarog = twarog|ser bialy !! sernik|deser
+@ twarog na sernik = twarog.*sernik !! sernik na zimno
+@ serek wiejski = serek wiejski|mleko wiejskie
+@ serek homogenizowany = serek (homogen|o smaku wanil)|\bdanio !! serek smietank
+@ serek kanapkowy = almette|serek (kanap|kremow|smietank|puszyst|z ziol|sm bieluch)|philadelph|tartare|bieluch
+@ serek = \bserek|almette|danio
+@ ser zolty = \bser(y)?\b.*(gouda|edam|tylz|zolt|krolewsk|radamer|carski|salami|w plastrach|cheddar|maasd|podlask|morsk|rolada|cezar|dziugas) !! topion|plesn|feta|mozzar|camem|brie
+@ ser = \bser(y)?\b !! topion|plesn|feta|mozzar|camem|brie|twarog|burrat|kostkach|salatk|typu? grec|grana|gorgonz|almette|tartare|polkrag|tarty
+@ ser gouda = gouda
+@ ser cheddar = cheddar
+@ ser tarty = ser tarty|tarty gran|wiorki ser
+@ ser do pizzy = mozzar|ser (gouda|tarty|zolty|tylz|edam|w plastrach)|gouda|edam !! babumi
+@ mozzarella = mozzar !! zapiekank
+@ feta = \bfeta|ser.*salatkow|ser.*typu? grec|apetina w kostkach|w kostkach apetina
+@ parmezan = parmezan|grana pad
+@ camembert = camembert|brie
+@ ser plesniowy = plesniow|gorgonz|camembert|lazur|brie
+@ ser topiony = topion
+@ mascarpone = mascarpone
+@ ser feta = \bfeta|salatkow|typu? grec|kostkach
+@ jajka = \bjaj(a|ka|ek)\b !! majonez|makaron|kinder|przepior
+# --- pieczywo
+@ chleb = \bchleb !! chrupk|tostow|zuraw
+@ chleb zytni = chleb.*(zytni|razow)
+@ chleb razowy = chleb.*(razow|pelnoz|graham|zytni)
+@ chleb tostowy = chleb.*tost|\btost
+@ bulki = \bbul(ka|ki|ecz)|kajzer !! tarta|burger|hot|bao|pizzow
+@ bulki do hamburgerow = bul.*(burger)
+@ bulka tarta = bulka tarta
+@ bagietka = bagietk !! po zboju
+@ bagietka czosnkowa = bagietk.*czosn
+@ tortilla = tortill|wrap !! chips|nacho
+@ rogale = rogal|croissant
+@ paczki = paczek|paczk|donut
+@ drozdzowka = drozdzow|cynamonk|gniazdko|warkocz
+@ pieczywo chrupkie = pieczywo chrupk|chleb chrupk|wasa
+@ drozdze = drozdz !! bez drozdz
+# --- mięso
+@ kurczak = kurcza|kurczat !! galarec|z pieca|mielona|pieczony|parow|kabanos|frytki|gotowan|kebab|karma|danie|nugget|burger|drosed|morliny
+@ filet z kurczaka = (filet|poledwiczki).*kurcz !! pieczon|parowk|frytk|kielbas
+@ udka = \bud(o|k|z)|podudz|noga|nogi !! gotowan
+@ skrzydelka = skrzydel !! lagodne
+@ indyk = indyk !! pieczon|szynk|karma|zurawin|kabanos|pasztet
+@ schab = schab !! galarec|pieczony|od szwagra|szynka lub|paweta
+@ karkowka = karkowk
+@ lopatka = lopatk
+@ boczek = boczek !! pieczon|z borowik
+@ boczek wedzony = boczek.*wedz
+@ zeberka = zeberk
+@ golonka = golonk !! galarec|sosie
+@ mieso mielone = mies\w+ miel|mielon !! kawa|szynk|kotlet|pieprz
+@ wolowina = wolow(in|e|y bez)|antrykot|udziec wol|gulasz.*wol|rostbef !! w galarec|szynka|burger|karma|bulion|tatar
+@ mieso gulaszowe = gulaszow|lopatk|wolowin|karkowk !! pudliszki|galarec
+@ mieso na rosol = kurcza|kurcz|wolow|porcj|korpus|elementy|szponder !! karma|parow|drosed|frytki|bulion|pieczon
+@ mieso = kurcz|schab|karkow|wolow|wieprz|indyk|lopat|mies|boczek|zeber|poledw !! karma|galarec|parow|kabanos|pasztet|kebab|frytki
+@ watrobka = watrob !! karma
+@ kaczka = kaczk !! karma
+@ kosci = kosci (?!1)|korpus|porcje rosol
+@ zoladki = zoladk
+@ poledwiczka = poledwiczk
+@ tatar = tatar
+@ kotlety mielone = kotlety miel
+# --- wędliny
+@ szynka = szynk !! konserw|mielona|focacc|pizza|cukier|parow|ligaw|schab, boczek
+@ wedlina = szynk|poledwic|schab|salami|kielbas|wedlin|baleron|filet.*(piecz)|kabanos !! mintaj|karma|galarec
+@ kielbasa = kielbas !! biala|surowa|parow|fuet
+@ kielbasa slaska = kielbas\w+.*slask *100g
+@ kielbasa biala = kielbas\w+.*bial
+@ kielbasa krakowska = krakowsk
+@ kabanosy = kabanos
+@ parowki = parow|berlinki|frankfurt !! hot dog|focacc
+@ salami = salami !! ser|pizza
+@ pasztet = pasztet !! pasztecik
+@ poledwica = poledwic !! mintaj|kurcz
+@ konserwa = ^konserw|mielonk|szynka konserw !! ogork|kukuryd
+# --- ryby
+@ losos = \blosos !! wedz|paluch|kieszonk|sosie|pasta
+@ losos wedzony = \blosos.*wedz !! paluch|kieszonk
+@ karp = karp !! karpat
+@ dorsz = dorsz !! papryk
+@ mintaj = mintaj
+@ ryba mrozona = mintaj|dorsz|ryba z pieca|steki rybne|paluszki rybne|filet.*(ryb|miru|morsz)
+@ makrela = makrel
+@ sledzie = sledz|sledzi|matjas|rolmops
+@ tunczyk = tunczyk
+@ krewetki = krewet !! surimi|imit
+@ paluszki rybne = paluszki rybne|fish nugget
+# --- owoce i warzywa
+@ ziemniaki = ziemniak !! chips|ugotow|frytk|skrob
+@ marchew = marchew|marchw !! deser|sok|snack|puree
+@ marchew z groszkiem = marchew.*grosz
+@ pietruszka = ^pietruszk
+@ natka = natka|natki pietr !! krewet
+@ seler = seler
+@ por = ^pory?\b
+@ wloszczyzna = wloszcz|wroszcz
+@ cebula = cebul !! czerwon|krazk|bagiet|rozek|chleb|chips|prazon
+@ cebula czerwona = cebul.*czerw
+@ czosnek = czosnek !! granul|niedzw
+@ pomidory = pomidor !! koncentr|sos|suszon|passat|sok|zupa|przecier|daktyl|mini|w puszce|ketch|danie|filet|gerber
+@ pomidorki = pomidor(ki|.*(daktyl|mini|koktajl|cherry))|minipom
+@ pomidory w puszce = pomidor.*(puszc|krojon|konserw)|pelati|polpa|mutti
+@ ogorek = ogor(ek|ki) !! kisz|konserw|tradycyjny|snack|korn
+@ ogorki kiszone = ogorki kisz
+@ ogorki konserwowe = ogorki konserw|korniszon
+@ papryka = papryk !! czeresn|nadziew|marynow|sledz|ser|mielon|antip|paprykarz|oliw|konserw *200g
+@ salata = \bsalat[ay]
+@ kapusta = \bkapust !! kisz|pekin|pasztecik|pierog|ciastk|wlosk|brukse
+@ kapusta kiszona = kapust.*kisz
+@ kapusta pekinska = pekinsk
+@ brokul = brokul
+@ kalafior = kalafior
+@ pieczarki = pieczark !! rozek|zapiek|pizza|marynow|pasztecik|sos
+@ cukinia = cukini
+@ buraki = burak|buracz !! kotlet|cwikl|sok
+@ szpinak = szpinak !! kieszonk|pierog
+@ rzodkiewka = rzodkiew
+@ koperek = \bkoper(ek)?\b
+@ szczypiorek = szczyp !! serek
+@ dynia = \bdyni !! bulka
+@ awokado = awokado
+@ jablka = jablk !! suszon|napoj|sok|nektar|mus|deser|baton|chleb|ciast|750|kaczk
+@ banany = banan !! mus|sok|baton|napoj|nesquik|deser
+@ pomarancze = pomarancz !! suszon|sok|napoj|skork|galaret|czekol|hortex
+@ mandarynki = mandaryn|klementyn !! napoj|piwo|somers
+@ cytryna = cytryn !! sok|galaret|likier|zawiesz|ciast|napoj|mleczko|wodka|cytryniak
+@ limonka = limonk !! napoj|jazz|piwo
+@ winogrona = winogron
+@ gruszki = gruszk !! mus|sok|napoj|wod
+@ kiwi = \bkiwi\b
+@ ananas = ananas !! salatk|napoj|sok
+@ borowki = borowk !! galaret|jogurt
+@ maliny = malin[ay]\b !! suszon|dzem|syrop|jogurt|zelk|czekol|baton|donut|kawa|piwo
+@ truskawki = truskawk !! dzem|jogurt|napoj|napo|lody|lod|galaret|konfit|rolad|ciast|suszon
+@ imbir = imbir
+@ warzywa na patelnie = warzyw.*(patel|jednor)|mieszanka (warz|jarz)|patelni
+@ warzywa mrozone = warzywa|mieszanka (warz|jarz)|szpinak roz|brokul|kalafior !! potrawce|bulion|przypraw
+@ mieszanka chinska = (warz|miesz).*chinsk
+@ owoce = jablk|banan|pomarancz|mandaryn|gruszk|winogron|kiwi|ananas|pomelo|grape|mango|melon|truskaw|malin !! suszon|napoj|sok|mus|dzem|baton|syrop|nektar
+@ warzywa = pomidor|ogor|papryk|salata|ziemniak|marchew|cebul|kapust|burak|wloszcz|warzyw !! sos|koncentr|sok|zupa|makaron|bulion|chips
+@ fasola = fasol !! fasolka po
+@ groch = groch
+@ groszek = groszek !! marchew
+@ kukurydza = kukuryd !! platki|chrupk|mieszank|popcorn
+@ fasolka po bretonsku = bretonsk
+@ grzyby suszone = grzyb.*susz|borowik.*susz|podgrzyb
+@ oliwki = oliwk !! ser
+@ mango = mango !! napoj|musz|perla|jazz
+# --- sypkie
+@ cukier = \bcukier\b !! puder|wanil|smakow|trzcin
+@ cukier puder = cukier puder
+@ cukier waniliowy = cukier wanil
+@ maka = \bmak[ai]\b !! ziemn|kukur|ryz
+@ maka ziemniaczana = skrobia|maka ziemn
+@ ryz = \bryz\b !! mlecz|deser|zupa|makaron
+@ makaron = makaron|spagh !! patelni|ryzow|salat|danie|zupa
+@ makaron nitki = makaron.*(nitk|krajank|anielsk) !! ryzow
+@ spaghetti = spaghetti !! danie|sos
+@ makaron swiderki = swiderk|fusilli
+@ penne = penne|piora
+@ lasagne = lasagne
+@ makaron ryzowy = makaron ryzow
+@ kasza = \bkasza !! kaczk|kaszka
+@ kasza gryczana = kasza gryc
+@ kasza jaglana = kasza jagl
+@ kasza jeczmienna = kasza jecz
+@ kuskus = kuskus
+@ kaszka = kaszk !! wysokobialk
+@ platki owsiane = platk\w+ owsian|owsiank
+@ platki sniadaniowe = platki !! migdal|zuraw|owsian
+@ musli = musli|granol !! jogurt
+@ sol = \bsol\b !! sledz|peklow|kapiel|zmyw
+@ pieprz = \bpieprz !! sos|wodka
+@ przyprawa = ^przypraw|vegeta|kucharek !! piernik
+@ lisc laurowy = laurow
+@ majeranek = majerank
+@ ziele angielskie = ziele ang
+@ papryka mielona = papryka.*miel
+@ cynamon = ^cynamon\b|przypraw.*cynam
+@ proszek do pieczenia = proszek do piecz|soda oczy
+@ soda = soda oczy
+@ bulion = bulion|rosol.*kost|kostk.*rosol
+@ zelatyna = zel.tyn
+@ budyn = \bbudyn
+@ kisiel = kisiel
+@ galaretka = galaretk !! w galarec|konjac
+@ bakalie = bakali|rodzyn|mieszank.*(owoc|stud|orzech|bakal)|owoce suszon|zurawina susz|sliwki susz|orzech|orzesz|migdal|daktyl|figi|morele
+@ rodzynki = rodzyn
+@ sliwki suszone = sliwk.*susz
+@ kakao = kakao !! herbatn|nektar|napoj|croiss|deser|plat
+@ mak = masa makowa|\bmak\b
+@ orzechy = orze(ch|sz)|nerkow|pistac !! czekol|ciast|masl|salami|warkocz|krem|bat|lisn
+@ orzechy wloskie = orzech\w* wlosk
+@ migdaly = ^migdal !! chleb|napoj
+@ wiorki kokosowe = wiork
+@ soczewica = soczewic !! chips
+@ ciecierzyca = ciecierz
+@ hummus = hummus
+@ tofu = tofu
+# --- tłuszcze, sosy, przetwory
+@ olej = ^olej !! lnian|kokos|silnik|sledz|tloczon
+@ oliwa = oliwa !! olej|sledz
+@ ocet = \bocet
+@ majonez = majonez
+@ ketchup = ketchup
+@ musztarda = musztard !! bagiet
+@ chrzan = chrzan
+@ koncentrat pomidorowy = koncentrat.*pomid
+@ passata = passat|przecier pomid|mutti
+@ sos do spaghetti = sos.*(barill|spagh|bolon|napol|pomid)|pesto
+@ sos sojowy = sos soj
+@ sos czosnkowy = sos.*czosn
+@ sos = \bsos
+@ pesto = pesto !! schiacc
+@ dzem = dzem|konfitur|powidl
+@ miod = ^miod !! pitny
+@ krem czekoladowy = nutella|krem.*(czekol|orzech|kaka|nugat)
+@ zurek = zurek|barszcz bial
+@ barszcz czerwony = barszcz czerw !! kubek
+@ zupka = zupa|zupk|vifon|kubek|nudle|rosol !! gerber|bobo|niemowl|junior
+@ groszek i marchewka = groszek|marchew
+@ paprykarz = paprykarz
+# --- dania, mrożonki
+@ pizza = \bpizza\b !! spod|bul|baza|spody
+@ pierogi = pierog !! pierogown
+@ pierogi ruskie = pierogi.*rusk
+@ uszka = ^uszka|swiat.*uszka !! pierogown
+@ frytki = frytki !! kurczak|burger
+@ nuggetsy = nugget !! fish
+@ krokiety = krokiet
+@ kopytka = kopytk|klusk|pyzy|gnocchi
+@ golabki = golabk
+@ bigos = bigos
+@ flaki = flaki
+@ lody = \blody
+@ zapiekanka = zapiekank
+@ salatka jarzynowa = salatk.*jarzyn
+@ hamburger = hamburger|burger !! bul
+@ ciasto francuskie = ciasto franc
+@ spod do pizzy = (spod|spody|baza).*pizz
+# --- słodycze i przekąski
+@ czekolada = czekolad !! kawa|lody|jogurt|galaret|ciast|figur|mikol|barylk|napoj|deser|platki|pianka|ptasie|markiz|pieguski|chrupk
+@ czekolada gorzka = ^czekolad\w+ gorz
+@ ciastka = ciastk|herbatnik|markiz|pieguski|pierni|delicj|oreo|cookie !! lody|wykraw|kapust|przypr|babka
+@ herbatniki = herbatnik|ciastk !! kapust|wykraw
+@ cos slodkiego = czekol|ciast|baton|wafel|cukier(k|ki)|praliny|bombon|zelk|ptasie|mleczko|delic|pierni|paczek|donut|princ|kinder|herbatn|markiz|rolada|babka|lody|draz|landryn|krowk|deser !! kawa|napoj|platki|kapust|wykraw|likier|lakier
+@ cukierki = cukierk|krowk|draze|landryn
+@ zelki = zelk
+@ baton = \bbaton(y|\b)
+@ wafelki = ^wafel(ek|ki)?\b|^wafle\b|grzesk|princess|prince !! lody
+@ chipsy = chips|chrupki|nacho|doritos|pringles|lay !! filet|panier
+@ paluszki = paluszki !! rybn
+@ popcorn = popcorn
+@ krakersy = kraker|talark
+@ slonecznik = slonecz !! chleb
+@ przekaski = chips|paluszki|kraker|orzesz|nacho|chrupk|popcorn|snack|prazyn|mix !! rybne|papryk|marchew|ogorek
+@ gumy = ^gum[ay]\b|^orbit
+# --- napoje
+@ woda = \bwoda\b !! smak|witamin|toalet|perfum|vitamin
+@ woda gazowana = \bwoda\b !! niegaz|smak|witamin|zywiec zdroj
+@ woda niegazowana = \bwoda\b !! \bgaz|lekko gaz|perlage|smak|witamin|muszyna|nasycon
+@ sok jablkowy = sok.*jabl|sok.*tlocz
+@ sok pomaranczowy = (sok|nektar)?.*pomarancz !! czekol|suszon|skork|galaret|gaz|perfum|yuzu|1 ?kg|szt|grzan
+@ sok = \bsok\b|nektar !! w soku|soku hell
+@ sok pomidorowy = sok pomid
+@ sok marchwiowy = sok.*march
+@ soczki = \bsocz|\bsok\b|kubus|mus !! dla kot|w soku
+@ kubus = kubus
+@ cola = cola\b|pepsi !! bacardi|ballant|\bwhisk|hot|burger
+@ pepsi = pepsi
+@ napoj gazowany = napoj.*gaz|cola|pepsi|fanta|sprite|mirinda|oranzad|schweppes|7up !! niegaz|energ|bacardi|hot|burger
+@ oranzada = oranzad
+@ energetyk = energet|monster|red bull|black|vitamin energy|tiger !! wheels|label|friday
+@ sprite = sprite|7up|mirinda
+@ tonik = tonic
+@ ice tea = ice tea|fuzetea|nestea|napoj lipton
+@ syrop = syrop !! suplem|aver|excellen
+@ napoj izotoniczny = izoton|oshee|4move
+# --- kawa, herbata
+@ kawa = \bkawa\b !! mrozon|[23]in1|zboz|200 ml|40-400|kapsul|hot|dolce|tommy|starbucks lat
+@ kawa mielona = kawa.*(miel|jacobs kronung:|lavazza) !! tommy
+@ kawa ziarnista = kawa.*ziarn
+@ kawa rozpuszczalna = kawa.*rozp !! mielona
+@ kawa inka = inka|zbozow
+@ herbata = \bherbat[ay]\b !! ziol|owoc|mate|trawien|zielon
+@ herbata czarna = herbat !! ziol|owoc|mate|trawien|zielon|malwa|ogrod|herbatn
+@ herbata zielona = herbat.*zielon
+@ herbata owocowa = herbat.*(owoc|malin|malw|ogrod)
+@ herbata mietowa = herbat.*miet
+# --- alkohol
+@ piwo = \bpiwo\b|zywiec|tyskie|lech|harnas !! somers|radler|0[,.]0|bezalk|zdroj|napoj|mojito|0%
+@ piwo bezalkoholowe = (piw|zywiec|heinek).*(0[,.]0|0 ?%|bezalk)
+@ wino czerwone = wino.*(czerw|\bw? ?cz\b|merlot|cabernet|malbec|cote|shiraz|primit|montep|rioja)|win
+@ wino biale = win|prosecco
+@ wino = \bwino !! grzan|0[,.]0|bezalk
+@ wodka = wodka|zoladkowa !! smak|nuta|sheri
+@ whisky = whisk|jack dan|jim beam|ballant|jameson|tullamore|grant !! cola|250|330|50ml|spirytus
+@ szampan = szampan|musuj|prosecco|spumante|cin&cin|frizz|piccolo
+@ szampan dla dzieci = piccolo|bezalk.*(koci|psi|trusk|750)
+# --- chemia
+@ papier toaletowy = papier toalet !! nawilz
+@ reczniki papierowe = reczni\w+ pap
+@ chusteczki higieniczne = chustecz !! nawilz
+@ chusteczki nawilzane = chustecz.*nawil
+@ proszek do prania = (proszek|kapsul|zel|produkty|plyn).*pran|persil
+@ plyn do prania = (plyn|zel|perwoll).*pran|persil
+@ kapsulki do prania = kapsulki.*pran|persil|ariel
+@ plyn do plukania = plyn do pluk
+@ plyn do naczyn = plyn do (mycia )?naczyn
+@ tabletki do zmywarki = (tabl|kaps).*zmywar
+@ plyn do podlog = plyn (uniwers|do mycia (panel|podl)|sidolux)
+@ plyn do szyb = plyn.*(szyb|szklan)
+@ plyn do wc = (plyn|zel) do wc|domestos
+@ kostka do wc = zawiesz|kostk.*wc|bref
+@ mleczko do czyszczenia = mleczko do czysz|cif|mleczko cytr
+@ odkamieniacz = odkam|zero kamien|cillit
+@ worki na smieci = work\w+ na sm
+@ folia aluminiowa = folia alu
+@ folia spozywcza = folia spoz
+@ papier do pieczenia = papier do piecz
+@ gabki = gabk|zmywak
+@ scierki = scierk|scierecz
+@ odswiezacz = odswiez|zapachow|ambi
+@ kret = \bkret
+@ serwetki = serwet
+@ baterie = bateri(e|a) (max|alkal|dur|energ|var|aa|lr)|baterie
+@ swieczki = swiec|podgrzewacz
+@ zapalki = zapalk|zapalniczk
+@ znicze = znicz
+# --- kosmetyki
+@ szampon = szampon !! such|dla ps
+@ odzywka = odzywk|maska do wl
+@ zel pod prysznic = zel pod prysz
+@ mydlo = mydl !! marsylsk|uniwers
+@ pasta do zebow = past[ay] do zeb
+@ pasta do zebow dla dzieci = past[ay] do zeb.*dziec
+@ szczoteczka = szczotecz
+@ dezodorant = dezodor|antypersp
+@ podpaski = podpas|always|wkladki
+@ tampony = tampon
+@ krem do rak = krem do rak
+@ krem do twarzy = krem do tw
+@ patyczki = patyczk !! zapach
+@ maszynki = masz\w*\.? do gol
+@ balsam do ciala = (balsam|mleczko) do ciala
+@ witaminy = suplement|witamin
+# --- dziecko, zwierzęta
+@ pieluchy = pielu|pampers|pantsy
+@ pieluchy 5 = (pielu|pampers).*\b5\b
+@ pieluchy 4 = (pielu|pampers).*\b4\b
+@ obiadek = gerber|bobovita|hipp|(danie|zupk).*(niem|junior) !! mleko|baton|mus|combi
+@ deserek = (deser|mus).*(bobo|gerber|hipp|owoc|jabl|100 g) !! dla kot|mlecz
+@ chrupki dla dzieci = chrupki !! cheetos|star\b
+@ karma dla psa = (karma|pedigree).*(psa|psow|pedigree|dog)|pedigree|cesar !! kot
+@ karma dla psa sucha = karma.*(psa|psow|dog|competina).* !! mokra|kot|saszet
+@ karma dla kota = (karma|gourmet|whiskas|sheba).*(kot|cat|whiskas|sterile|sheba) !! psa|zwirek
+@ karma dla kota mokra = (karma|gourmet|whiskas|sheba).*(kot|cat|whiskas|sheba) !! psa|such|zwirek|sterile|2 kg
+@ karma dla kota sucha = karma.*(kot|cat|whiskas) !! psa|mokr|85|4 x
+@ zwirek = zwirek
+
+@ kaszanka = kaszank
+@ wieprzowina = wieprz|schab|karkow|lopat !! galarec|kabanos|pasztet|kielbas|szynk
+@ ryba wedzona = wedz.*|losos|makrel
+@ oscypek = oscyp|golka
+@ syrop malinowy = syrop.*malin
+@ sok malinowy = sok.*malin|syrop.*malin
+@ delicje = delicj
+@ ptasie mleczko = ptasie
+@ zurawina = zurawin
+@ kremowka = krem.*karpat
+@ proszek do bialego = proszek.*(bial|uniw|vizir|e kolor|ariel|koloru)
+## H1. Tata po pracy
+2x chlebek razowy krojony
+= chleb razowy *2
+piwo heineken 4 puszki
+= !heineken *4
+kabanoski
+= kabanosy
+czipsy lays paprykowe
+= chipsy
+wędlina 25 dkg
+= wedlina *250g
+ser żółty w plasterkach
+= ser zolty
+kawa mielona 2x250g
+= kawa mielona *2
+## H2. Impreza
+paluszki 3 paczki, orzeszki solone, krakersy
+= paluszki *3 | orzechy | krakersy
+soki 4 kartony
+= sok *4
+woda gaz. 6 butelek
+= woda gazowana *6
+winko białe
+= wino biale
+lód w kostkach
+= !lod w kost
+cytryna, limonka, mięta
+= cytryna | limonka | !miet
+## H3. Obiady
+pierś z indyka 0,5 kg
+= indyk *500g
+kasza gryczana 2 torebki
+= kasza gryczana *2
+mrożony szpinak
+= szpinak
+ziemniaki worek 5kg
+= ziemniaki *5kg
+ogórki małosolne
+= !ogor.*malosol
+kotlety schabowe 4 szt
+= schab *4
+bułka tarta 1 op
+= bulka tarta
+jajka 15
+= jajka *15szt
+śmietanka do kawy
+= smietanka
+pomidory krojone w puszce x2
+= pomidory w puszce *2
+żeberka 1,2 kg
+= zeberka *1.2kg
+## H4. Dla chorego
+herbata z cytryną
+= herbata
+miodek
+= miod
+sok malinowy
+= sok malinowy
+chusteczki 
+= chusteczki higieniczne
+rosołek
+= !rosol
+czosnek 2 główki
+= czosnek *2
+cytryny pół kilo
+= cytryna *500g
+witamina C
+= !witamina c
+suchary
+= !suchar
+## H5. Łazienka
+papier toaletowy 8 szt
+= papier toaletowy *8
+szampon przeciwłupieżowy
+= !szampon
+żele pod prysznic
+= zel pod prysznic
+pasta colgate
+= !colgate
+mydełko
+= mydlo
+wkładki higieniczne
+= podpaski
+kostki do wc 2x
+= kostka do wc *2
+płyn do mycia naczyń 1l
+= plyn do naczyn *1l
+zmywaki
+= gabki
+## H6. Dzieciaki
+kinder niespodzianka x2
+= !kinder *2
+monte
+= !monte
+parówki berlinki
+= parowki
+nesquik
+= !nesq
+mleczna kanapka
+= !mleczna kanap
+soczek jabłkowy
+= sok jablkowy
+lizaki
+= !lizak
+płatki kukurydziane
+= !platki kukur
+mandarynki 1kg
+= mandarynki *1kg
+kisiel truskawkowy
+= !kisiel.*trusk
+## H7. Ciasto
+masa krówkowa
+= !(masa|kajmak)
+mąka tortowa 2 kg
+= maka *2kg
+margaryna do pieczenia
+= margaryna
+jajka 8 szt
+= jajka *8szt
+mascarpone 250
+= mascarpone *250g
+śmietanka 36%
+= !smietank.*36
+kakao ciemne
+= kakao
+żelatyna
+= zelatyna
+orzechy laskowe 10dag
+= !orzech\w* lask *100g
+posypka
+= !posypk
+## H8. Śniadaniowo
+bułki grahamki 4szt
+= bulki *4
+twarożek ze szczypiorkiem
+= twarog
+pasta jajeczna
+= !past.*jaj
+dżem malinowy
+= !(dzem|konfit).*malin
+serek almette
+= serek kanapkowy
+masło roślinne
+= !maslo.*rosl
+rzodkiewki pęczek
+= rzodkiewka
+szynka konserwowa 200g
+= !szynk.*konserw *200g
+musli z owocami
+= musli
+kawa zbożowa
+= kawa inka
+## H9. Alkohole
+wódka 0,5l
+= wodka *500ml
+czerwone wino wytrawne
+= wino czerwone
+piwo bezalkoholowe 0%
+= piwo bezalkoholowe
+gin
+= !\bgin\b
+prosecco
+= !prosecco
+cydr
+= !cydr
+## H10. Notatka
+do kupienia: mleko, cukier, kawa
+= mleko | cukier | kawa
+mleko - 3 kartony
+= mleko *3
+masło – 2 szt.
+= maslo *2
+ser (30 dag), szynka (20dag)
+= ser *300g | szynka *200g
+pomidory ok 1kg
+= pomidory *1kg
+kup też banany i gruszki
+= banany | gruszki
+fajny chleb
+= chleb

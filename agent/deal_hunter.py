@@ -12,7 +12,7 @@ from db.database import Database, history_key, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, same_word, strip_accents
 from extractor.synonyms import GENERAL, SAME_AS, canonical, kind_brands, same_thing, simpler
 from extractor.taxonomy import classify, head_noun, noun_kind
-from extractor.variants import find_preference, preferred_query, read_query, same_product, split_variants
+from extractor.variants import find_preference, keeps_variant, preferred_query, read_query, same_product, split_variants
 from models import (
     DEFAULT_TRIP_VALUE,
     AppOffer,
@@ -534,12 +534,12 @@ class DealHunterAgent:
         candidates, related = look_up(product, typos=True)
         wanted = read_query(product)
         if not candidates and not (wanted.head and not wanted.marked):     # "czekolada biała" to nie "czekolada"
-            for query in simpler(product):
+            for query in [q for q in simpler(product) if keeps_variant(product, q)]:
                 candidates, others = look_up(query)
                 if candidates:
                     ids = {d.id for d in candidates}
                     return candidates, others + [d for d in related if d.id not in ids]
-        if not candidates and not any(head_is_query(query_stems(product)[:1], d) for d in related):     # "zupa pomidorowa": pokażemy inne zupy
+        if not candidates and not any(self._same_head(product, d) for d in related):     # "zupa pomidorowa": pokażemy inne zupy
             ids = {d.id for d in related}
             others = self.db.search_deals(product.split()[0], limit=100)
             related = self._closest_first(product, related + [d for d in others if available_on(d, day) and d.id not in ids])
@@ -637,8 +637,13 @@ class DealHunterAgent:
     @staticmethod
     def _closest_first(query: str, deals: List[ProductDeal]) -> List[ProductDeal]:
         """Podobne oferty: najpierw ten sam produkt w innym wariancie ('łosoś wędzony' dla 'łosoś'), potem reszta od najtańszej."""
+        return sorted({d.id: d for d in deals}.values(), key=lambda d: (not DealHunterAgent._same_head(query, d), price_per_unit(d)))
+
+    @staticmethod
+    def _same_head(query: str, deal: ProductDeal) -> bool:
+        """Czy oferta to ten sam produkt, choć może inny wariant: "Szampon H&S" dla 'szampon przeciwłupieżowy'."""
         stems = query_stems(query)[:1]
-        return sorted({d.id: d for d in deals}.values(), key=lambda d: (not head_is_query(stems, d), price_per_unit(d)))
+        return bool(stems) and (head_is_query(stems, deal) or strip_accents(deal.name).startswith(stems[0]))
 
     @staticmethod
     def pick_reference(candidates: List[ProductDeal], usable=lambda d: True) -> Optional[ProductDeal]:
@@ -993,8 +998,7 @@ class DealHunterAgent:
                                                reference, blocked, bool(max_stores))
             wanted = read_query(without_size(item))
             if status == "none" and not status_note:
-                stems = query_stems(wanted.base)[:1]
-                similar = [d for d in related if d.store in stores and head_is_query(stems, d)]
+                similar = [d for d in related if d.store in stores and self._same_head(wanted.base, d)]
                 if similar:      # "wino czerwone wytrawne", "parówki bez glutenu": produkt jest, wariantu nie widać
                     status_note = ("Gazetki nie podają takiego wariantu. Innych w promocji: " if wanted.precise else
                                    "Dokładnie tego nie ma. Podobnych w promocji: ") + f"{len(similar)}."

@@ -55,7 +55,7 @@ def find_best_typo_match(word: str, candidates: Iterable[str]) -> Optional[str]:
         else:
             if norm_cand[0] != norm_word[0] and norm_cand[:2] != norm_word[1::-1]:
                 continue
-            limit = max_dist
+            limit = max_dist if abs(len(norm_word) - len(norm_cand)) < 2 else 1      # "suchary" to nie "sucha"
         dist = damerau_levenshtein_distance(norm_word, norm_cand)
         if dist <= limit:
             # Przy tej samej odległości: znane słowo przed nieznanym (może samo być błędem OCR), potem alfabetycznie

@@ -1013,7 +1013,7 @@ jajka 6 szt
 cukier 1 szklanka
 = cukier
 budyń waniliowy 2
-= !budyn.*wanil
+= !budyn.*wanil *2
 herbatniki
 = herbatniki
 rodzynki

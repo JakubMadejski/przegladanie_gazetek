@@ -243,6 +243,13 @@ def read_query(query: str) -> Wanted:
     return Wanted(base, " ".join(cut), percents, sizes, frozenset(features), kind, head, marked, frozenset(wine))
 
 
+def keeps_variant(query: str, shorter: str) -> bool:
+    """Czy krótsze hasło mówi o tym samym wariancie: "pomidory w puszce" to nie "pomidory", a "tuńczyk w puszce" to po prostu tuńczyk."""
+    full, less = read_query(query), read_query(shorter)
+    lost = {f for f in full.features - less.features if not _FEATURES[f][1] or less.kind in _FEATURES[f][1]}
+    return full.percents <= less.percents and full.sizes <= less.sizes and full.wine <= less.wine and not lost
+
+
 def _ready_to_drink(wanted: Wanted, deal) -> bool:
     """'Kawa' za 6,50 zł za kubek to gorący napój na wynos, a nie kawa do domu — nazwa tego nie mówi, litry tak."""
     return bool(wanted.marked and wanted.kind == "kawa_herbata" and getattr(deal, "unit", None) == "l")

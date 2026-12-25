@@ -160,7 +160,7 @@ _SPOKEN = {
     "jarzyny": "jazyny jarzynki", "śledzie": "sledzik sledziki", "tuńczyk": "tunczyka", "sałata": "salate", "cytryny": "cytrynka cytryna cytryne",
     "pomidory": "pomidor pomidorow", "pieczarki": "pieczarek", "kaszanka": "kaszaneczka", "ryż": "ryzu", "śmietana": "smietanke smietane",
     "kiszone": "kiszony kiszona kwaszone kwaszony", "ruskie": "roskie", "rogale": "rogaliki rogalik rogalikow", "świece": "swieczki swieczka swieczek",
-    "mielone": "mielonego", "dżem": "dzemik dzemu", "krem": "kremik",
+    "mielone": "mielonego", "miód": "miodek miodu", "rosół": "rosolek", "dżem": "dzemik dzemu", "krem": "kremik",
 }
 _WORDS: Dict[str, str] = {variant: word for word, variants in _SPOKEN.items() for variant in variants.split()}
 # Całe wyrażenia (bez polskich znaków)
@@ -168,7 +168,8 @@ _PHRASES = [(re.compile(rx), text) for rx, text in (
     (r"\bser(?:ek|a|u)? bial\w*", "twaróg"), (r"\bmlek\w* (sojow|owsian|migdal|ryzow)\w*", r"napój \1"), (r"\bcukr?i?e?r?u? wanilio\w*", "cukier wanilinowy"),
     (r"\bpapier (?:do dupy|wc|toaletowka)", "papier toaletowy"), (r"\bkapust\w* (?:kiszona|kiszonej|kiszone)", "kapusta kiszona"),
     (r"\bsmietan\w* (30|36)\b", r"śmietanka \1"), (r"\bmleczko(?= \d| uht| swiez| w karton|$)", "mleko"), (r"^mielone(?:go)?$", "mięso mielone"), (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
-    (r"\blay ?'?s\b|\blays\b", "chipsy lay's"), (r"\bpaper? ?toal\w*", "papier toaletowy"), (r"\bprince ?polo\b", "prince polo"),
+    (r"(?:\bc[hz]ips\w* )?\blay ?'?s\b", "chipsy lay's"), (r"\bczips\w*", "chipsy"), (r"\bsocz(?:ek|ki) (?!dla)(?=\w)", "sok "),
+    (r"\b(kukurydz|groszek|fasol|tunczyk)(\w*) w puszce", r"\1\2"), (r"\bpaper? ?toal\w*", "papier toaletowy"), (r"\bprince ?polo\b", "prince polo"),
     (r"\bpiers\w* z (kurczak|indyk)\w*", r"filet z \1a"), (r"\b(kurczak|indyk)\w* (?:filet|piers)\w*", r"filet z \1a"),
     (r"\bpomidorki(?: koktajlowe| cherry)?\b", "pomidory koktajlowe"))]
 # Hasło, pod którym gazetki piszą co innego: wszystko z listy jest tym, o co chodzi
@@ -177,6 +178,8 @@ SAME_AS: Dict[str, List[str]] = {
     "tabletki do zmywarki": ["tabletki do zmywarki", "kapsułki do zmywarki"], "kapsulki do zmywarki": ["kapsułki do zmywarki", "tabletki do zmywarki"],
     "kostki rosolowe": ["kostki rosołowe", "rosół w kostkach", "bulion"], "kostka rosolowa": ["kostki rosołowe", "rosół w kostkach", "bulion"],
     "rogale": ["rogal", "croissant"], "ser do pizzy": ["mozzarella", "ser tarty", "ser gouda"], "pierogi z miesem": ["pierogi z mięsem", "pielmieni"],
+    "kostki do wc": ["kostka do wc", "zawieszka do wc"], "kostka do wc": ["kostka do wc", "zawieszka do wc"], "musli": ["musli", "granola"],
+    "kotlety schabowe": ["kotlety schabowe", "schab"], "schabowe": ["kotlety schabowe", "schab"], "sok malinowy": ["sok malinowy", "syrop o smaku malina"],
     "odkamieniacz": ["odkamieniacz", "płyn do odkamieniania", "płyn zero kamienia"], "mak": ["mak", "masa makowa"], "zupa chinska": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"], "zupki chinskie": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"],
     "sos do spaghetti": ["sos do spaghetti", "sos pomidorowy", "sos boloński", "sos barilla"], "sos pomidorowy": ["sos pomidorowy", "sos barilla"],
     "sos bolonski": ["sos boloński", "sos barilla"], "plyn do podlog": ["płyn do podłóg", "płyn do mycia paneli", "płyn uniwersalny"],
@@ -214,12 +217,12 @@ GENERAL: Dict[str, List[str]] = {
 _SOFT_RE = re.compile(
     r"\b(?:(?:mesk|damsk|lagodn|duz|klasyczn|tradycyjn|ekstra|extra|swiez|mrozon|konserwow|sredni|krojon|pszenn|dobr|mlod|ziarnist|rzepakow|"
     r"higieniczn|dlugoziarnist|czarn|premium|swojsk|najtansz|tani|mineraln|kuchenn|domow|slodk|korzen|plaster|plastr|kawal|lisciast|jadaln|cienk|grub|"
-    r"stolow|deserow)\w*|(?:mal|such|now|cal|bial|gotow)(?:[aeyi]|ego|ych|ej)|aaa?)\b")
+    r"stolow|deserow|fajn|pyszn|smaczn)\w*|(?:mal|such|now|cal|bial|gotow)(?:[aeyi]|ego|ych|ej)|aaa?)\b")
 # "z torebki", "w kartonie", "do kawy", "na grilla": opakowanie i przeznaczenie
 _PURPOSE_RE = re.compile(r"\s+(?:na|do|dla|w|z|ze) (?!kost)\w+(?: \w+)?$")
 # Przy tych słowach przeznaczenie mówi, co to jest: "płyn do podłóg", "sól do zmywarki"
 _VAGUE = re.compile(r"^(?:plyn|krem|zel|past[ay]|proszek|tabletki|kapsulki|papier|spray|olejek|mleczko|sos|przypraw|rekaw|karma|przysmak|mus|farba|sol|balsam|maska|"
-                    r"lakier|preparat|srodek|filet|udk|skrzyd|podudz|noga|danie|zupa|ciasto|swiec|napoj|woda|baza|spod|foli|torb|worki|deser|salatka|pasztet|bulki|kasz|patyczk|oliwka|kula)")
+                    r"lakier|preparat|srodek|filet|udk|skrzyd|podudz|noga|danie|zupa|ciasto|swiec|napoj|woda|baza|spod|foli|torb|worki|deser|salatka|pasztet|bulki|kasz|patyczk|oliwka|kula|kostk)")
 
 
 _PREPOSITIONS = {"z", "ze", "do", "w", "we", "na", "dla", "o", "od", "po", "bez"}
@@ -251,6 +254,8 @@ def simpler(query: str) -> List[str]:
             out.append(shorter)
             norm = shorter
     first, _, rest = norm.partition(" ")
+    if rest and _SOFT_RE.fullmatch(first):                       # "mrożony szpinak", "świeży chleb"
+        first, _, rest = rest.partition(" ")
     kept = " ".join([first] + _SOFT_RE.sub(" ", rest).split())
     if kept != norm:
         out.append(kept)

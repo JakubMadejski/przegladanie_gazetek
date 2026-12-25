@@ -151,6 +151,10 @@ def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
             unit = _pack_unit(rest)
         if unit not in WEIGHT_UNITS:
             qty = max(1.0, float(round(qty)))  # 'pół chleba' to i tak jeden bochenek
+        if regex is AMOUNT_TAIL_RE and _UNIT_TAIL_RE.match(rest):                # "ziemniaki worek 5 kg"
+            rest = parse_amount(rest)[2]
+        if unit is None and num and qty >= 50 and not PIECES_RE.search(strip_accents(rest)):
+            unit = "ml" if classify(canonical(rest)) in ("alkohol", "napoje") else "g"      # "mascarpone 250" to gramy, a nie sztuki
         if unit == "rolek" and re.fullmatch(r"papier\w*", rest):
             rest = "papier toaletowy"
         return qty * factor, unit, rest
