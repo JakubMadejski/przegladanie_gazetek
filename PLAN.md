@@ -57,4 +57,4 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 
 - Zdjęcia dla większej części ofert (dziś ok. 64%), włączyć Aldi, gdy złych zdjęć będzie poniżej 3%.
 - Wersja dostępna z internetu, żeby lista działała na żywo w sklepie; wcześniej sprawdzić prawo do treści gazetek.
-- Informacja, których sieci nie ma i dlaczego (Kaufland, Carrefour, Auchan).
+- [x] Informacja w stopce, których sieci nie ma i dlaczego (Kaufland, Carrefour, Auchan) — 25.12.2026.
