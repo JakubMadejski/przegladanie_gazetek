@@ -42,6 +42,8 @@ class ProductDeal(BaseModel):
     size_label: Optional[str] = Field(default=None, description="Wielkość opakowania z gazetki: '6 szt.', '300 g', '6 x 500 ml'; "
                                                                 "None = nie wiadomo")
     source_box: Optional[str] = Field(default=None, description="Miejsce oferty na stronie gazetki: 'x,y,w,h' (ułamki)")
+    thumb_box: Optional[str] = Field(default=None, description="Zdjęcie produktu na stronie gazetki: 'x,y,w,h' (ułamki); "
+                                                               "None = nie ma pewnego zdjęcia")
     history_note: Optional[str] = Field(default=None, description="Z historii cen: 'od 24.12 taniej: 1,99 zł' (nie zapisywane)")
     app_offers: List[AppOffer] = Field(default_factory=list, description="Niższa cena z aplikacją, której klient nie ma, "
                                                                          "albo za punkty (nie zapisywane)")

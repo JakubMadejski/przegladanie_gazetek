@@ -314,6 +314,7 @@ class DealParser:
             sold_by_weight=per_kg is not None,
             pack_count=count,
             source_box=raw_data.get("box"),
+            thumb_box=raw_data.get("thumb_box"),
             unconfirmed=bool(raw_data.get("unconfirmed")),
             low_30=raw_data.get("low_30"),
             size_label=label,

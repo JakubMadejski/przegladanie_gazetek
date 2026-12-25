@@ -6,6 +6,7 @@ from typing import Annotated, Dict, List, Optional
 from collections import Counter
 from pathlib import Path
 from datetime import date, timedelta
+import hashlib
 import os
 from api import security
 from api.password import PasswordMiddleware
@@ -332,6 +333,20 @@ def deal_leaflet(deal_id: str, full: bool = False):
     if full or not deal.source_box:
         return FileResponse(path, headers=headers)
     return Response(crop_jpeg(path, deal.source_box), media_type="image/jpeg", headers=headers)
+
+
+@app.get("/api/deals/{deal_id}/thumb")
+def deal_thumb(deal_id: str, request: Request):
+    """Małe zdjęcie produktu z gazetki; 404, gdy nie ma pewnego (strona pokazuje wtedy emoji)."""
+    from api.leaflet_crop import thumb_jpeg
+    deal = db.get_deal(deal_id)
+    data = thumb_jpeg(deal) if deal else None
+    if data is None:
+        raise HTTPException(status_code=404, detail="Nie ma zdjęcia tego produktu.")
+    headers = {"Cache-Control": "private, max-age=86400", "ETag": f'"{hashlib.sha1(data).hexdigest()[:16]}"'}
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return Response(data, media_type="image/jpeg", headers=headers)
 
 
 NO_LIST = "Nie ma takiej listy (listy znikają po 30 dniach)."

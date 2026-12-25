@@ -10,6 +10,7 @@ from extractor.names import NameFixer, clean_names, other_texts, trusted_texts
 from extractor.ocr_fix import fix_ocr_digits, merge_ocr_duplicates, word_counts
 from .carry_over import SUSPICIOUS_DROP, carry_over, ended_note
 from .common import dedupe, group_offers_for_leaflets, is_current
+from .thumbs import add_thumbs, drop_pins
 
 log = logging.getLogger(__name__)
 
@@ -120,6 +121,10 @@ class ScraperManager:
         # Promocje "wszystkie X" czytamy z już zrobionego OCR stron (tylko przy prawdziwych gazetkach)
         groups = group_offers_for_leaflets(all_leaflets) if self.prune_files else []
         deals = dedupe(deals + kept.deals)
+        if self.prune_files:
+            add_thumbs(deals, [d.name for d in self.db.get_all_deals(100000)])
+        else:
+            drop_pins(deals)
         self.db.replace_store_data(store, all_leaflets, deals, groups)
         if self.prune_files:
             prune_leaflet_files(store, all_leaflets)

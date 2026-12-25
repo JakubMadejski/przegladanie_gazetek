@@ -21,6 +21,7 @@ from .base import BaseScraper
 from .common import (ScraperError, download_page, get_json, http_client, is_current, leaflet_dir, prune_pages,
                      to_deals)
 from .printed_dates import page_dates
+from .thumbs import pin_hint
 
 log = logging.getLogger(__name__)
 
@@ -174,6 +175,8 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
         point = _hotspot_point(h)
         if point:
             offer["box"] = _box_around(point)
+            if h.get("exact", True):
+                offer["thumb_box"] = pin_hint(point)
         tile, count, confirmed, disputed = taken.get(h.get("id")), None, False, False
         if not tile and tiles:
             tile = _disputed_tile(name, tiles, taken.values())
@@ -222,6 +225,7 @@ def _as_hotspot(d: ProductDeal) -> dict:
     m = re.match(r"(.*) (\d+\.\d\d) zł \(EAN (\w+)\)", d.raw_text or "", re.S)
     x, y, w, h = (float(v) for v in d.source_box.split(",")) if d.source_box else (0.5, 0.5, 0, 0)
     return {"id": d.id.rsplit("_", 1)[-1], "ean": m and m.group(3), "xPosition": (x + w / 2) * 100, "yPosition": (y + h / 2) * 100,
+            "exact": False,                          # środek opisu, a nie miejsce na zdjęciu (thumbs.py pamięta pinezki)
             "product": {"name": m.group(1) if m else d.name, "price": m.group(2) if m else d.promo_price}}
 
 

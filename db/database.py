@@ -250,7 +250,8 @@ class Database:
             """)
 
             for column in ("is_promo INTEGER DEFAULT 1", "sold_by_weight INTEGER DEFAULT 0", "source_box TEXT",
-                           "pack_count INTEGER", "unconfirmed INTEGER DEFAULT 0", "low_30 REAL", "size_label TEXT"):
+                           "pack_count INTEGER", "unconfirmed INTEGER DEFAULT 0", "low_30 REAL", "size_label TEXT",
+                           "thumb_box TEXT"):
                 try:
                     cur.execute(f"ALTER TABLE product_deals ADD COLUMN {column}")
                 except Exception:
@@ -399,8 +400,8 @@ class Database:
                         brand, promo_price, regular_price, discount_percent,
                         unit, unit_price, conditions, valid_from, valid_to,
                         page_number, image_url, raw_text, is_promo, sold_by_weight, source_box, pack_count,
-                        unconfirmed, low_30, size_label
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        unconfirmed, low_30, size_label, thumb_box
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     deal.id,
                     deal.leaflet_id,
@@ -427,6 +428,7 @@ class Database:
                     1 if deal.unconfirmed else 0,
                     deal.low_30,
                     deal.size_label,
+                    deal.thumb_box,
                 ))
 
                 cur.execute("DELETE FROM deals_fts WHERE id = ?", (deal.id,))
@@ -1110,4 +1112,5 @@ class Database:
             unconfirmed=bool(r["unconfirmed"]) if "unconfirmed" in r.keys() else False,
             low_30=r["low_30"] if "low_30" in r.keys() else None,
             size_label=r["size_label"] if "size_label" in r.keys() else None,
+            thumb_box=r["thumb_box"] if "thumb_box" in r.keys() else None,
         )

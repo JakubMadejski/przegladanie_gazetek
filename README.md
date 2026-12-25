@@ -133,6 +133,8 @@ Wariant działa tylko dla samego słowa: „mleko 2%” i „mleko zwykłe” zo
 Literówki („kruczak”) są poprawiane tylko na bardzo podobne słowo, a plan i wyszukiwarka piszą, co poprawiono.
 
 #### 📄 Oferta „W gazetce”
+Małe zdjęcia produktów pochodzą z tych samych stron: przy `sync` Mac (Apple Vision, macOS 14+) wycina z gazetki produkt i zapisuje miniaturkę (ok. 5 KB) w `data/leaflets/<sklep>/<gazetka>/thumbs/`. Gdy nie wiadomo na pewno, które zdjęcie należy do oferty, zostaje emoji. Na serwerze z Linuksem nowe miniaturki nie powstają; te skopiowane z Maca razem z `data/` działają.
+
 Przy każdej ofercie odczytanej ze strony gazetki (wszystkie sklepy poza Netto) jest przycisk „📄 W gazetce”:
 pokazuje wycięty fragment strony z tą ofertą, a pod nim link do całej strony. Tak sprawdzisz cenę i warunki u źródła,
 gdy OCR coś pomylił.
@@ -370,6 +372,7 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 │   ├── leaflet_parser.py  # Z tekstu OCR → produkty, ceny, warunki promocji
 │   ├── price_facts.py     # Gramatura, ceny jednostkowe i regularne z opisu — do sprawdzania ceny
 │   ├── price_reread.py    # Drugi odczyt niepewnej ceny z powiększonego wycinka strony
+│   ├── product_photo.py   # Które zdjęcie na stronie gazetki należy do której oferty (miniaturki)
 │   ├── page_conditions.py # Warunki z nagłówka strony, punkty, minimalna kwota zakupów
 │   ├── leaflet_dates.py   # Daty ważności strony, działu i kafelka
 │   └── parser.py          # Konwersja surowych danych do ProductDeal
@@ -389,6 +392,7 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 │   ├── zabka.py           # Żabka
 │   ├── aldi.py            # Aldi
 │   ├── netto.py           # Netto (API, bez OCR)
+│   ├── thumbs.py          # Miniaturki ofert: liczone przy sync, zapisywane obok stron gazetki
 │   ├── stokrotka.py       # Stokrotka
 │   ├── polomarket.py      # POLOmarket
 │   ├── snapshot.py        # Dane z pliku JSON (testy)

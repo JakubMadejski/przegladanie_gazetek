@@ -4,20 +4,42 @@ from pathlib import Path
 from typing import Optional
 
 from models import ProductDeal
-from scrapers.common import LEAFLETS_DIR, slugify
+from scrapers.thumbs import page_path, thumb_path
 
 # Margines wokół oferty (ułamek strony): widać sąsiednie napisy, np. "z kartą" czy "przy zakupie 2 szt."
 PAD = 0.03
 MAX_WIDTH = 760
+THUMB_SIZE = 160
 
 
 def page_image(deal: ProductDeal) -> Optional[Path]:
     """Obraz strony gazetki z tą ofertą (z cache sync), albo None."""
-    if not deal.page_number:
+    return page_path(deal)
+
+
+def thumb_jpeg(deal: ProductDeal) -> Optional[bytes]:
+    """Kwadratowe zdjęcie produktu: wycięte przy sync, a gdy pliku brak — prostokąt ze strony na białym tle."""
+    if not deal.thumb_box:
         return None
-    folder = LEAFLETS_DIR / slugify(deal.store.value) / slugify(deal.leaflet_id)
-    pages = [p for p in folder.glob(f"page-{deal.page_number:03d}[-.]*") if p.suffix not in (".json", ".part")]
-    return max(pages, key=lambda p: p.stat().st_mtime) if pages else None
+    ready = thumb_path(deal)
+    if ready.is_file():
+        return ready.read_bytes()
+    page = page_path(deal)
+    if page is None:
+        return None
+    from PIL import Image
+
+    x, y, w, h = (float(v) for v in deal.thumb_box.split(","))
+    if w <= 0 or h <= 0:
+        return None
+    with Image.open(page) as im:
+        crop = im.crop((int(x * im.width), int(y * im.height), round((x + w) * im.width), round((y + h) * im.height))).convert("RGB")
+    crop.thumbnail((THUMB_SIZE, THUMB_SIZE))
+    out = Image.new("RGB", (THUMB_SIZE, THUMB_SIZE), "white")
+    out.paste(crop, ((THUMB_SIZE - crop.width) // 2, (THUMB_SIZE - crop.height) // 2))
+    buf = io.BytesIO()
+    out.save(buf, "JPEG", quality=82)
+    return buf.getvalue()
 
 
 def crop_jpeg(path: Path, box: str, max_width: int = MAX_WIDTH) -> bytes:
