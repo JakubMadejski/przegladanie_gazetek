@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import Field, field_validator
 from typing import Annotated, Dict, List, Optional
+from collections import Counter
 from pathlib import Path
 from datetime import date, timedelta
 import os
@@ -13,7 +14,7 @@ from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, LIST_CHANGES
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
-from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
+from models import DEFAULT_TRIP_VALUE, CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
 from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores
 from agent import apps, day_info
 from agent.shop_days import closed_reason
@@ -60,7 +61,7 @@ def parse_stores(names: Optional[List[str]]) -> List[StoreName]:
 class SettingsRequest(Body):
     my_stores: List[str] = []
     regular_stores: List[str] = []
-    trip_value: float = Field(3.0, ge=0, le=100)
+    trip_value: float = Field(DEFAULT_TRIP_VALUE, ge=0, le=100)
     preferences: Optional[Dict[str, str]] = None   # bez podania — zapisane warianty zostają
     no_app_stores: Optional[List[str]] = None      # sklepy, których aplikacji nie mam; bez podania — bez zmian
 
@@ -128,13 +129,15 @@ def shopping_days(days: int = Query(7, ge=1, le=14)):
     out = []
     for i in range(days):
         d = today + timedelta(days=i)
-        counts = db.count_deals_on(d)
-        stores = open_stores([s for s in StoreName if s.value in counts], d)
+        offers = db.offers_on(d)
+        promos = Counter(store for store, _, is_promo in offers if is_promo)   # zwykłe ceny z gazetki to nie promocje
+        with_leaflet = {store for store, _, _ in offers}
+        stores = open_stores([s for s in StoreName if s in with_leaflet], d)
         out.append({
             "date": d.isoformat(),
             "label": day_label(d),
             "closed": closed_reason(d),
-            "deals_count": sum(counts.get(s.value, 0) for s in stores),
+            "deals_count": sum(promos[s] for s in stores),
             "open_stores": [s.value for s in stores],
         })
     day, reason = agent.default_day()

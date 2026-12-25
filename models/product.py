@@ -41,8 +41,8 @@ class ProductDeal(BaseModel):
     history_note: Optional[str] = Field(default=None, description="Z historii cen: 'od 24.12 taniej: 1,99 zł' (nie zapisywane)")
     app_offers: List[AppOffer] = Field(default_factory=list, description="Niższa cena z aplikacją, której klient nie ma, "
                                                                          "albo za punkty (nie zapisywane)")
-    without_app: bool = Field(default=False, description="Cena regularna, bo promocja jest tylko z aplikacją, której "
-                                                         "klient nie ma (nie zapisywane)")
+    without_app: bool = Field(default=False, description="Zwykła cena, bo z promocji klient nie skorzysta: "
+                                                         "aplikacja, punkty, więcej sztuk (nie zapisywane)")
 
     @computed_field(description="Cena wymaga aplikacji lub karty sklepu")
     @property
@@ -154,8 +154,9 @@ class StoreTrip(BaseModel):
 class SkippedStore(BaseModel):
     """Sklep pominięty w planie, bo dodatkowa wizyta oszczędzałaby grosze."""
     store: StoreName
-    extra_cost: float
+    extra_cost: float                       # o ile drożej wychodzi plan bez tego sklepu
     items: List[str]
+    known: bool = True                      # False: nie wiadomo, ile by się tam oszczędziło (extra_cost = 0)
 
 
 class AppSaving(BaseModel):
@@ -194,11 +195,15 @@ class StoreStatus(BaseModel):
     note: Optional[str] = None              # "Nowej gazetki spożywczej jeszcze nie ma"
 
 
+# Kolejny sklep to dojazd i kolejka: dla 3 zł plan prowadził rodzinę do 4-5 sklepów. Kto ustawił własny próg, ten go ma
+DEFAULT_TRIP_VALUE = 10.0
+
+
 class UserSettings(BaseModel):
     """Ustawienia klienta: w których sklepach robi zakupy i ile musi zyskać, by iść do kolejnego."""
     my_stores: List[StoreName] = Field(default_factory=list)       # pusto = wszystkie sklepy
     regular_stores: List[StoreName] = Field(default_factory=list)  # sklepy, do których i tak chodzi
-    trip_value: float = Field(3.0, ge=0, le=100)                   # min. oszczędność warta osobnej wizyty (zł)
+    trip_value: float = Field(DEFAULT_TRIP_VALUE, ge=0, le=100)    # min. oszczędność warta osobnej wizyty (zł)
     preferences: Dict[str, str] = Field(default_factory=dict)      # "gdy piszę mleko, chodzi mi o 3,2% bez laktozy"
     no_app_stores: List[StoreName] = Field(default_factory=list)   # sklepy, których aplikacji ani karty klient nie ma
 
@@ -231,7 +236,7 @@ class CustomerBasketComparison(BaseModel):
     options: List[PlanOption] = Field(default_factory=list)  # jeden sklep / dwa sklepy / najtaniej (bez powtórek)
     store_status: List[StoreStatus] = Field(default_factory=list)  # gazetki sklepów klienta na ten dzień
     regular_known: int = 0                                   # dla ilu pozycji z planu gazetka podaje cenę regularną
-    trip_value: float = 3.0                                  # próg opłacalności dodatkowego sklepu (zł)
+    trip_value: float = DEFAULT_TRIP_VALUE                   # próg opłacalności dodatkowego sklepu (zł)
     regular_stores: List[StoreName] = Field(default_factory=list)  # sklepy, do których klient i tak chodzi
     my_stores_applied: bool = False                          # plan zawężony do "moich sklepów" z ustawień
     my_stores_used: List[StoreName] = Field(default_factory=list)  # moje sklepy, które mają teraz gazetki

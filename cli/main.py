@@ -102,7 +102,7 @@ def handle_search(query: str, agent: DealHunterAgent, day=None):
     console.print(f"\n[bold green]🏆 Najniższa cena:[/bold green] [bold white]{cheapest.name}[/bold white] w [bold yellow]{cheapest.store.value}[/bold yellow] za [bold green]{cheapest.promo_price:.2f} zł[/bold green]!\n")
 
 
-def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False, day=None):
+def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False, day=None, max_stores=None):
     from agent.deal_hunter import day_label
     day = day or _default_day(agent)
     when = f" na {day_label(day)}" if day else ""
@@ -113,7 +113,7 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
         console.print("[red]❌ Nie udało się rozpoznać produktów w podanym zapytaniu.[/red]")
         return
 
-    result = agent.compare_basket(items, exclude_app=exclude_app, day=day)
+    result = agent.compare_basket(items, exclude_app=exclude_app, day=day, max_stores=max_stores)
     if result.day_note:
         console.print(f"[bold red]⚠️  {result.day_note}[/bold red]\n")
     if not result.trips:
@@ -148,10 +148,16 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
             table.add_row(label + p.item.label, d.name, price, cond, alts)
         console.print(table)
 
-    if result.not_on_promo:
+    outside = [p.item.label for p in result.plan if p.choice is None and p.status != "none"]
+    nowhere = [p.item.label for p in result.plan if p.choice is None and p.status == "none"]
+    if nowhere or outside:
         where = (f"kup przy okazji w: {', '.join(s.value for s in result.regular_stores)}"
                  if result.regular_stores else "kup gdziekolwiek")
-        console.print(f"\n[yellow]Bez promocji w gazetkach ({where}):[/yellow] {', '.join(result.not_on_promo)}")
+        for title, labels in (("Bez promocji w gazetkach", nowhere), ("Poza tym planem", outside)):
+            if labels:
+                console.print(f"\n[yellow]{title} ({where}):[/yellow] {', '.join(labels)}")
+    for note in agent.item_notes(result.plan, result.skipped_stores):
+        console.print(f"[dim]• {note}[/dim]")
     for tip in agent._tips_text(result.plan):
         console.print(f"[bold yellow]💡[/bold yellow] {tip}")
     for a in result.app_savings:
@@ -159,13 +165,20 @@ def handle_basket(query: str, agent: DealHunterAgent, exclude_app: bool = False,
     for sk in (sk for sk in result.skipped_stores if sk.extra_cost >= 0.005):
         console.print(f"[dim]Pomijamy sklep {sk.store.value}: {', '.join(sk.items)} – {agent.skip_reason(sk.extra_cost, result.trip_value)}.[/dim]")
     in_trips = [result.plan[i].choice.matched_deal for t in result.trips for i in t.item_indexes]
-    on_promo = sum(not d.without_app for d in in_trips)
+    on_promo = result.promo_count
     what = "Razem w promocjach" if on_promo == len(in_trips) else "Razem z cenami regularnymi"
     summary = f"\n[bold]{what}: {result.promo_total:.2f} zł[/bold]"
     if result.savings_vs_regular >= 0.5:
         known = f", policzone dla {result.regular_known} z {on_promo}" if result.regular_known < on_promo else ""
         summary += f" (ok. {result.savings_vs_regular:.2f} zł taniej niż normalnie{known})"
     console.print(summary)
+    if len(result.options) > 1:
+        console.print("\n[bold]Do wyboru[/bold] [dim](więcej sklepów: dopisz --sklepy N)[/dim]")
+        for o in result.options:
+            console.print(f"{'[green]✓[/green]' if o.selected else ' '} {agent.option_text(o)}" + (f" [dim]{o.note}[/dim]" if o.note else ""))
+    for st in result.store_status:
+        if st.status != "ok" and not result.day_note:   # w święto wiadomo, że sklepy są zamknięte
+            console.print(f"[dim]{st.store.value}: {st.note}.[/dim]")
 
 
 def _store_from_text(text: str):
@@ -617,16 +630,25 @@ def main():
     elif command in ["basket", "koszyk", "compare"]:
         if len(sys.argv) < 3:
             console.print("[red]Użycie: python -m cli.main basket \"masło, mleko, kawa\" "
-                          "[--bez-aplikacji] [--dzien jutro|czwartek|24.12][/red]")
+                          "[--bez-aplikacji] [--sklepy 1] [--dzien jutro|czwartek|24.12][/red]")
             return
         try:
             rest, day = _take_day(sys.argv[2:])
         except ValueError as e:
             console.print(f"[red]{e}[/red]")
             return
+        max_stores = None
+        if "--sklepy" in rest:
+            i = rest.index("--sklepy")
+            value = rest[i + 1] if i + 1 < len(rest) else ""
+            if not value.isdecimal() or not 1 <= int(value) <= 20:
+                console.print("[red]Po --sklepy podaj, do ilu sklepów najwyżej pójdziesz, np. --sklepy 1[/red]")
+                return
+            max_stores = int(value)
+            del rest[i:i + 2]
         exclude_app = "--bez-aplikacji" in rest
         query = " ".join(a for a in rest if a != "--bez-aplikacji")
-        handle_basket(query, agent, exclude_app=exclude_app, day=day)
+        handle_basket(query, agent, exclude_app=exclude_app, day=day, max_stores=max_stores)
     elif command == "okazje":
         from cli.best_cmd import handle_best
         try:

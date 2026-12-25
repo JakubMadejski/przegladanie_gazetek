@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Generator, Iterable, List, Optional, Set, Tuple
 from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem, is_app_condition, points_cost
 
-from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, kind_brands, stem_polish_word
+from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, kind_brands, stem_polish_word, same_thing
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
 from extractor.taxonomy import classify
 
@@ -88,9 +88,11 @@ def _matches_query_word(normalized_name: str, name: str, word: str) -> bool:
     """Słowo z zapytania w nazwie: forma odmieniona dokładnie ('pomidorów' ≠ 'pomidorowa'),
     forma podstawowa z końcówkami ('pomidor' → 'pomidory')."""
     forms = word_forms(word)
+    tokens = [strip_accents_simple(t) for t in re.split(r"[^\w]+", (name or normalized_name).lower()) if t]
+    if any(w in tokens for w in same_thing(word)):
+        return True
     if len(forms) == 1:
         return _has_all_words(normalized_name, [word], name)
-    tokens = [strip_accents_simple(t) for t in re.split(r"[^\w]+", (name or normalized_name).lower()) if t]
     return word in tokens or any(_has_all_words(normalized_name, [f], name) for f in forms[1:])
 
 
@@ -699,7 +701,7 @@ class Database:
             conditions = []
             params = []
             for w in words:
-                forms = word_forms(w)
+                forms = word_forms(w) + list(same_thing(w))
                 conditions.append("(" + " OR ".join([WORD_MATCH_SQL] * len(forms)) + ")")
                 params.extend(word_pattern(f) for f in forms)
 

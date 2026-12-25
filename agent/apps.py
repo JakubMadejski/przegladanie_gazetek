@@ -44,7 +44,7 @@ def _split_deposit(conditions: Optional[str]) -> Tuple[Optional[str], Optional[s
     return (rest[:-1] if rest.endswith("kg.") else rest) or None, (deposit or [None])[0]
 
 
-def regular_version(deal: ProductDeal) -> Optional[ProductDeal]:
+def regular_version(deal: ProductDeal, label: str = "cena regularna") -> Optional[ProductDeal]:
     """Ta sama rzecz po cenie regularnej z gazetki — tyle płaci klient bez aplikacji (None, gdy gazetka jej nie podaje)."""
     regular = deal.regular_price
     if not regular or regular <= deal.promo_price:
@@ -54,17 +54,18 @@ def regular_version(deal: ProductDeal) -> Optional[ProductDeal]:
         "promo_price": regular,
         "unit_price": round(deal.unit_price * regular / deal.promo_price, 2) if deal.unit_price else None,
         "regular_price": None, "discount_percent": None, "valid_from": None, "valid_to": None, "history_note": None,
-        "conditions": ", ".join(c for c in ("cena regularna", deposit) if c),
+        "conditions": ", ".join(c for c in (label, deposit) if c),
         "is_promo": False, "without_app": True})
 
 
 def app_offer(deal: ProductDeal, price: Optional[float] = None, instead_of: Optional[float] = None,
-              per: str = "") -> AppOffer:
+              per: str = "", rest: Optional[str] = None) -> AppOffer:
     """„Z aplikacją Moja Biedronka: 1,99 zł zamiast 3,49 zł (przy zakupie 2 szt.)”."""
     price = deal.promo_price if price is None else price
     conditions, _ = _split_deposit(deal.conditions)
     text = f"{_with_app(deal)}: {money(price)}{per}"
     text += f" zamiast {money(instead_of)}{per}" if instead_of is not None else ""
+    conditions = ", ".join(c for c in (conditions, rest) if c)
     text += f" ({conditions})" if conditions else ""
     return AppOffer(store=deal.store, app=app_name(deal.store), name=deal.name, price=round(price, 2),
                     instead_of=None if instead_of is None else round(instead_of, 2), text=text)

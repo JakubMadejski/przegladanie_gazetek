@@ -58,8 +58,9 @@ MARKED = {
     "bagiet": r"z (?:masl|czosn|cebul|szynk|nadz)|czosnkow|po zboju",
     # mięso i wędliny
     "kurcza": r"z pieca|wedzon|grillow",
+    r"losos|krewet": r"imitac|imiac|kawior|sawior|paluch|kieszonk",
     "wolowin": r"mielon|tatar|suszon",
-    "szynk": r"mielon|konserw|z kurcz|z indyk|wolow|z (?:daniel|jeleni|dzik)|parmensk|szwarcwald|serrano|iberyjsk",
+    "szynk": r"mielon|konserw|drosed|z kurcz|z indyk|wolow|z (?:daniel|jeleni|dzik)|parmensk|szwarcwald|serrano|iberyjsk",
     "kielbas": r"bial|surow|dojrzewaj|fuet|chorizo|z ges|z (?:daniel|jeleni|dzik)",
     "parow": r"roslin|wegan|sojow",
     "pasztet": r"roslin|wegan|sojow",
@@ -77,7 +78,7 @@ MARKED = {
     "ryz": r"dmuchan|preparow|do sushi|czarn|dzik|na mleku",
     "makaron": r"pelnoziarn|razow|ryzow|sojow|zytni|gryczan|z (?:soczew|ciecierz)",
     r"sol[iea]?\b": r"peklow|do (?:kapiel|zmyw)|epsom|ziolow|czosnk",
-    "olej": r"lnian|konopn|kokosow|sezam|ryzow|silnik|z (?:pestek|orzech|awokado|ostrop)",
+    "olej": r"lnian|konopn|kokosow|sezam|ryzow|silnik|tloczon\w* na zimno|ekologicz|z (?:pestek|orzech|awokado|ostrop)",
     "majonez": r"lekki|wegan|czosnk",
     "ketchup": r"pikant|ostr",
     "sos": r"salatkow",
@@ -195,10 +196,15 @@ def read_query(query: str) -> Wanted:
     return Wanted(base, " ".join(cut), percents, sizes, frozenset(features), kind, head, marked)
 
 
+def _ready_to_drink(wanted: Wanted, deal) -> bool:
+    """'Kawa' za 6,50 zł za kubek to gorący napój na wynos, a nie kawa do domu — nazwa tego nie mówi, litry tak."""
+    return bool(wanted.marked and wanted.kind == "kawa_herbata" and getattr(deal, "unit", None) == "l")
+
+
 def split_variants(query: str, deals: List) -> Tuple[List, List]:
     """(oferty z właściwym wariantem, inne warianty tego samego produktu)."""
     wanted = read_query(query)
-    fits = [d for d in deals if wanted.matches(d.name)]
+    fits = [d for d in deals if wanted.matches(d.name) and not _ready_to_drink(wanted, d)]
     kept = {id(d) for d in fits}
     return fits, [d for d in deals if id(d) not in kept]
 

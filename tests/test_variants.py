@@ -82,7 +82,7 @@ class TestOrdinaryProduct(Base):
 
     def test_bulk_tip_is_ordinary_product(self):
         agent = self.agent_for((L, "Mleko UHT 3,2% 1l", 3.49), (B, "Mleko odtłuszczone w proszku 400 g", 0.99, "przy zakupie 3 szt."),
-                               (D, "Mleko UHT 2% 1l", 1.99, "przy zakupie 6 szt."))
+                               (D, "Mleko UHT 2% 1l", 1.99, "przy zakupie 3 szt."))
         p = self.plan(agent, "mleko")
         self.assertEqual((p.choice.store, p.bulk_tip.store), (L, D))
 

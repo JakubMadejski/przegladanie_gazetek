@@ -63,6 +63,18 @@ SYNONYM_GROUPS = {
     "slodycze": ["czekolada", "milka", "baton", "ciastka", "chipsy"]
 }
 
+# Różne słowa na to samo: "Udo z kurcząt" to udka z kurczaka
+SAME_THING = [
+    ("udka", "udko", "udek", "udo", "uda"),
+    ("kurczak", "kurczaka", "kurczaki", "kurczat", "kurczeta", "kurcze"),
+]
+
+
+def same_thing(word: str) -> Tuple[str, ...]:
+    """Inne słowa na ten sam produkt, bez polskich znaków ('udka' → 'udo', 'uda'...)."""
+    return next((tuple(w for w in group if w != word) for group in SAME_THING if word in group), ())
+
+
 # Końcówki fleksyjne w języku polskim do prostego rdzeniowania (stemmingu)
 POLISH_SUFFIXES = [
     "ami", "ach", "ego", "emu", "ych", "ich",

@@ -646,7 +646,7 @@ class TestMyStores(DealFixtures, unittest.TestCase):
             self.deal(StoreName.BIEDRONKA, "Masło ekstra 82% 200g", 5.99),
             self.deal(StoreName.BIEDRONKA, "Kawa ziarnista Lavazza 1 kg", 49.99),
         ])
-        res, where = self.plan(agent, "masło, kawa ziarnista")          # domyślnie 3 zł: 2 zł to za mało
+        res, where = self.plan(agent, "masło, kawa ziarnista", trip_value=3)
         self.assertEqual(where["masło"], StoreName.BIEDRONKA)
         self.assertEqual([sk.store for sk in res.skipped_stores], [StoreName.LIDL])
         self.assertIn("Twój próg: 3.00 zł", res.recommendation)
@@ -709,7 +709,7 @@ class TestMyStores(DealFixtures, unittest.TestCase):
             self.deal(StoreName.LIDL, "Masło ekstra 82% 200g", 3.99, regular=5.99),
             self.deal(StoreName.BIEDRONKA, "Kawa ziarnista Lavazza 1 kg", 49.99),
         ])
-        res, where = self.plan(agent, "masło", regular_stores=[StoreName.BIEDRONKA])
+        res, where = self.plan(agent, "masło", regular_stores=[StoreName.BIEDRONKA], trip_value=3)
         self.assertEqual((res.trips, where["masło"]), ([], None))
         self.assertIn("nie są warte osobnej wizyty — kup przy okazji w: Biedronka: masło", res.recommendation)
         self.assertIn("Pomijamy sklep Lidl: masło – tam taniej tylko o 2.00 zł (Twój próg: 3.00 zł)", res.recommendation)
@@ -794,7 +794,7 @@ class TestMyStores(DealFixtures, unittest.TestCase):
         ])
         with mock.patch.object(api_module, "db", agent.db), mock.patch.object(api_module, "agent", agent):
             client = TestClient(api_module.app)
-            self.assertEqual(client.get("/api/settings").json()["trip_value"], 3.0)
+            self.assertEqual(client.get("/api/settings").json()["trip_value"], 10.0)
             res = client.put("/api/settings", json={"my_stores": ["lidl", "Biedronka"], "regular_stores": ["Dino"],
                                                     "trip_value": 4})
             self.assertEqual(res.status_code, 200)
