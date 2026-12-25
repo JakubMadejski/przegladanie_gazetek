@@ -29,7 +29,7 @@ FEATURES = {
     "suszone": (r"\bsuszon\w*|\bgranulowan\w*|\bmielon\w*", {"owoce_warzywa"}),
     "koktajlowe": (r"pomidor\w*(?: \w+)? (?:koktajl|cherry|daktyl|mini|truskawk)\w*|pomidorki|minipomidor", {"owoce_warzywa"}),
     "mokra": (r"\bmokr\w*|saszet\w*|\b[1-9]\d{1,2} g\b", set()),
-    "sucha": (r"\bsuch[aey]\b|\d kg\b", set()),
+    "sucha": (r"\bsuch[aey]\b|(?<![\d,.])\d{1,2} kg\b", set()),
     "dla dzieci": (r"dla dzieci|\bjunior\b|\bkids\b", {"kosmetyki"}),
     "niegazowana": (r"\bniegaz\w*|zywiec zdroj|cisowianka(?! perlage)|\bkinga\b|primavera|naleczowianka", set()),
     "gazowana": (r"\bgaz(?:owan\w*|\b\.?)", set()),

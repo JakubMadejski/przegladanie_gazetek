@@ -11,7 +11,7 @@ from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, same_word, strip_accents
 from extractor.synonyms import GENERAL, SAME_AS, canonical, kind_brands, same_thing, simpler
-from extractor.taxonomy import classify, head_noun
+from extractor.taxonomy import classify, head_noun, noun_kind
 from extractor.variants import find_preference, preferred_query, read_query, same_product, split_variants
 from models import (
     DEFAULT_TRIP_VALUE,
@@ -316,8 +316,12 @@ def ingredient_only(query: str, name: str) -> bool:
     stems = query_stems(query)
     words = [w for w in re.split(r"[^\w]+", strip_accents(name)) if w]
     hits = [i for i, w in enumerate(words) if any(w.startswith(s) for s in stems)]
-    return bool(hits) and all(i > 0 and words[i - 1] in PREPOSITIONS
-                              and not any(w.startswith(CUTS) for w in words[:i - 1]) for i in hits)
+
+    def added(i: int) -> bool:
+        if i > 1 and words[i - 1] in ("i", "oraz"):          # "Rożek z pieczarkami i cebulą"
+            i -= next((k for k in (2, 3) if i > k and words[i - k - 1] in PREPOSITIONS), 0)
+        return i > 0 and words[i - 1] in PREPOSITIONS and not any(w.startswith(CUTS) for w in words[:i - 1])
+    return bool(hits) and all(added(i) for i in hits)
 
 
 def query_stems(query: str) -> List[Tuple[str, ...]]:
@@ -539,7 +543,7 @@ class DealHunterAgent:
         if corrected:   # literówka: dalej jak dla poprawionego hasła ('mlkeo' to też nie mleko w proszku)
             return self._find_product(item.model_copy(
                 update={"query": wanted.restore(corrected) + item.query[len(without_size(item)):]}), day, typos=False)
-        deals = [d for d in found if available_on(d, day)]
+        deals = [d for d in found if available_on(d, day)] or self._misread(query, day)
         if not deals:
             related: List[ProductDeal] = []
             for w in query.split():
@@ -608,6 +612,15 @@ class DealHunterAgent:
             deals = [d for d in deals if not d.sold_by_weight]
         deals, variants = split_variants(item.query, deals)
         return deals, sorted(variants, key=price_per_unit) + sorted(related, key=price_per_unit)
+
+    def _misread(self, query: str, day: date) -> List[ProductDeal]:
+        """Oferty, których nazwę źle odczytał OCR: "Ketir" dla 'kefir', "Wroszczyzna" dla 'włoszczyzna'."""
+        word = strip_accents(query).strip()
+        if len(word) < 5 or " " in word or not noun_kind(word):
+            return []
+        close = [w for w in self.db._get_vocabulary() if len(w) == len(word) and w[0] == word[0] and noun_kind(w) in (None, noun_kind(word))
+                 and sum(a != b for a, b in zip(w, word)) == 1]
+        return [d for w in close for d in self.db.search_deals(w, limit=20) if available_on(d, day)]
 
     @staticmethod
     def _closest_first(query: str, deals: List[ProductDeal]) -> List[ProductDeal]:

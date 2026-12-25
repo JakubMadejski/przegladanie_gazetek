@@ -24,7 +24,7 @@
 @ jogurt grecki = jogurt.*greck|greek
 @ jogurt = jogurt|activia|jogobella !! \bdeser
 @ jogurt pitny = jogurt.*pitn|twist
-@ kefir = \bk?[et]+[et]?fir|ketir
+@ kefir = \bkefir|\bketir
 @ maslanka = maslank
 @ smietana = smietana !! mix|smietank
 @ smietana 18 = smietana.*18 !! mix
@@ -44,7 +44,7 @@
 @ ser tarty = ser tarty|tarty gran|wiorki ser
 @ ser do pizzy = mozzar|ser (gouda|tarty|zolty|tylz|edam|w plastrach)|gouda|edam !! babumi
 @ mozzarella = mozzar !! zapiekank
-@ feta = \bfeta|salatkow|typu? grec|apetina w kostkach|w kostkach apetina
+@ feta = \bfeta|ser.*salatkow|ser.*typu? grec|apetina w kostkach|w kostkach apetina
 @ parmezan = parmezan|grana pad
 @ camembert = camembert|brie
 @ ser plesniowy = plesniow|gorgonz|camembert|lazur|brie
@@ -70,7 +70,7 @@
 @ drozdze = drozdz !! bez drozdz
 # --- mięso
 @ kurczak = kurcza|kurczat !! galarec|z pieca|mielona|pieczony|parow|kabanos|frytki|gotowan|kebab|karma|danie|nugget|burger|drosed|morliny
-@ filet z kurczaka = (filet|piers|poledwiczki).*kurcz !! pieczon|parowk|frytk|kielbas
+@ filet z kurczaka = (filet|poledwiczki).*kurcz !! pieczon|parowk|frytk|kielbas
 @ udka = \bud(o|k|z)|podudz|noga|nogi !! gotowan
 @ skrzydelka = skrzyd
 @ indyk = indyk !! pieczon|szynk|karma|zurawin|kabanos|pasztet
@@ -85,7 +85,7 @@
 @ wolowina = wolow(in|e|y bez)|antrykot|udziec wol|gulasz.*wol|rostbef !! w galarec|szynka|burger|karma|bulion|tatar
 @ mieso gulaszowe = gulaszow|lopatk|wolowin|karkowk !! pudliszki|galarec
 @ mieso na rosol = kurcza|kurcz|wolow|porcj|korpus|elementy|szponder !! karma|parow|drosed|frytki|bulion|pieczon
-@ mieso = kurcz|schab|karkow|wolow|wieprz|indyk|lopat|mies|boczek|zeber|poledw !! karma|galarec|parow|kabanos|pasztet|szynk|kebab|frytki
+@ mieso = kurcz|schab|karkow|wolow|wieprz|indyk|lopat|mies|boczek|zeber|poledw !! karma|galarec|parow|kabanos|pasztet|kebab|frytki
 @ watrobka = watrob !! karma
 @ kaczka = kaczk !! karma
 @ kosci = kosci (?!1)|korpus|porcje rosol
@@ -105,7 +105,7 @@
 @ salami = salami !! ser|pizza
 @ pasztet = pasztet !! pasztecik
 @ poledwica = poledwic !! mintaj|kurcz
-@ konserwa = konserw|mielonk|gulasz !! ogork|kukuryd
+@ konserwa = ^konserw|mielonk|szynka konserw !! ogork|kukuryd
 # --- ryby
 @ losos = \blosos !! paluch|kieszonk|sosie|pasta
 @ losos wedzony = \blosos.*wedz !! paluch|kieszonk
@@ -180,7 +180,7 @@
 @ oliwki = oliwk !! ser
 @ mango = mango !! napoj|musz|perla|jazz
 # --- sypkie
-@ cukier = cukier !! puder|wanil|smakow|trzcin
+@ cukier = \bcukier\b !! puder|wanil|smakow|trzcin
 @ cukier puder = cukier puder
 @ cukier waniliowy = cukier wanil
 @ maka = \bmak[ai]\b !! ziemn|kukur|ryz
@@ -204,7 +204,7 @@
 @ musli = musli|granol !! jogurt
 @ sol = \bsol\b !! sledz|peklow|kapiel|zmyw
 @ pieprz = \bpieprz !! sos|wodka
-@ przyprawa = przypraw|vegeta|kucharek !! piernik
+@ przyprawa = ^przypraw|vegeta|kucharek !! piernik
 @ lisc laurowy = laurow
 @ majeranek = majerank
 @ ziele angielskie = ziele ang
@@ -212,26 +212,26 @@
 @ cynamon = ^cynamon\b|przypraw.*cynam
 @ proszek do pieczenia = proszek do piecz|soda oczy
 @ soda = soda oczy
-@ bulion = bulion|rosol.*kost|kostk.*ros
+@ bulion = bulion|rosol.*kost|kostk.*rosol
 @ zelatyna = zel.tyn
 @ budyn = \bbudyn
 @ kisiel = kisiel
 @ galaretka = galaretk !! w galarec|konjac
-@ bakalie = bakali|rodzyn|mieszank.*(owoc|stud|orzech|bakal)|owoce suszon|zurawina susz|sliwki susz|orzech|migdal|daktyl|figi|morele
+@ bakalie = bakali|rodzyn|mieszank.*(owoc|stud|orzech|bakal)|owoce suszon|zurawina susz|sliwki susz|orzech|orzesz|migdal|daktyl|figi|morele
 @ rodzynki = rodzyn
 @ sliwki suszone = sliwk.*susz
 @ kakao = kakao !! herbatn|nektar|napoj|croiss|deser|plat
 @ mak = masa makowa|\bmak\b
 @ orzechy = orze(ch|sz)|nerkow|pistac !! czekol|ciast|masl|salami|warkocz|krem|bat|lisn
 @ orzechy wloskie = orzech\w* wlosk
-@ migdaly = migdal !! chleb|napoj
+@ migdaly = ^migdal !! chleb|napoj
 @ wiorki kokosowe = wiork
 @ soczewica = soczewic !! chips
 @ ciecierzyca = ciecierz
 @ hummus = hummus
 @ tofu = tofu
 # --- tłuszcze, sosy, przetwory
-@ olej = \bolej !! lnian|kokos|silnik|sledz
+@ olej = ^olej !! lnian|kokos|silnik|sledz|tloczon
 @ oliwa = oliwa !! olej|sledz
 @ ocet = \bocet
 @ majonez = majonez
@@ -250,14 +250,14 @@
 @ krem czekoladowy = nutella|krem.*(czekol|orzech|kaka|nugat)
 @ zurek = zurek|barszcz bial
 @ barszcz czerwony = barszcz czerw !! kubek
-@ zupka = zupa|zupk|vifon|kubek|nudle !! gerber|bobo|niemowl|junior
+@ zupka = zupa|zupk|vifon|kubek|nudle|rosol !! gerber|bobo|niemowl|junior
 @ groszek i marchewka = groszek|marchew
 @ paprykarz = paprykarz
 # --- dania, mrożonki
 @ pizza = \bpizza\b !! spod|bul|baza|spody
 @ pierogi = pierog !! pierogown
 @ pierogi ruskie = pierogi.*rusk
-@ uszka = uszka !! pierogown
+@ uszka = ^uszka|swiat.*uszka !! pierogown
 @ frytki = frytki !! kurczak|burger
 @ nuggetsy = nugget|tempura|chunks !! fish
 @ krokiety = krokiet
@@ -279,8 +279,8 @@
 @ cos slodkiego = czekol|ciast|baton|wafel|cukier(k|ki)|praliny|bombon|zelk|ptasie|mleczko|delic|pierni|paczek|donut|princ|kinder|herbatn|markiz|rolada|babka|lody|draz|landryn|krowk|deser !! kawa|napoj|platki|kapust|wykraw|likier|lakier
 @ cukierki = cukierk|krowk|draze|landryn
 @ zelki = zelk
-@ baton = \bbaton
-@ wafelki = wafel|wafle|grzesk|princess|prince !! lody
+@ baton = \bbaton(y|\b)
+@ wafelki = \bwafel|\bwafle|grzesk|princess|prince !! lody
 @ chipsy = chips|chrupki|nacho|doritos|pringles|lay !! filet|panier
 @ paluszki = paluszki !! rybn
 @ popcorn = popcorn
@@ -387,7 +387,7 @@
 @ karma dla psa = (karma|pedigree).*(psa|psow|pedigree|dog)|pedigree|cesar !! kot
 @ karma dla psa sucha = karma.*(psa|psow|dog|competina).* !! mokra|kot|saszet
 @ karma dla kota = (karma|gourmet|whiskas|sheba).*(kot|cat|whiskas|sterile|sheba) !! psa|zwirek
-@ karma dla kota mokra = (karma|gourmet|whiskas|sheba).*(kot|cat|whiskas|sheba) !! psa|such|zwirek|1,4|2 kg
+@ karma dla kota mokra = (karma|gourmet|whiskas|sheba).*(kot|cat|whiskas|sheba) !! psa|such|zwirek|sterile|2 kg
 @ karma dla kota sucha = karma.*(kot|cat|whiskas) !! psa|mokr|85|4 x
 @ zwirek = zwirek
 
@@ -619,7 +619,7 @@ karma dla psa sucha 3 kg
 żwirek
 = zwirek
 whiskas saszetki
-= karma dla kota
+= karma dla kota mokra
 przysmaki dla psa
 = !(przysmak|dentast)
 
@@ -821,7 +821,7 @@ herbata lipton
 Danio
 = serek homogenizowany
 finish do zmywarki
-= tabletki do zmywarki
+= !finish
 
 ## 23. Literówki
 maslo ekstar
