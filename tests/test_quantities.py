@@ -14,6 +14,20 @@ from tests.helpers import DealFixtures, setUpModule, tearDownModule  # noqa: F40
 
 
 class PackTests(DealFixtures, unittest.TestCase):
+    def test_free_piece_counts_only_in_full_sets(self):
+        from agent.deal_hunter import set_size
+        from models import BasketItemRequest, StoreName
+        beer = self.deal(StoreName.DINO, "Piwo mocne 0,5l puszka", 2.36, conditions="3+1 gratis", regular=3.15)
+        self.assertEqual(set_size(beer), 4)
+        agent = self.agent_with([beer])
+        for count, price in ((4, 9.44), (6, 15.74), (8, 18.88)):      # szósta puszka nie zmienia kompletu 3+1
+            item = BasketItemRequest(query="piwo", quantity=count)
+            self.assertEqual(agent.price_for_quantity(item, beer), price)
+        self.assertIn("najwyżej 4 szt.", agent.limit_note(BasketItemRequest(query="piwo", quantity=6), beer))
+        # "przy zakupie 4 szt." działa także na piątą i szóstą
+        plain = beer.model_copy(update={"conditions": "przy zakupie 4 szt."})
+        self.assertEqual(agent.price_for_quantity(BasketItemRequest(query="piwo", quantity=6), plain), 14.16)
+
     def test_pack_count(self):
         for text, count in [("Jaja świeże M ściółkowe 10szt", 10), ("Papier toaletowy, XXL 16 rolek", 16),
                             ("Papier toalet. rumiankowy Lavenda A8x150l 3w 18m", 8), ("Heineken 6 x 500 ml", 6),
@@ -148,7 +162,7 @@ class DinoTileTests(unittest.TestCase):
         # Duża cena 2,49 to "CENA BEZ PROMOCJI" (3+3 gratis), a cena z danych Dino działa od 6 sztuk
         page = _page(WOSANA, NEKTAR, extra=[(180, 520, 60, "249"), (180, 490, 25, "3+3"), (180, 960, 60, "499")])
         o = self.offer(page, "Sok jabłkowy Wosana 1l", 1.24)
-        self.assertEqual((o["conditions"], o["regular_price"]), ("przy zakupie 6 szt.", 2.49))
+        self.assertEqual((o["conditions"], o["regular_price"]), ("3+3 gratis", 2.49))
         x, y, w, h = (float(v) for v in o["box"].split(","))
         self.assertTrue(x <= 0.18 and y <= 0.372 and x + w >= 0.49 and y + h >= 0.57)       # opis razem z dużą ceną
 

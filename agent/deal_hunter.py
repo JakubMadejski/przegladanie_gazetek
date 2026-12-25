@@ -124,6 +124,15 @@ def min_quantity(deal: ProductDeal) -> int:
     return n
 
 
+def set_size(deal: ProductDeal) -> int:
+    """Co ile sztuk liczy się promocja: "3+1 gratis" to pełne czwórki, "drugi produkt 50% taniej" — pary (1 = bez kompletów)."""
+    cond = deal.conditions or ""
+    m = GRATIS_RE.search(cond)
+    if m:
+        return int(m.group(1)) + int(m.group(2))
+    return 2 if "drugi produkt" in cond.lower() else 1
+
+
 # "limit 1 szt.", "limit 2 kg." — tylko tyle można kupić w cenie promocyjnej
 LIMIT_RE = re.compile(r"\blimit (\d+(?:[.,]\d+)?)", re.I)
 # Cena odniesienia przy "3 szt. taniej" to nie zawsze cena jednej sztuki: czasem najniższa cena z 30 dni
@@ -726,13 +735,16 @@ class DealHunterAgent:
         return item.quantity
 
     def _bill(self, item: BasketItemRequest, deal: ProductDeal) -> Tuple[float, float, float, Optional[float]]:
-        """(ilość, z tego ponad limit promocji, cena promocyjna i zwykła za sztukę albo za kg)."""
+        """(ilość, z tego poza promocją: ponad limit albo bez kompletu, cena promocyjna i zwykła za sztukę albo za kg)."""
         packs = self.packs_needed(item, deal)
         amount, promo, usual = ((self.weight_amount(item), deal.unit_price, deal.regular_price and
                                  deal.regular_price * deal.unit_price / deal.promo_price) if packs is None
                                 else (packs, deal.promo_price, deal.regular_price))
         limit = purchase_limit(deal)
-        return amount, max(0.0, amount - limit) if limit else 0.0, promo, usual
+        over = max(0.0, amount - limit) if limit else 0.0
+        if packs is not None:
+            over += (amount - over) % set_size(deal)      # 6 piw "3+1 gratis": czwórka w promocji, dwa po zwykłej cenie
+        return amount, over, promo, usual
 
     def price_for_quantity(self, item: BasketItemRequest, deal: ProductDeal) -> float:
         """Cena za żądaną ilość: całe opakowania, a towar na wagę wg ceny za kg; ponad limit promocji po cenie zwykłej."""

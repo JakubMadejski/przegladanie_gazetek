@@ -62,12 +62,12 @@ class TestDinoAgainstPrint(unittest.TestCase):
         badge = [OcrLine(120, 270, 90, 40, "3+1", 1.0), OcrLine(120, 312, 90, 30, "GRATIS", 1.0)]
         [o] = self.offers(dino_page(column(MOCNE, big="315") + badge), pin("Piwo mocne eksportowe 0,5l 8% puszka", 2.36))
         self.assertEqual((o["promo_price"], o["conditions"], o["regular_price"], o["unconfirmed"]),
-                         (2.36, "przy zakupie 4 szt.", 3.15, False))
+                         (2.36, "3+1 gratis", 3.15, False))
 
     def test_single_price_in_shop_data_becomes_the_promotion(self):
         badge = [OcrLine(120, 270, 90, 40, "3+1", 1.0), OcrLine(120, 312, 90, 30, "GRATIS", 1.0)]
         [o] = self.offers(dino_page(column(MOCNE, big="315") + badge), pin("Piwo mocne eksportowe 0,5l 8% puszka", 3.15))
-        self.assertEqual((o["promo_price"], o["conditions"], o["regular_price"]), (2.36, "przy zakupie 4 szt.", 3.15))
+        self.assertEqual((o["promo_price"], o["conditions"], o["regular_price"]), (2.36, "3+1 gratis", 3.15))
 
     def test_two_printed_readings_win_with_shop_data_but_stay_unconfirmed(self):
         page = dino_page(column(["NAPOJ SPIRYTUSOWY", "BALLANTINE'S SUNSHINE", "0,7 L | 30%", "82,84 ZŁ/L", "CENA PRZED", "OBNIŻKĄ: 61,99"],

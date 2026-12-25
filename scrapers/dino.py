@@ -201,7 +201,9 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
             offer["size_text"] = tile.name
             confirmed = not disputed and price_confirmed(tile, price, count)
         if count:
-            offer["conditions"] = f"przy zakupie {count} {'opak.' if tile.packs else 'szt.'}"
+            # "3+1 gratis": cena działa tylko na pełne czwórki, a "przy zakupie 4 szt." także na piątą sztukę
+            offer["conditions"] = (f"{tile.free[0]}+{tile.free[1]} gratis" if tile.free and sum(tile.free) == count
+                                   else f"przy zakupie {count} {'opak.' if tile.packs else 'szt.'}")
         elif not tile or not (tile.before or tile.tiers.get(1) == price):
             near = _nearby_offer(nearby, name, price, point)
             if near:
