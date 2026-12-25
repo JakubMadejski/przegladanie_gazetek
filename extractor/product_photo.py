@@ -2,12 +2,15 @@
 
 Apple Vision wycina ze strony przedmioty (maski pierwszego planu, ok. 20 ms na stronę), a stąd wiadomo, gdzie
 stoją opisy, ceny i pinezki. Zostaje pytanie, który przedmiot należy do której oferty. Cudze zdjęcie jest gorsze
-niż emoji, więc bez dowodu (nazwa na opakowaniu, pinezka, jednoznaczne sąsiedztwo) oferta zostaje bez zdjęcia.
+niż emoji, więc bez dowodu oferta zostaje bez zdjęcia. Dowody: pinezka, nazwa na opakowaniu (także przeczytana
+z powiększenia), świeży produkt rozpoznany przez Vision ("kiwi"), miejsce w kafelku, jednoznaczne sąsiedztwo.
+Gdy wiadomo, gdzie jest produkt, ale Vision go nie oddziela od tła, miniaturką jest prostokąt strony.
 Bez Vision (serwer na Linuksie) nic tu nie powstaje; miniaturki policzone na Macu działają wszędzie.
 """
 import io
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -15,11 +18,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from .normalizer import strip_accents
 from .ocr import OcrLine, OcrPage
-from .taxonomy import classify
+from .taxonomy import classify, noun_kind
 
 Rect = Tuple[float, float, float, float]      # x1, y1, x2, y2 na siatce strony
 GRID = 400                                    # szerokość strony na siatce masek
-VERSION = 1                                   # zmień, gdy zmieniasz wyniki: miniaturki policzą się od nowa
+VERSION = 2                                   # zmień, gdy zmieniasz wyniki: miniaturki policzą się od nowa
 MASK = 512                                    # maska z Vision ma zawsze 512 x 512
 
 
@@ -70,6 +73,22 @@ def _vision_mask(im):
     return None
 
 
+def image_labels(im) -> Dict[str, float]:
+    """Co Vision rozpoznaje na zdjęciu: {"kiwi": 0.75, "fruit": 0.75, ...}."""
+    import objc
+    import Vision
+
+    with objc.autorelease_pool():
+        data = io.BytesIO()
+        im.convert("RGB").save(data, "BMP")
+        request = Vision.VNClassifyImageRequest.alloc().init()
+        handler = Vision.VNImageRequestHandler.alloc().initWithData_options_(data.getvalue(), None)
+        ok, error = handler.performRequests_error_([request], None)
+        if not ok:
+            raise RuntimeError(f"Vision: {error}")
+        return {str(o.identifier()): float(o.confidence()) for o in request.results() or [] if o.confidence() > 0.05}
+
+
 # ---------- przedmioty ----------
 
 @dataclass
@@ -78,6 +97,7 @@ class Blob:
     runs: List[Tuple[int, int, int]]
     area: int = 0
     box: Rect = (0, 0, 0, 0)
+    whole: bool = False                             # prostokąt strony, a nie wycięty przedmiot
 
     def __post_init__(self):
         self.area = sum(b - a for _, a, b in self.runs)
@@ -145,12 +165,34 @@ _BADGE_RE = re.compile(r"supercena|przy zakupie|za szt|za opak|\bsztuk|\btaniej|
 _WEAK = {"rozne", "rodzaje", "produkt", "opak", "szt", "mix", "bez", "dla", "lub", "oraz", "luz", "waga", "extra", "polski",
          "polska", "swieze", "swiezy", "swieza", "klasa", "premium", "sztuka", "sztuk", "wybrane", "smaki", "duze", "duzy",
          "cena", "zakupie", "ser", "sok", "zel", "tea", "pod", "max", "bio", "eko", "xxl", "gaz", "led", "air", "duo", "big",
-         "set", "new", "nowosc", "produkty", "produktu", "polska", "polski", "dobierz", "tylko", "cheese", "strzaly", "strzalow", "pxb", "pxg", "pxo", "pxp", "the", "and", "with", "kraj", "pochodzenia", "original", "classic", "smak", "smaku", "but", "puszka", "butelka"}
+         "set", "new", "nowosc", "produkty", "produktu", "polska", "polski", "dobierz", "tylko", "cheese", "strzaly", "strzalow", "pxb", "pxg", "pxo", "pxp", "the", "and", "with", "kraj", "pochodzenia", "original", "classic", "smak", "smaku", "but", "puszka", "butelka",
+         "piersi"}
 
 
 # Zawsze w opakowaniu z napisem
 _PACKED = {"alkohol", "napoje", "kawa_herbata", "chemia", "kosmetyki", "zwierzeta", "przetwory", "sypkie", "tluszcze",
            "slodycze", "dziecko"}
+
+
+# Świeże produkty bez opakowania: początek słowa z nazwy -> jak nazywa je Vision
+_LOOKS = {
+    "cytryn": ("lemon",), "limonk": ("lime",), "pomarancz": ("oranges",), "mandaryn": ("mandarine", "oranges"),
+    "klementyn": ("mandarine", "oranges"), "grejpfrut": ("grapefruit",), "grapefruit": ("grapefruit",), "jabl": ("apple",),
+    "gruszk": ("pear",), "banan": ("banana",), "winogron": ("grape",), "mango": ("mango",), "awokado": ("avocado",),
+    "kiwi": ("kiwi",), "ananas": ("pineapple",), "granat": ("pomegranate",), "truskawk": ("strawberry",),
+    "malin": ("raspberry",), "borowk": ("blueberry",), "pomidor": ("tomato",), "ogor": ("cucumber",),
+    "papryk": ("bell_pepper", "pepper_veggie"), "ziemniak": ("potato",), "marchew": ("carrot",), "cebul": ("onion",),
+    "czosn": ("garlic",), "burak": ("beet",), "buracz": ("beet",), "salat": ("lettuce",), "kapust": ("lettuce",),
+    "brokul": ("broccoli",), "kalafior": ("cauliflower",), "pieczark": ("mushroom",), "rzodkiew": ("radish",),
+    "melon": ("melon", "honeydew", "cantaloupe"), "arbuz": ("watermelon",), "sliwk": ("plum",), "jaj": ("egg",),
+    "kielbas": ("sausage",), "parowk": ("sausage",), "kabanos": ("sausage",), "szynk": ("ham",), "bocz": ("bacon",),
+    "loso": ("salmon",), "chleb": ("bread", "white_bread"), "bulk": ("bread", "bagel"), "bagiet": ("bread",),
+}
+_FRESH = {"owoce_warzywa", "mieso", "wedliny", "ryby", "jaja", "pieczywo"}
+_PLANTS = {v for k, vs in _LOOKS.items() for v in vs} - {"egg", "sausage", "ham", "bacon", "salmon", "bread", "white_bread", "bagel"}
+_DEAL_RE = re.compile(r"\s*(\d\s?\+\s?\d|-?\s?\d\d\s?%)")
+_COUPON_RE = re.compile(r"kupon|aplikacj|lojalno|aktywuj")
+_BAKED_RE = re.compile(r"paczek|paczki|donut|rogal|drozdzowk|ciasto|chrust|faworki|eklerk|wafel tort|babka|makowiec|sernik")
 
 
 def _norm(text: str) -> str:
@@ -184,6 +226,13 @@ def _is_price(line: OcrLine, page: OcrPage) -> bool:
     return bool(m.group("sep")) or text.rstrip("*/ ")[-1:] in "059" or line.h > page.width * 0.035
 
 
+def _looks_like(name: str) -> Tuple[str, ...]:
+    """Etykiety Vision dla świeżego produktu ("Pomidory malinowe" to pomidor, a "Sok jabłkowy" nie jest jabłkiem)."""
+    if classify(name) not in _FRESH:
+        return ()
+    return next((ids for w in re.split(r"[^a-z]+", _norm(name)) for stem, ids in _LOOKS.items() if w.startswith(stem)), ())
+
+
 @dataclass
 class Offer:
     """Opis oferty na stronie, po którym szukamy zdjęcia."""
@@ -192,13 +241,15 @@ class Offer:
     box: Optional[Rect] = None                      # opis z ceną
     pin: Optional[Tuple[float, float]] = None       # pinezka na zdjęciu (Dino)
     raw_text: str = ""
+    price: Optional[float] = None
+    place: Optional[str] = None                     # stały układ sklepu: zdjęcie "inside" (w kafelku), "right" (obok), "above"
     words: List[str] = field(default_factory=list)
 
 
 @dataclass
 class Photo:
     box: str                                        # "x,y,w,h" w ułamkach strony
-    why: str                                        # dowód: "pin", "text", "near"
+    why: str                                        # dowód: "pin", "text", "near", "name", "shared", "tile", "square"
     score: float = 0.0
     gap: float = 0.0                                # odstęp od opisu (w szerokościach strony)
     blob: Optional[Blob] = None
@@ -256,15 +307,21 @@ class PagePhotos:
     NEAR = 0.035 * GRID                             # tyle może dzielić zdjęcie od jego opisu bez innego dowodu
 
     def __init__(self, image, page: OcrPage, offers: Sequence[Offer], mask=instance_mask,
-                 vocabulary: Sequence[str] = ()):
+                 vocabulary: Sequence[str] = (), brands: Sequence[str] = (), read=None, look=None):
+        self.brands = set(brands)                   # słowa zawsze pisane wielką literą (z brands_of)
+        self.look = look                            # zdjęcie -> etykiety Vision (image_labels)
+        self.read = read                            # (x1, y1, x2, y2) w pikselach strony -> linie OCR z powiększenia
         self.vocabulary = set(vocabulary)           # słowa z nazw wszystkich ofert sklepu (z words_of)
         self.image, self.page, self.offers, self.mask = image, page, list(offers), mask
         self.k = GRID / page.width
         self.w, self.h = GRID, max(1, round(page.height * self.k))
         self.small = image.convert("RGB").resize((self.w, self.h))
+        self._seen: Dict[Tuple[int, int, int, int], List[Blob]] = {}
         self._labels()
         self.blobs = self._segment((0, 0, self.w, self.h))
         self._look_closer()
+        self._labels_of: Dict[int, Tuple[Blob, Dict[str, float]]] = {}
+        self.missing: Dict[str, str] = {}           # {klucz oferty: dlaczego bez zdjęcia}
         self.photos = self._find()                   # {klucz oferty: Photo}; oferty bez pewnego zdjęcia są pominięte
 
     # --- opisy ---
@@ -286,13 +343,26 @@ class PagePhotos:
             if _is_price(l, self.page):
                 r = _tag(self.small, r)
                 self.cut.append(r)
-                self.prices.append((r, owners[0].key if owners else None))
+                self.prices.append((r, owners[0].key if owners else self._priced(l)))
+            elif _DEAL_RE.match(l.text) and l.h > 0.025 * self.page.width and not any(
+                    o.box and _gap(o.box, r) < 0.08 * GRID for o in self.offers):
+                r = _tag(self.small, r)
+                self.cut.append(r)
+                self.prices.append((r, None))        # "2+1", "-50%": oferta bez ceny, której nie ma na liście
             elif l.cy < 0.065 * self.page.height:   # nagłówek strony
                 self.cut.append((r[0] - 2, r[1] - 3, r[2] + 2, r[3] + 3))
             elif _LABEL_RE.search(_norm(l.text)) or id(l) in named:
                 self.cut.append((r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1))
             else:
                 self.pack.append(l)
+
+    def _priced(self, l: OcrLine) -> Optional[str]:
+        """Metka poza opisami należy do najbliższej oferty z dokładnie tą ceną."""
+        value = re.sub(r"\D", "", re.split(r"/", l.text)[0])
+        r = self._rect(l)
+        near = sorted((_gap(o.box, r), o.key) for o in self.offers
+                      if o.box and o.price and f"{o.price:.2f}".replace(".", "") == value)
+        return near[0][1] if near and near[0][0] < 0.12 * GRID else None
 
     def _badges(self) -> None:
         """Plakietki wokół napisów ("SUPERCENA", "Twoje niskie ceny"): całe kolorowe pole, a nie same litery."""
@@ -335,24 +405,32 @@ class PagePhotos:
 
     def _segment(self, window: Rect) -> List[Blob]:
         """Przedmioty w oknie strony, bez opisów i metek."""
-        from PIL import Image, ImageDraw, ImageFilter
-
         x1, y1, x2, y2 = int(max(0, window[0])), int(max(0, window[1])), int(min(self.w, window[2])), int(min(self.h, window[3]))
         if x2 - x1 < 8 or y2 - y1 < 8:
             return []
+        if (x1, y1, x2, y2) not in self._seen:
+            self._seen[x1, y1, x2, y2] = self._segment_new(x1, y1, x2, y2)
+        return list(self._seen[x1, y1, x2, y2])
+
+    def _segment_new(self, x1: int, y1: int, x2: int, y2: int) -> List[Blob]:
+        from PIL import Image, ImageDraw, ImageFilter
+
         f = self.image.width / self.w
         crop = self.image.crop((round(x1 * f), round(y1 * f), round(x2 * f), round(y2 * f)))
         crop.thumbnail((1024, 1024))
         found = self.mask(crop)
         if found is None:
             return []
-        full = Image.new("L", (self.w, self.h))
-        full.paste(found.resize((x2 - x1, y2 - y1), Image.Resampling.NEAREST), (x1, y1))
-        draw = ImageDraw.Draw(full)
+        part = Image.new("L", (x2 - x1 + 4, y2 - y1 + 4))      # z marginesem, bo filtry gubią brzegi
+        part.paste(found.resize((x2 - x1, y2 - y1), Image.Resampling.NEAREST), (2, 2))
+        draw = ImageDraw.Draw(part)
+        dx, dy = x1 - 2, y1 - 2
         for r in self.cut:
-            draw.rectangle((int(r[0]), int(r[1]), int(r[2]), int(r[3])), fill=0)
-        full = full.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
-        return blobs_in(full, self.MIN_AREA * self.w * self.h)
+            if r[0] < x2 and r[2] > x1 and r[1] < y2 and r[3] > y1:
+                draw.rectangle((int(r[0]) - dx, int(r[1]) - dy, int(r[2]) - dx, int(r[3]) - dy), fill=0)
+        part = part.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+        return [Blob([(y + dy, a + dx, b + dx) for y, a, b in p.runs])
+                for p in blobs_in(part, self.MIN_AREA * self.w * self.h)]
 
     def _look_closer(self) -> None:
         """Vision na całej stronie gubi drobne przedmioty, więc oglądamy też jej zachodzące na siebie części."""
@@ -364,10 +442,8 @@ class PagePhotos:
 
     def _add(self, found: List[Blob], window: Rect) -> None:
         for b in found:
-            cut_off = (b.box[0] <= window[0] + 1 and window[0] > 0 or b.box[1] <= window[1] + 1 and window[1] > 0
-                       or b.box[2] >= window[2] - 1 and window[2] < self.w or b.box[3] >= window[3] - 1 and window[3] < self.h)
             known = sum(c.covered((a, y, e, y + 1)) for y, a, e in b.runs for c in self.blobs)
-            if not cut_off and known < 0.15 * b.area:
+            if not self._cut_off(b, window) and known < 0.15 * b.area:
                 self.blobs.append(b)
 
     def clutter(self, b: Blob) -> float:
@@ -422,7 +498,21 @@ class PagePhotos:
 
     def _weight(self, o: Offer, b: Blob) -> float:
         """Siła dowodu: słowo z kilku opakowań ("chipsy") znaczy mniej niż z jednego."""
-        return sum(1 / max(1, sum(w in self.proof(o, c) for c in self.blobs)) for w in self.proof(o, b))
+        return sum(1 / max(1, sum(w in self.proof(o, c) for c in self.blobs)) for w in self.proof(o, b)) + self._seems(o, b)
+
+    def _seems(self, o: Offer, b: Blob) -> int:
+        """Świeży produkt poznany na zdjęciu (1) albo inny niż w nazwie (-1); 0, gdy nic nie wiadomo."""
+        ids = _looks_like(o.name) if self.look else ()
+        if not ids:
+            return 0
+        if id(b) not in self._labels_of:
+            picture = self.cutout(b)
+            self._labels_of[id(b)] = (b, self.look(picture) if picture else {})
+        seen = self._labels_of[id(b)][1]
+        mine, other = max(seen.get(i, 0) for i in ids), max((v for i, v in seen.items() if i in _PLANTS - set(ids)), default=0)
+        if mine >= 0.15 and mine >= other:
+            return 1
+        return -1 if other >= 0.3 and mine < 0.5 * other else 0
 
     def _anchors(self) -> None:
         """Miejsca, przy których stoją zdjęcia: opis z ceną każdej oferty i ceny bez odczytanej oferty."""
@@ -440,6 +530,7 @@ class PagePhotos:
         self._orphans()
         self.own = {o.key: self._own_words(o) for o in self.offers}
         self._words: Dict[int, Tuple[Blob, List[str]]] = {}
+        self._tiles: Dict[int, Tuple[Blob, Optional[str]]] = {}
 
     def _orphans(self) -> None:
         """Drobny druk ("24,90 zł/kg") z dala od znanych opisów: produkt, którego oferty nie odczytano, też ma zdjęcie."""
@@ -484,11 +575,40 @@ class PagePhotos:
         px, py = 0.04 * (x2 - x1) + 3, 0.04 * (y2 - y1) + 3
         parts = [p for p in self._segment((x1 - px, y1 - py, x2 + px, y2 + py))
                  if sum(b.covered((a, y, e, y + 1)) for y, a, e in p.runs) > 0.6 * p.area]
+        if len(parts) < 2 and depth == 0:
+            parts = self._parts(b)
         if len(parts) < 2:
             parts = self._cut_necks(b)
         if len(parts) < 2:
             return [b]
         return [q for p in parts for q in self._split(p, depth + 1)]
+
+    def _parts(self, b: Blob) -> List[Blob]:
+        """Z bliska Vision rozdziela produkty, które na całej stronie były jednym przedmiotem."""
+        x1, y1, x2, y2 = b.box
+        out: List[Blob] = []
+        for share in (0.62, 0.45):
+            w, h = max(share * (x2 - x1), 0.2 * GRID), max(share * (y2 - y1), 0.2 * GRID)
+            nx, ny = max(1, round((x2 - x1) / w * 2) - 1), max(1, round((y2 - y1) / h * 2) - 1)
+            for i in range(nx):
+                for j in range(ny):
+                    x = x1 - 4 + (x2 - x1 + 8 - w) * (i / (nx - 1) if nx > 1 else 0.5)
+                    y = y1 - 4 + (y2 - y1 + 8 - h) * (j / (ny - 1) if ny > 1 else 0.5)
+                    window = (x, y, x + w, y + h)
+                    for p in self._segment(window):
+                        if self._cut_off(p, window) or p.area > 0.75 * b.area:
+                            continue
+                        rows = [(a, y0, e, y0 + 1) for y0, a, e in p.runs]
+                        if sum(map(b.covered, rows)) > 0.6 * p.area and sum(c.covered(q) for q in rows for c in out) < 0.15 * p.area:
+                            out.append(p)
+            if len(out) >= 2:
+                break
+        return out
+
+    def _cut_off(self, b: Blob, window: Rect) -> bool:
+        """Przedmiot dochodzi do brzegu okna, więc może być ucięty (brzeg strony się nie liczy)."""
+        return (b.box[0] <= window[0] + 1 and window[0] > 0 or b.box[1] <= window[1] + 1 and window[1] > 0
+                or b.box[2] >= window[2] - 1 and window[2] < self.w or b.box[3] >= window[3] - 1 and window[3] < self.h)
 
     def _cut_necks(self, b: Blob) -> List[Blob]:
         """Rozrywa przedmioty stykające się wąskim przesmykiem."""
@@ -500,9 +620,9 @@ class PagePhotos:
         for y, a, e in b.runs:
             draw.line((a - x1 + 1, y - y1 + 1, e - x1, y - y1 + 1), fill=1)
         thin = whole
-        for step in range(1, 9):
+        for step in range(1, 25):
             thin = thin.filter(ImageFilter.MinFilter(3))
-            parts = blobs_in(thin, 0.12 * b.area)
+            parts = blobs_in(thin, max(20, (0.12 if step < 9 else 0.05) * b.area))
             if len(parts) >= 2:
                 break
         else:
@@ -542,6 +662,12 @@ class PagePhotos:
 
         f = self.image.width / self.w
         x1, y1, x2, y2 = b.box
+        if b.whole:
+            crop = self.image.crop((round(x1 * f), round(y1 * f), round(x2 * f), round(y2 * f))).convert("RGB")
+            crop.thumbnail((size - 8, size - 8))
+            out = Image.new("RGB", (size, size), "white")
+            out.paste(crop, ((size - crop.width) // 2, (size - crop.height) // 2))
+            return out
         px, py = 0.05 * (x2 - x1) + 2, 0.05 * (y2 - y1) + 2
         x1, y1, x2, y2 = int(max(0, x1 - px)), int(max(0, y1 - py)), int(min(self.w, x2 + px)), int(min(self.h, y2 + py))
         rough = Image.new("L", (x2 - x1, y2 - y1))
@@ -582,9 +708,255 @@ class PagePhotos:
         self._anchors()
         self.group = self._groups()
         self._add_missing()
-        self.blobs = [q for b in self.blobs for p in self._split(b) for q in self._unpack(p) if self._is_photo(q)]
+        self.coarse = list(self.blobs)
+        self.blobs = self._products(self.blobs)
+        found = len(self.blobs)
+        self._add_missing()                          # zlepek albo tło odpadły: może z bliska widać sam produkt
+        self.blobs[found:] = self._products(self.blobs[found:])
         self._merge_variants()
-        return self._assign()
+        photos = self._assign()
+        if self._read_packs(photos):
+            self.missing = {}
+            self._words, self._tiles = {}, {}
+            first, photos = photos, self._assign()
+            used, left = {id(p.blob) for p in photos.values()}, {id(b) for b in self.blobs}
+            for k, p in first.items():              # dokładniejszy odczyt ma dodawać zdjęcia, a nie zabierać pewne
+                mine = [o for o in self.offers if o.key == k]
+                if k not in photos and id(p.blob) in left - used and (p.why != "near" or not self._other_product(mine, p.blob)):
+                    photos[k] = p
+                    self.missing.pop(k, None)
+        self._share(photos)
+        self._by_name(photos)
+        for o in self.offers:
+            if o.key not in photos and o.box and o.place in ("inside", "right") and not o.pin:
+                photo = self._in_tile(o, photos)
+                if photo:
+                    for p in self.offers:           # dwa smaki z jednego opisu
+                        if self.group[p.key] == self.group[o.key]:
+                            photos[p.key] = photo
+                            self.missing.pop(p.key, None)
+        if not self._right_page():
+            return {k: p for k, p in photos.items() if p.why != "pin"}
+        for o in self.offers:
+            if o.pin and o.key not in photos:
+                photo = self._at_pin(o, o.pin, [p.pin for p in self.offers if p.pin and self.group[p.key] != self.group[o.key]])
+                if photo:
+                    photos[o.key] = photo
+                    self.missing.pop(o.key, None)
+        return photos
+
+    def _read_packs(self, photos: Dict[str, Photo]) -> bool:
+        """Nazwy na opakowaniach w pobliżu ofert bez zdjęcia czytamy jeszcze raz z powiększenia."""
+        if self.read is None:
+            return False
+        lost = [o for o in self.offers if o.key not in photos and not o.pin]
+        unsure = {id(p.blob) for p in photos.values() if p.why == "near"}
+        before, tags = len(self.pack), []
+        for b in self.blobs:
+            if id(b) in unsure or any(self.gap(o.key, b) < self.FAR * GRID for o in lost):
+                x1, y1, x2, y2 = (round(v / self.k) for v in b.box)
+                lines = [l for l in self.read((max(0, x1), max(0, y1), min(self.page.width, x2), min(self.page.height, y2)))
+                         if not any(_center_in(l, c, self.k) for c in self.cut)]
+                if self._printed(b, lines):
+                    tags.append(b)
+                self.pack += [l for l in lines if not _is_price(l, self.page) and not _LABEL_RE.search(_norm(l.text))]
+        self.blobs = [b for b in self.blobs if not any(b is t for t in tags)]
+        return len(self.pack) > before or bool(tags)
+
+    def _share(self, photos: Dict[str, Photo]) -> None:
+        """Sklejone zdjęcie kilku produktów jednej marki, otoczone ich opisami: dobre dla każdego z nich."""
+        taken = {id(p.blob) for p in photos.values()}
+        for b in self.blobs:
+            if id(b) in taken:
+                continue
+            near = [k for k in self.anchors if self.gap(k, b) <= 0.035 * GRID]
+            mine = [o for o in self.offers if o.key in near and o.key not in photos and not o.pin]
+            if len(mine) < 2 or any(k.startswith("?") for k in near) or len(near) > len(mine):
+                continue
+            seen = set(self.words_on(b))
+            if not all(any(_same_word(w, x) for w in o.words if not self.brands or w in self.brands for x in seen) for o in mine):
+                continue
+            if any(self.proof(p, b) for p in self.offers) and not all(self.proof(o, b) for o in mine):
+                mine = [o for o in mine if self.proof(o, b)]      # widać nazwy produktów, a tego jednego nie
+            photo = self._photo(b, "shared", 0.0)
+            if photo:
+                for o in mine:
+                    photos[o.key] = photo
+                    self.missing.pop(o.key, None)
+
+    def _by_name(self, photos: Dict[str, Photo]) -> None:
+        """Nazwa oferty na opakowaniu ("OREO"), którego Vision nie oddzielił od reszty strony, działa jak pinezka."""
+        spots: Dict[str, Tuple[float, float]] = {}
+        for o in self.offers:
+            if o.key in photos or o.pin or o.key not in self.anchors:
+                continue
+            if len(o.words) == 1 and noun_kind(o.words[0]):
+                continue                             # "Kawa": takie słowo jest też w nagłówkach
+            words = [w for w in self.own[o.key] if len(w) >= 4]
+            lines = [l for l in self.pack if any(_same_word(w, t) for w in words for t in _tokens(l.text)) and not self._paragraph(l)]
+            near = sorted((min(_gap(self._rect(l), r) for r in self.anchors[o.key]), l.cx * self.k, l.cy * self.k) for l in lines)
+            if near and near[0][0] < 0.25 * GRID:
+                spots[o.key] = near[0][1:]
+        for o in self.offers:
+            if o.key not in spots:
+                continue
+            used = [p.blob for k, p in photos.items() if self.group[k] != self.group[o.key]]
+            if any(b.has(*spots[o.key]) for b in used):
+                continue
+            others = [v for k, v in spots.items() if self.group[k] != self.group[o.key]]
+            others += [((b.box[0] + b.box[2]) / 2, (b.box[1] + b.box[3]) / 2) for b in used]
+            photo = self._at_pin(o, spots[o.key], others)
+            if photo and photo.why == "square" and not self._clean(photo.blob, spots[o.key]):
+                continue
+            if photo and not any(b.covered(photo.blob.box) > 0.15 * b.area for b in used):
+                photo.why = "name"
+                photos[o.key] = photo
+                self.missing.pop(o.key, None)
+
+    def _paragraph(self, l: OcrLine) -> bool:
+        """Napis z opisu, a nie z opakowania: nad nim albo pod nim stoją linie wyrównane do tego samego brzegu."""
+        def beside(m: OcrLine) -> bool:
+            return (m is not l and 0.6 < m.h / max(1, l.h) < 1.6 and abs(m.cy - l.cy) < 3.2 * l.h
+                    and min(abs(m.x - l.x), abs(m.x2 - l.x2)) < 0.006 * self.page.width)
+        return sum(map(beside, self.page.lines)) >= 2
+
+    def _clean(self, b: Blob, spot: Tuple[float, float]) -> bool:
+        """Prostokąt strony nadaje się na miniaturkę: nazwa nie przy brzegu, nie pasek, bez cen i opisów."""
+        x1, y1, x2, y2 = b.box
+        w, h = x2 - x1, y2 - y1
+        if min(w, h) < 0.13 * GRID or max(w, h) > 2.2 * min(w, h) or not (
+                0.1 < (spot[0] - x1) / w < 0.9 and 0.1 < (spot[1] - y1) / h < 0.9):
+            return False
+        lines = self.read(tuple(round(v / self.k) for v in b.box)) if self.read else []
+        return not self._printed(b, lines) and not any(_is_price(l, self.page) for l in lines) and sum(map(self._paragraph, (
+            l for l in self.page.lines if _center_in(l, b.box, self.k)))) < 3
+
+    def _area(self, o: Offer) -> Rect:
+        """Miejsce na zdjęcie wewnątrz kafelka: opis razem z ceną albo pole na prawo od opisu."""
+        x1, y1, x2, y2 = o.box
+        if o.place == "inside":
+            return o.box
+        right = min([p.box[0] for p in self.offers if p.box and p.box[0] >= x2 - 2 and p.box[1] < y2 and y1 < p.box[3]]
+                    + [r[0] for r, key in self.prices if key is None and r[0] >= x2 + 0.05 * GRID and r[1] < y2 and y1 < r[3]]
+                    + [self.w, x2 + 0.3 * GRID])
+        return (x2, max(0, y1 - 0.06 * GRID), right - 2, min(self.h, y2 + 0.04 * GRID))
+
+    def _in_tile(self, o: Offer, photos: Dict[str, Photo]) -> Optional[Photo]:
+        """Vision nie widzi przedmiotu, ale w kafelku oferty jest pole bez napisów z czymś kolorowym."""
+        used = [p.blob for p in photos.values()]
+        cuts = [c for c in self.cut] + [self._rect(l) for l in self.page.lines if _LABEL_RE.search(_norm(l.text))]
+        r = _free_rect(self._area(o), cuts)
+        if r is None or min(r[2] - r[0], r[3] - r[1]) < 0.09 * GRID or any(b.covered(r) > 0.1 * b.area for b in used):
+            return None
+        r = self._content(r)
+        if r is None:
+            return None
+        b = Blob([(row, int(r[0]), int(r[2])) for row in range(int(r[1]), int(r[3]))])
+        b.whole = True
+        lines = self.read(tuple(round(v / self.k) for v in r)) if self.read else []
+        if self._printed(b, lines) or not self._sharp(r):
+            return None
+        self.pack += lines
+        if self._foreign([o], b, self._weight(o, b)) or self._other_product([o], b):
+            return None
+        inside = [c for c in self._segment((r[0] - 3, r[1] - 3, r[2] + 3, r[3] + 3))
+                  if c.area > 0.4 * b.area and self._is_photo(c)]
+        return self._photo(max(inside, key=lambda c: c.area, default=b), "tile", 0.0)
+
+    def _printed(self, b: Blob, lines: List[OcrLine]) -> bool:
+        """Metka z ceną albo kupon, których nie odczytał OCR całej strony."""
+        height = b.box[3] - b.box[1]
+        if any(l.h * self.k > 0.5 * height and re.match(r"\s*\d", l.text)
+               or re.match(r"\s*/\s?(kg|szt|opak|100)", l.text) for l in lines):
+            return True
+        if any(l.h * self.k > 0.1 * height and _DEAL_RE.fullmatch(l.text) for l in lines):
+            return True                             # "2+1" na zdjęciu: metka oferty, której nie ma na liście
+        return any(l.h * self.k > 0.25 * height and (_is_price(l, self.page) or re.match(r"\d{2,4}\b", l.text))
+                   or l.h * self.k > 0.12 * height and _COUPON_RE.search(_norm(l.text)) for l in lines)
+
+    def _sharp(self, r: Rect) -> bool:
+        """Zdjęcie ma krawędzie; rozmyte tło strony nie."""
+        from PIL import ImageFilter, ImageStat
+
+        edges = self.small.crop(tuple(map(int, r))).convert("L").filter(ImageFilter.FIND_EDGES)
+        return ImageStat.Stat(edges).mean[0] > 12
+
+    def _content(self, r: Rect, share: float = 0.3) -> Optional[Rect]:
+        """Prostokąt bez jednolitych brzegów; None, gdy nic w nim nie ma."""
+        from PIL import Image, ImageChops
+
+        crop = self.small.crop(tuple(map(int, r)))
+        colours = crop.quantize(8).convert("RGB").getcolors(65536)
+        ground = max(colours)[1]
+        diff = ImageChops.difference(crop, Image.new("RGB", crop.size, ground)).convert("L").point(lambda v: 255 if v > 28 else 0)
+        box = diff.getbbox()
+        if box is None or diff.histogram()[255] < share * crop.width * crop.height or (
+                min(box[2] - box[0], box[3] - box[1]) < 0.08 * GRID):
+            return None
+        return (int(r[0]) + box[0], int(r[1]) + box[1], int(r[0]) + box[2], int(r[1]) + box[3])
+
+    def _products(self, blobs: List[Blob]) -> List[Blob]:
+        return [q for b in blobs for p in self._split(b) for q in self._unpack(p) if self._is_photo(q)]
+
+    # --- pinezki ---
+
+    def _right_page(self) -> bool:
+        """Czy oferty z pinezkami są na tej stronie: Dino podaje czasem pod dwoma numerami ten sam obraz."""
+        pinned = [o for o in self.offers if o.pin]
+        if any(o.box for o in pinned) or not self.prices:
+            return True
+        words = [w for l in self.page.lines for w in _tokens(l.text)]
+        digits = {re.sub(r"\D", "", l.text) for l in self.page.lines}
+        seen = [o for o in pinned if any(_same_word(w, x) for w in o.words for x in words)
+                or o.price and f"{o.price:.2f}".replace(".", "") in digits]
+        return 2 * len(seen) > len(pinned)
+
+    def _at_pin(self, o: Offer, point: Tuple[float, float], others: List[Tuple[float, float]]) -> Optional[Photo]:
+        """Pinezka stoi na produkcie, więc wiadomo, gdzie jest: szukamy go z coraz dalszych okien, a gdy Vision go nie
+        oddzieli od sąsiadów, zostaje kwadrat strony wokół pinezki, bez cudzych pinezek i metek."""
+        x, y = point
+        good = [b for b in self.coarse if b.has(x, y) and not any(b.has(*p) for p in others) and self._is_photo(b)
+                and not self._foreign([o], b, self._weight(o, b))]
+        best = max(good, key=lambda b: b.area, default=None)
+        for m in (0.13, 0.18, 0.24, 0.31, 0.4):
+            size = best.area if best else 0
+            window = (x - m * GRID, y - m * GRID, x + m * GRID, y + m * GRID)
+            for b in self._segment(window):
+                if (b.has(x, y) and not self._cut_off(b, window) and not any(b.has(*p) for p in others)
+                        and self._is_photo(b) and not self._foreign([o], b, self._weight(o, b))):
+                    best = b if best is None or b.area > best.area else best
+            if size and best.area < 1.1 * size:
+                break                                # z dalszego okna produkt już nie rośnie
+        if best:
+            return self._photo(best, "pin", 0.0)
+        r = self._square(x, y, others)
+        if r is None:
+            return None
+        r = self._content(r, 0.12) or r
+        b = Blob([(row, int(r[0]), int(r[2])) for row in range(int(r[1]), int(r[3]))])
+        photo = self._photo(b, "square", 0.0)
+        b.whole = True
+        return photo if photo and self._is_photo(b) else None
+
+    def _square(self, x: float, y: float, others: List[Tuple[float, float]]) -> Optional[Rect]:
+        """Największy prostokąt wokół punktu bez metek i opisów, do połowy drogi do cudzych pinezek."""
+        limit = [max(0.0, x - 0.27 * GRID), max(0.0, y - 0.27 * GRID), min(self.w, x + 0.27 * GRID), min(self.h, y + 0.27 * GRID)]
+        for px, py in others:
+            i = (0 if px < x else 2) if abs(px - x) >= abs(py - y) else (1 if py < y else 3)
+            half = (px + x) / 2 if i in (0, 2) else (py + y) / 2
+            limit[i] = max(limit[i], half) if i < 2 else min(limit[i], half)
+        r, open_sides = [x - 2, y - 2, x + 2, y + 2], {0, 1, 2, 3}
+        while open_sides:
+            for i in sorted(open_sides):
+                new = list(r)
+                new[i] += -1 if i < 2 else 1
+                if (new[i] < limit[i] if i < 2 else new[i] > limit[i]) or any(
+                        c[0] < new[2] and new[0] < c[2] and c[1] < new[3] and new[1] < c[3] for c in self.cut):
+                    open_sides.discard(i)
+                else:
+                    r = new
+        side = min(r[2] - r[0], r[3] - r[1])
+        return tuple(r) if side >= 0.1 * GRID else None
 
     def _merge_variants(self) -> None:
         """Dwa smaki tego samego produktu na jednym wspólnym zdjęciu: zdjęcie jest dobre dla obu."""
@@ -608,9 +980,11 @@ class PagePhotos:
             box = (min(r[0] for r in places), min(r[1] for r in places), max(r[2] for r in places), max(r[3] for r in places))
             if any(b.has(*o.pin) if o.pin else self.gap(o.key, b) <= self.NEAR for b in self.blobs):
                 continue
-            m = 0.26 * GRID
-            window = (box[0] - m, box[1] - m, box[2] + m, box[3] + m)
-            self._add(self._segment(window), window)
+            for m in (0.26 * GRID, 0.17 * GRID, 0.36 * GRID):
+                window, before = (box[0] - m, box[1] - m, box[2] + m, box[3] + m), len(self.blobs)
+                self._add(self._segment(window), window)
+                if len(self.blobs) > before:
+                    break
 
     def _photo(self, b: Blob, why: str, score: float) -> Optional[Photo]:
         x1, y1, x2, y2 = b.box
@@ -632,9 +1006,38 @@ class PagePhotos:
             away = min(b.distance((*p, *p)) for p in pins) / GRID
             return -0.5 if away == 0 else away * 3
         gap = min([self.gap(o.key, b) for o in members] or [self.gap(key, b)]) / GRID
+        if b.area < 0.3 * self._usual:
+            gap += 0.02                             # obok zdjęcia produktu stoi kieliszek albo ozdoba
+        owner = self._tile_of(b)
+        if owner:
+            gap += -0.07 if owner == key else 0.03
+        elif any(o.place == "above" for o in members):
+            if all((b.box[1] + b.box[3]) / 2 > o.box[3] for o in members if o.box):
+                gap += 0.08
+        elif any(o.place == "right" for o in members):
+            ok = any(b.covered(self._area(o)) > 0.6 * b.area for o in members)
+            gap = gap - 0.04 if ok else gap + 0.05
         if self._at_edge(b):
             gap += 0.03                             # ucięte brzegiem strony są zwykle ozdoby
         return gap - 0.1 * min(2.0, max((self._weight(o, b) for o in members), default=0))
+
+    def _tile_of(self, b: Blob) -> Optional[str]:
+        """Oferta, której kafelek (opis razem z ceną) obejmuje to zdjęcie i żadne inne."""
+        if id(b) not in self._tiles:
+            inside = {}
+            for o in self.offers:
+                if o.box and not o.pin and b.covered(o.box) > 0.5 * b.area:
+                    inside[self.group[o.key]] = o
+            owner = None
+            if len(inside) == 1:
+                key, o = next(iter(inside.items()))
+                alone = not any(c is not b and c.covered(o.box) > 0.5 * c.area for c in self.blobs)
+                prices = [k for r, k in self.prices if o.box[0] <= (r[0] + r[2]) / 2 <= o.box[2]
+                          and o.box[1] <= (r[1] + r[3]) / 2 <= o.box[3]]
+                if alone and prices and len(set(prices)) == 1:
+                    owner = key
+            self._tiles[id(b)] = (b, owner)
+        return self._tiles[id(b)][1]
 
     def _at_edge(self, b: Blob) -> bool:
         return b.box[0] <= 1 or b.box[1] <= 1 or b.box[2] >= self.w - 1 or b.box[3] >= self.h - 1
@@ -655,44 +1058,88 @@ class PagePhotos:
         keys = list(dict.fromkeys([self.group[o.key] for o in self.offers] + [k for k in self.anchors if k.startswith("?")]))
         members = {k: [o for o in self.offers if self.group[o.key] == k] for k in keys}
         if not self.blobs:
+            self._skip(self.offers, "brak przedmiotu")
             return {}
+        self._usual = sorted(b.area for b in self.blobs)[len(self.blobs) // 2]
         costs = [[self._cost(members[k], k, b) for b in self.blobs] for k in keys]
         best, chosen = _match(costs, self.ALONE)
         out = {}
         for i, k in enumerate(keys):
             j = chosen[i]
-            if j is None or not members[k]:
+            if not members[k]:
+                continue
+            if j is None:
+                self._skip(members[k], "brak przedmiotu" if min(costs[i]) > self.ALONE else "przedmiot innej oferty")
                 continue
             b, cost = self.blobs[j], costs[i][j]
             weight = max(self._weight(o, b) for o in members[k])
+            if weight < 0:
+                self._skip(members[k], "inny produkt na zdjęciu")
+                continue
             pinned = any(o.pin for o in members[k])
             gap = 0 if pinned else min(self.gap(o.key, b) for o in members[k]) / GRID
-            if gap > (0.16 if weight > 1 else self.FAR) or self._foreign(members[k], b, weight):
+            if gap > (0.16 if weight > 1 else self.FAR):
+                self._skip(members[k], "za daleko")
+                continue
+            if self._foreign(members[k], b, weight):
+                self._skip(members[k], "nazwa innej oferty na zdjęciu")
                 continue
             margin = min((_match(_forced(costs, n, j), self.ALONE)[0] - best for n in range(len(keys))
                           if n != i and costs[n][j] < cost + self.ALONE + self.MARGIN + 0.5), default=1.0)
             if margin < (self.MARGIN if pinned or weight else self.MARGIN_NEAR):
+                self._skip(members[k], "niejednoznaczne")
                 continue
-            if not pinned and not weight and (self._at_edge(b) or self._tiny(b) or self._other_product(members[k], b)):
-                continue
-            if self._crowded(keys, chosen, i, j):
+            if not pinned and not weight:
+                doubt = ("brzeg strony" if self._at_edge(b) else "za małe" if self._tiny(b) or b.area < 0.25 * self._usual
+                         else self._other_product(members[k], b) or self._between(members[k], j, chosen, costs[i]))
+                if doubt:
+                    self._skip(members[k], doubt)
+                    continue
+            if not pinned and self._crowded(keys, chosen, i, j):
+                self._skip(members[k], "kilka cen przy zdjęciu")
                 continue
             photo = self._photo(b, "pin" if pinned else "text" if weight else "near", margin)
             if photo:
                 photo.gap = gap
                 out.update({o.key: photo for o in members[k]})
+            else:
+                self._skip(members[k], "tło strony")
         return out
 
-    def _other_product(self, mine: List[Offer], b: Blob) -> bool:
+    def _skip(self, members: List[Offer], reason: str) -> None:
+        self.missing.update({o.key: reason for o in members})
+
+    def _other_product(self, mine: List[Offer], b: Blob) -> Optional[str]:
         """Na opakowaniu są słowa z nazw innych ofert sklepu ("Lays"), a z tej ("Ciastka Hit") żadnego."""
         self.proof(mine[0], b)
         seen = set(self._words[id(b)][1])
-        if any(classify(o.name) in _PACKED for o in mine) and not any(
+        printed = {w for w in seen if len(w) >= 4}
+        packed = any(classify(o.name) in _PACKED and not _BAKED_RE.search(_norm(o.name)) for o in mine)
+        if packed and self._tile_of(b) is None and not any(
                 re.search(r"[^\W\d_]{3}", l.text) and b.has(l.cx * self.k, l.cy * self.k) for l in self.pack):
-            return True                              # piwo bez żadnego napisu to szyszka z tła, a nie butelka
+            return "opakowanie bez napisu"           # piwo bez żadnego napisu to szyszka z tła, a nie butelka
         if any(_same_word(w, s) for o in mine for w in o.words for s in seen):
-            return False
-        return any(len(w) >= 4 and w in self.vocabulary for w in seen)
+            return None
+        kinds = {classify(o.name) for o in mine}
+        return "inna marka" if any(w in self.vocabulary and (
+            not self.brands or w in self.brands or noun_kind(w) and noun_kind(w) not in kinds) for w in printed) else None
+
+    def _between(self, mine: List[Offer], j: int, chosen: List[Optional[int]], costs: List[float]) -> Optional[str]:
+        """Opis stoi między dwoma zdjęciami w podobnym odstępie, a drugiego nie wziął żaden inny opis."""
+        if mine[0].place in ("inside", "right") or not mine[0].box:
+            return None
+        x, y = (mine[0].box[0] + mine[0].box[2]) / 2, (mine[0].box[1] + mine[0].box[3]) / 2
+
+        def side(b: Blob) -> Tuple[float, float]:
+            return (b.box[0] + b.box[2]) / 2 - x, (b.box[1] + b.box[3]) / 2 - y
+        ax, ay = side(self.blobs[j])
+        for n, c in enumerate(self.blobs):
+            if n in chosen or c.area < 0.3 * self.blobs[j].area or costs[n] > costs[j] + 0.02:
+                continue
+            bx, by = side(c)
+            if ax * bx + ay * by < 0:
+                return "między dwoma zdjęciami"
+        return None
 
     def _crowded(self, keys: List[str], chosen: List[Optional[int]], mine: int, blob: int) -> bool:
         """Do zdjęcia przylega też cudza cena, która nie ma bliższego zdjęcia: to kilka sklejonych produktów."""
@@ -716,6 +1163,35 @@ class PagePhotos:
             if p not in mine and other and self._weight(p, b) >= max(weight, 0.5):
                 return True
         return False
+
+
+def _free_rect(area: Rect, cuts: Sequence[Rect], step: int = 4) -> Optional[Rect]:
+    """Największy prostokąt w polu, którego nie dotyka żaden napis (na kratce co `step`)."""
+    x0, y0 = area[0], area[1]
+    nx, ny = int((area[2] - x0) / step), int((area[3] - y0) / step)
+    if nx < 1 or ny < 1:
+        return None
+    free = [[True] * nx for _ in range(ny)]
+    for c in cuts:
+        for j in range(max(0, int((c[1] - y0) // step)), min(ny, int((c[3] - y0) // step) + 1)):
+            for i in range(max(0, int((c[0] - x0) // step)), min(nx, int((c[2] - x0) // step) + 1)):
+                free[j][i] = False
+    best, high = None, [0] * nx
+    for j in range(ny):
+        high = [h + 1 if ok else 0 for h, ok in zip(high, free[j])]
+        for i in range(nx):
+            low = high[i]
+            for e in range(i, nx):
+                low = min(low, high[e])
+                if not low:
+                    break
+                size = low * (e - i + 1)
+                if best is None or size > best[0]:
+                    best = (size, i, j + 1 - low, e + 1, j + 1)
+    if best is None:
+        return None
+    _, a, b, c, d = best
+    return (x0 + a * step, y0 + b * step, x0 + c * step, y0 + d * step)
 
 
 def _forced(costs: List[List[float]], row: int, col: int) -> List[List[float]]:
@@ -768,3 +1244,18 @@ def _match(costs: List[List[float]], alone: float) -> Tuple[float, List[Optional
 
 def words_of(names: Sequence[str]) -> set:
     return {w for n in names for w in _tokens(n)}
+
+
+def brands_of(names: Sequence[str]) -> set:
+    """Marki: słowa, które w środku nazw są prawie zawsze wielką literą ("Hortex"), a nie małą ("ser")."""
+    big, small = Counter(), Counter()
+    for name in names:
+        if name.isupper():
+            continue
+        for i, w in enumerate(w for w in re.split(r"[^\w'’`]+", name) if len(w) >= 3):
+            for token in _tokens(w)[:1]:
+                if w[0].islower():
+                    small[token] += 1
+                elif i or w.isupper():
+                    big[token] += 1
+    return {w for w, n in big.items() if n > 3 * small[w]}

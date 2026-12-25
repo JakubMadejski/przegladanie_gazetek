@@ -11,8 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from extractor.ocr import ocr_image
-from extractor.product_photo import GRID, VERSION, Offer, PagePhotos, available, words_of
+from extractor.ocr import OcrLine, ocr_image, ocr_region
+from extractor.product_photo import GRID, VERSION, Offer, PagePhotos, available, brands_of, image_labels, words_of
 from models import ProductDeal, StoreName
 from .common import LEAFLETS_DIR, slugify
 
@@ -20,7 +20,9 @@ log = logging.getLogger(__name__)
 
 Pin = Tuple[float, float]
 WORKERS = 4
-# Tu ponad 3% zdjęć było cudzych (Aldi: 1 z 15, kafelki z kilkoma zdjęciami naraz) — zostaje emoji
+# Stały układ strony: w Stokrotce zdjęcie stoi między nazwą a ceną, w Lidlu na prawo od opisu, w Aldi nigdy pod nim
+PLACES = {StoreName.STOKROTKA: "inside", StoreName.LIDL: "right", StoreName.ALDI: "above"}
+# Sklepy, w których za dużo zdjęć byłoby cudzych: zostaje emoji
 SWITCHED_OFF = {StoreName.ALDI}
 
 
@@ -70,7 +72,8 @@ def add_thumbs(deals: List[ProductDeal], known_names: Iterable[str] = ()) -> int
     known_names: nazwy ofert z bazy (także innych sklepów) — po markach widać, że na zdjęciu jest coś innego.
     """
     pages: Dict[Tuple[StoreName, str, int], List[ProductDeal]] = defaultdict(list)
-    vocabulary = words_of([*known_names, *(d.name for d in deals)])
+    names = [*known_names, *(d.name for d in deals)]
+    vocabulary, brands = words_of(names), brands_of(names)
     for d in deals:
         if d.page_number and d.store not in SWITCHED_OFF:
             pages[(d.store, d.leaflet_id, d.page_number)].append(d)
@@ -78,7 +81,7 @@ def add_thumbs(deals: List[ProductDeal], known_names: Iterable[str] = ()) -> int
 
     def work(mine: List[ProductDeal]) -> None:
         try:
-            _page_thumbs(mine, vocabulary)
+            _page_thumbs(mine, vocabulary, brands)
         except Exception as e:                       # miniaturka to ozdoba: bez niej jest emoji
             log.warning("Miniaturki %s, strona %s: %s", mine[0].leaflet_id, mine[0].page_number, e)
             for d in mine:
@@ -100,7 +103,7 @@ def add_thumbs(deals: List[ProductDeal], known_names: Iterable[str] = ()) -> int
     return sum(bool(d.thumb_box) for d in deals)
 
 
-def _page_thumbs(deals: List[ProductDeal], vocabulary: set) -> None:
+def _page_thumbs(deals: List[ProductDeal], vocabulary: set, brands: set) -> None:
     image = page_path(deals[0])
     pins = {d.id: p for d in deals for p in [_pin(d)] if p}
     for d in deals:
@@ -116,13 +119,34 @@ def _page_thumbs(deals: List[ProductDeal], vocabulary: set) -> None:
     key = hashlib.sha1(json.dumps([VERSION, image.name, asked]).encode()).hexdigest()
     boxes = saved.get("boxes", {}) if saved.get("key") == key else None
     if boxes is None or any(d.id in boxes and not thumb_path(d).exists() for d in deals):
-        if not available():
-            return
-        boxes = _find(image, deals, pins, vocabulary)
-        record.parent.mkdir(exist_ok=True)
-        record.write_text(json.dumps({"key": key, "image": image.name, "pins": pins, "boxes": boxes}), encoding="utf-8")
+        if available():
+            boxes = _find(image, deals, pins, vocabulary, brands)
+            record.parent.mkdir(exist_ok=True)
+            record.write_text(json.dumps({"key": key, "image": image.name, "pins": pins, "boxes": boxes}), encoding="utf-8")
+        else:                                        # serwer bez Vision: zostają miniaturki policzone wcześniej na Macu
+            old = saved.get("boxes", {}) if saved.get("image") == image.name else {}
+            boxes = {d.id: old[d.id] for d in deals if d.id in old and thumb_path(d).exists()}
     for d in deals:
         d.thumb_box = boxes.get(d.id)
+
+
+def _read_closer(image: Path, box: Tuple[int, int, int, int], scale: int = 3) -> List[OcrLine]:
+    """Napisy z powiększonego wycinka, we współrzędnych strony; bez nich zostaje pierwszy odczyt."""
+    try:
+        lines = ocr_region(image, box, scale)
+    except Exception as e:
+        log.debug("Miniaturki, odczyt wycinka %s: %s", image.name, e)
+        return []
+    return [OcrLine(x=box[0] + l.x // scale, y=box[1] + l.y // scale, w=l.w // scale, h=l.h // scale, text=l.text, conf=l.conf)
+            for l in lines]
+
+
+def _labels(picture) -> Dict[str, float]:
+    try:
+        return image_labels(picture)
+    except Exception as e:
+        log.debug("Miniaturki, rozpoznawanie: %s", e)
+        return {}
 
 
 def _load(record: Path) -> dict:
@@ -132,7 +156,7 @@ def _load(record: Path) -> dict:
         return {}
 
 
-def _find(image: Path, deals: List[ProductDeal], pins: Dict[str, Pin], vocabulary: set) -> Dict[str, str]:
+def _find(image: Path, deals: List[ProductDeal], pins: Dict[str, Pin], vocabulary: set, brands: set) -> Dict[str, str]:
     from PIL import Image
 
     page = ocr_image(image)
@@ -144,10 +168,12 @@ def _find(image: Path, deals: List[ProductDeal], pins: Dict[str, Pin], vocabular
             x, y, w, h = (float(v) for v in d.source_box.split(","))
             box = (x * GRID, y * height, (x + w) * GRID, (y + h) * height)
         pin = pins.get(d.id)
-        return Offer(d.id, d.name, box, (pin[0] * GRID, pin[1] * height) if pin else None, d.raw_text or "")
+        return Offer(d.id, d.name, box, (pin[0] * GRID, pin[1] * height) if pin else None, d.raw_text or "", d.promo_price,
+                     place=PLACES.get(d.store))
 
     with Image.open(image) as im:
-        photos = PagePhotos(im.convert("RGB"), page, [offer(d) for d in deals], vocabulary=vocabulary)
+        photos = PagePhotos(im.convert("RGB"), page, [offer(d) for d in deals], vocabulary=vocabulary, brands=brands,
+                            read=lambda box: _read_closer(image, box), look=_labels)
     boxes = {}
     for d in deals:
         photo = photos.photos.get(d.id)

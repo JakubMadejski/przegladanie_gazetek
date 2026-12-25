@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 import scrapers.thumbs as thumbs
 from db.database import Database
 from extractor.ocr import OcrLine, OcrPage
-from extractor.product_photo import GRID, Offer, PagePhotos, _match, words_of
+from extractor.product_photo import GRID, Offer, PagePhotos, _free_rect, _looks_like, _match, brands_of, words_of
 from models import Leaflet, ProductDeal, StoreName
 
 W, H = 800, 1200
@@ -101,14 +101,105 @@ class FindPhotosTest(unittest.TestCase):
         self.assertEqual(found["a"].why, "pin")
 
     def test_two_pins_on_one_photo(self):
-        """Dwa smaki tej samej marki mogą dzielić zdjęcie, dwa różne produkty nie."""
+        """Dwa smaki tej samej marki mogą dzielić zdjęcie, dwa różne produkty dostają swoje połowy."""
         product(self.im, 100, 200, 300, 200)
         k = GRID / W
 
         def ask(first, second):
             return [Offer("a", first, None, (150 * k, 300 * k), ""), Offer("b", second, None, (350 * k, 300 * k), "")]
         self.assertEqual(set(self.find(ask("Sok mango Tymbark 1l", "Sok granat Tymbark 1l"))), {"a", "b"})
-        self.assertEqual(self.find(ask("Bateria Grand 20 strzałów", "Bateria Electron 29 strzałów")), {})
+        found = self.find(ask("Bateria Grand 20 strzałów", "Bateria Electron 29 strzałów"))
+        self.assertEqual([found[k].why for k in "ab"], ["square", "square"])       # każdemu jego część strony
+        x, _, w, _ = (float(v) for v in found["a"].box.split(","))
+        self.assertLessEqual(round(x + w, 3), 0.32)
+
+    def near(self, name="Mandarynki", **kw):
+        """Dwa zdjęcia po dwóch stronach opisu, tak samo daleko."""
+        product(self.im, 100, 200, seed=1)
+        product(self.im, 100, 500, seed=2)
+        self.lines = label(name, "4,99", 110, 415)
+        return self.find([offer("a", name, 110, 415)], **kw)
+
+    def test_label_between_two_photos_proves_nothing(self):
+        self.assertEqual(self.near(), {})
+        self.assertEqual(self.page.missing["a"], "między dwoma zdjęciami")
+
+    def test_recognised_fruit_decides(self):
+        """Vision widzi kiwi na dolnym zdjęciu i jabłka na górnym."""
+        seen = [{"kiwi": 0.8, "fruit": 0.8}, {"apple": 0.8, "fruit": 0.8}]
+        by_picture = {}
+
+        def look(picture):
+            return by_picture.setdefault(picture.tobytes(), seen[len(by_picture) % 2])
+        found = self.near("Kiwi", look=look)
+        self.assertEqual(found["a"].why, "text")
+        self.assertEqual(look(self.page.cutout(found["a"].blob)), seen[0])
+
+    def test_other_fruit_is_rejected(self):
+        product(self.im, 100, 200)
+        self.lines = label("Kiwi", "4,99", 110, 405)
+        self.assertEqual(self.find([offer("a", "Kiwi", 110, 405)], look=lambda im: {"apple": 0.9}), {})
+
+    def test_what_a_fresh_product_looks_like(self):
+        self.assertEqual(_looks_like("Pomidory malinowe 1 kg"), ("tomato",))
+        self.assertEqual(_looks_like("Sok jabłkowy 1 l"), ())
+
+    def test_pack_read_again_from_a_closeup(self):
+        """Na całej stronie OCR nie widzi nazwy; z powiększenia wychodzi, że to cudza marka."""
+        product(self.im, 100, 200)
+        self.lines = label("Ciastka Hit", "5,50", 110, 405) + [line("abc", 140, 340, 60, 24)]
+        names = ["Chipsy Lays", "Ciastka Hit"]
+        ask = dict(vocabulary=words_of(names), brands=brands_of(names), read=lambda box: [line("LAYS", 140, 280, 60, 24)])
+        found = self.find([offer("a", "Ciastka Hit", 110, 405)], **ask)
+        self.assertEqual(found, {})
+
+    def test_price_seen_only_in_a_closeup(self):
+        product(self.im, 100, 200)
+        self.lines = label("Mandarynki", "4,99", 110, 405)
+        tag = lambda box: [line("9,99", 110, 220, 140, 120)]
+        self.assertEqual(self.find([offer("a", "Mandarynki", 110, 405)], read=tag), {})
+
+    def test_photo_of_one_brand_between_its_offers_is_shared(self):
+        product(self.im, 100, 200, 300, 200)
+        self.lines = (label("Olej Kujawski lniany", "7,98", 105, 405) + label("Olej Kujawski dyniowy", "9,98", 285, 405)
+                      + [line("KUJAWSKI", 200, 280, 100, 24)])
+        found = self.find([offer("a", "Olej Kujawski lniany", 105, 405), offer("b", "Olej Kujawski dyniowy", 285, 405)])
+        self.assertEqual({k: p.why for k, p in found.items()}, {"a": "shared", "b": "shared"})
+
+    def test_pin_without_an_object_gives_a_part_of_the_page(self):
+        """Vision niczego nie oddziela: zostaje prostokąt wokół pinezki, bez metki i do połowy drogi do drugiej."""
+        product(self.im, 0, 0, W, H)
+        self.lines = [line("4,99", 100, 700, 120, 60)]
+        k = GRID / W
+        ask = [Offer("a", "Mandarynki", (0, 0, 9, 9), (200 * k, 500 * k)), Offer("b", "Cytryny", (9, 0, 18, 9), (500 * k, 500 * k))]
+        found = PagePhotos(self.im, OcrPage(W, H, self.lines), ask, mask=lambda im: None).photos
+        self.assertEqual(found["a"].why, "square")
+        x, y, w, h = (float(v) for v in found["a"].box.split(","))
+        self.assertLessEqual((x + w) * W, 352)
+        self.assertLessEqual((y + h) * H, 700)
+
+    def test_pins_of_another_page_give_nothing(self):
+        """Dino pokazuje czasem pod dwoma numerami tę samą stronę: nazw ani cen z drugiej na niej nie ma."""
+        product(self.im, 100, 200)
+        self.lines = [line("Pierniki", 110, 405), line("4,99", 110, 440, 90, 40)]
+        k = GRID / W
+        ask = [Offer("a", "Lizak laska", None, (180 * k, 300 * k), price=0.49), Offer("b", "Figurka", None, (190 * k, 350 * k), price=13.95)]
+        self.assertEqual(self.find(ask), {})
+
+    def test_photo_on_the_right_when_the_store_always_puts_it_there(self):
+        product(self.im, 100, 200, seed=1)
+        product(self.im, 420, 200, seed=2)
+        self.lines = label("Mandarynki", "4,99", 280, 270)
+        o = offer("a", "Mandarynki", 280, 270)
+        o.place = "right"
+        self.assertAt(self.find([o])["a"], 420, 200)
+
+    def test_largest_rectangle_without_text(self):
+        self.assertEqual(_free_rect((0, 0, 40, 40), [(0, 0, 39, 7)]), (0, 8, 40, 40))
+        self.assertIsNone(_free_rect((0, 0, 40, 40), [(0, 0, 40, 40)]))
+
+    def test_brands_are_always_capitalised(self):
+        self.assertEqual(brands_of(["Ser Hochland gouda", "Hortex ser", "SER TOPIONY"]), {"hochland"})
 
     def test_price_tag_is_not_a_photo(self):
         ImageDraw.Draw(self.im).rectangle((100, 200, 260, 300), fill=(220, 20, 30))
@@ -200,6 +291,20 @@ class AddThumbsTest(unittest.TestCase):
         with self.assertLogs("scrapers.thumbs", "WARNING"):
             self.assertEqual(thumbs.add_thumbs([d]), 0)
         self.assertIsNone(d.thumb_box)
+
+    def test_server_without_vision_keeps_thumbs_made_on_a_mac(self):
+        d = self.deal()
+        thumbs.add_thumbs([d])
+        with mock.patch.object(thumbs, "available", return_value=False), mock.patch.object(thumbs, "VERSION", "nowsza"):
+            again, new = self.deal(), self.deal("dino_1_8", (0.72, 0.25))
+            thumbs.add_thumbs([again, new])
+        self.assertEqual([again.thumb_box, new.thumb_box], [d.thumb_box, None])
+        self.assertTrue(thumbs.thumb_path(again).exists())
+
+    def test_new_version_fills_in_pages_done_before(self):
+        with mock.patch.object(thumbs, "VERSION", "stara"), mock.patch.object(thumbs, "_find", return_value={}):
+            self.assertEqual(thumbs.add_thumbs([self.deal()]), 0)
+        self.assertEqual(thumbs.add_thumbs([self.deal(pin=None)]), 1)       # pinezkę pamięta zapis strony
 
     def test_switched_off_store(self):
         d = self.deal()
