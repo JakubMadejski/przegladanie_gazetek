@@ -94,7 +94,7 @@
     .day.closed:not([aria-pressed="true"]) { background: var(--surface-2); color: var(--ink-3); }
     .day:not([aria-pressed="true"]):hover { border-color: var(--brand); color: var(--brand-ink); }
     .daysel { display: none; }
-    .day-why { margin: -4px 0 10px; }
+    .hint.day-why { margin: -4px 0 8px; }
     .select { appearance: none; -webkit-appearance: none; height: 44px; border: 1px solid var(--field); border-radius: var(--r); padding: 0 34px 0 12px; font-size: 16px; font-weight: 600; text-overflow: ellipsis;
               background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23464c54' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; }
 
@@ -228,6 +228,7 @@
     .it-more h4 { margin: 12px 0 2px; font-size: 13.5px; font-weight: 650; color: var(--ink); }
     .it-more .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .it-side { display: flex; align-items: center; padding-right: 12px; }
+    .it:has(details[open]) > .it-side { align-items: flex-start; padding-top: 18px; }
     .cond { color: var(--ink-2); font-weight: 600; }
     .cond.app { color: var(--info); }
     .cond.multi { color: var(--warn); }
@@ -275,6 +276,7 @@
     .opt .os b { font-weight: 650; color: var(--ink); }
     .plan-sum { margin: 14px 0 0; font-size: 14.5px; color: var(--ink-2); }
     .plan-sum b { color: var(--ink); }
+    .plan-sum .tot { font-size: 21px; font-weight: 760; letter-spacing: -.015em; }
     .plan-sum .saved { color: var(--brand-ink); font-weight: 650; }
     .plan-grid { display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 0 22px; align-items: start; margin-top: 16px; }
     .plan-side { grid-column: 2; grid-row: 1; position: sticky; top: 72px; }
@@ -285,6 +287,7 @@
     .route .rn { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; }
     .route .rv { margin-left: auto; color: var(--ink-2); }
     .plan-act { display: grid; margin-top: 12px; }
+    .plan-act:first-child { margin-top: 0; }
     .plan-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-top: 4px; }
     .plan-tools .why { margin: 0; }
     .plan-tools .why[open] { flex-basis: 100%; }
@@ -470,7 +473,7 @@
       .daybar { display: none; }
       .daysel { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--ink-2); white-space: nowrap; }
       .daysel .select { flex: 1; min-width: 0; }
-      .day-why { margin: 0 0 8px; font-size: 13px; line-height: 1.35; }
+      .hint.day-why { margin: 0 0 8px; font-size: 13px; line-height: 1.35; }
       .field .btn { padding: 0 16px; }
       .input-wrap .input { padding-left: 40px; }
       .input-wrap svg.icon { left: 12px; }
@@ -778,9 +781,9 @@
     const ICONS = [
       [/piw/, '🍺'], [/w[oó]dk|vodka/, '🥃'], [/win[oa]/, '🍷'], [/kaw/, '☕'], [/herbat/, '🍵'],
       [/energ|monster|red bull|tiger|bepower|kong/, '⚡'], [/col|nap[oó]j|pepsi/, '🥤'], [/wod[ay]|cisowian|żywiec zdr/, '💧'], [/sok/, '🧃'],
-      [/mas[łl]/, '🧈'], [/mlek/, '🥛'], [/jogurt|kefir/, '🥛'], [/ser |sera|gouda|mozarell/, '🧀'], [/jaj/, '🥚'],
+      [/mas[łl]/, '🧈'], [/(?<!\p{L})(ser|sera|serek) |gouda|mozz?arell/u, '🧀'], [/jogurt|kefir/, '🥣'], [/mlek/, '🥛'], [/jaj/, '🥚'],
       [/kurcz|filet|udk|skrzyd/, '🍗'], [/schab|kark|mi[eę]s|wo[łl]ow|wieprz/, '🥩'], [/par[oó]w|kie[łl]bas|berlin|hot dog/, '🌭'],
-      [/banan/, '🍌'], [/mandaryn|pomara[nń]cz|klement/, '🍊'], [/cytry|limonk/, '🍋'], [/winogron/, '🍇'], [/gruszk/, '🍐'], [/jab[łl]/, '🍎'], [/pomidor/, '🍅'], [/ziemniak|chips|lay/, '🥔'], [/og[oó]r/, '🥒'],
+      [/makaron|spaghet|penne/, '🍝'], [/banan/, '🍌'], [/mandaryn|pomara[nń]cz|klement/, '🍊'], [/cytry|limonk/, '🍋'], [/winogron/, '🍇'], [/gruszk/, '🍐'], [/jab[łl]/, '🍎'], [/pomidor/, '🍅'], [/ziemniak|chips|lay/, '🥔'], [/og[oó]r/, '🥒'],
       [/czekolad|milka|wedel/, '🍫'], [/ciast|herbatnik/, '🍪'], [/olej|oliw/, '🫒'], [/chleb|bu[łl]k/, '🍞'], [/cukier/, '🧂'],
       [/papier/, '🧻'], [/prosz|kapsu|ariel|persil|p[łl]yn/, '🧺']
     ];
@@ -852,7 +855,7 @@
     // Jeden stan w wierszu, od najważniejszego: niepewna cena, ostatni dzień, cena zwykła, wkrótce taniej
     function statusHtml(d, { regular = isRegular(d), ends = endsOn(d) } = {}) {
       const out = [];
-      if (d.unconfirmed) out.push('<span class="st warn" title="Ceny z tej oferty nie udało się potwierdzić w gazetce">sprawdź cenę w sklepie</span>');
+      if (d.unconfirmed) out.push('<span class="st warn" title="Ceny z tej oferty nie udało się potwierdzić w gazetce">sprawdź w sklepie</span>');
       if (ends) out.push('<span class="st bad">ostatni dzień</span>');
       if (out.length) return out.join('');
       if (regular) return '<span class="st calm">cena zwykła</span>';
@@ -932,7 +935,7 @@
       saved: [],           // /api/saved-lists
       savedId: null,       // zapisana lista, z której pochodzi tekst w polu
       days: [],            // z /api/days
-      settings: { my_stores: [], regular_stores: [], trip_value: 3, no_app_stores: [] },  // /api/settings
+      settings: { my_stores: [], regular_stores: [], trip_value: 10, no_app_stores: [] },  // /api/settings
       settingsLoaded: false,  // dopóki false, powyższe to tylko wartości domyślne — nie wolno ich zapisać
       statsLoaded: false,
       allStores: false,    // wyszukiwarka: pokaż też sklepy spoza "moich"
@@ -978,9 +981,10 @@
         const title = d.closed ? `${d.label}: ${d.closed} — większość sklepów zamknięta` : `${d.label}: ${d.deals_count} promocji`;
         return `<button type="button" class="day ${d.closed ? 'closed' : ''}" data-day="${d.date}" aria-pressed="${d.date === cur}" title="${esc(title)}">${esc(name)}<small>${esc(sub)}</small></button>`;
       }).join(''));
-      const opts = state.days.map((d, i) => `<option value="${d.date}">${i < 2 ? `${['Dziś', 'Jutro'][i]}, ` : ''}${esc(d.label)}${d.closed ? (d.open_stores.length ? ' – tylko Żabka' : ' – zamknięte') : ''}</option>`).join('');
+      const opts = state.days.map(d => `<option value="${d.date}">${esc(d.label[0].toUpperCase() + d.label.slice(1))}${d.closed ? (d.open_stores.length ? ' – tylko Żabka' : ' – zamknięte') : ''}</option>`).join('');
       if ($('daySelect').dataset.for !== opts) { $('daySelect').innerHTML = opts; $('daySelect').dataset.for = opts; }
       $('daySelect').value = cur;
+      loadDayInfo();
     }
     $('dayBar').addEventListener('click', (e) => {
       const b = e.target.closest('[data-day]');
@@ -990,8 +994,6 @@
     function pickDay(day) {
       state.day = day === (state.defaultDay || isoToday()) ? null : day;
       drawDays();
-      loadPopular();
-      loadStats();
       // Drugą zakładkę odświeży refreshStale(), gdy klient na nią przejdzie
       const typed = input.value.trim();
       if (state.mode === 'search' && state.searchQ) runSearch({ q: typed.length > 1 ? typed : state.searchQ, scroll: false });
@@ -1010,9 +1012,9 @@
         state.storeStatus = data.store_status || null;
         state.statsLoaded = true;
         // Liczymy tylko sieci, które na ten dzień naprawdę mają gazetkę
-        const ok = (state.storeStatus || []).filter(s => s.status === 'ok').length;
+        const ok = (state.storeStatus || []).filter(s => s.status === 'ok').map(s => s.store), when = whenText(shopDay());
         $('lead').textContent = 'Sprawdź cenę produktu albo wklej listę zakupów. Podpowiemy, co i gdzie kupić w promocji.'
-          + (ok ? ` ${whenText(shopDay())[0].toUpperCase()}${whenText(shopDay()).slice(1)}: gazetki ${ok} ${plural(ok, 'sieci', 'sieci', 'sieci')}.` : '');
+          + (ok.length ? ` ${when[0].toUpperCase()}${when.slice(1)}: gazetki ${ok.length > 3 ? `${ok.length} sieci` : ok.join(', ')}.` : '');
         $('footerStores').textContent = state.stores.map(s => s.name).join(' · ');
         const to = state.stores.map(s => s.valid_to).filter(Boolean).sort().pop();
         // Daty gazetek mówimy dopiero wtedy, gdy jest z nimi kłopot
@@ -1230,7 +1232,7 @@
     function pickSuggest(i) {
       const s = suggestItems[i];
       if (!s) return;
-      input.value = s.name;
+      input.value = calmName(s.name);
       hideSuggest();
       runSearch();
     }
@@ -1329,9 +1331,18 @@
       const seq = ++popularSeq;
       const list = await serverJson(`/api/popular${askDay() ? `?day=${askDay()}` : ''}`).catch(() => null);
       if (seq !== popularSeq) return;
-      if (Array.isArray(list) && list.length) { state.popular = list; state.popularSure = true; }
+      state.popularSure = Array.isArray(list) && list.length > 0;
+      state.popular = state.popularSure ? list : POPULAR;
       drawPopular();
       if (state.mode === 'search' && state.search && !state.search.data.deals?.length) drawSearch();   // te same przyciski są przy pustym wyniku
+    }
+    // Stan gazetek i popularne produkty zależą od dnia: wczytujemy je raz na dzień
+    let infoDay = null;
+    function loadDayInfo() {
+      if (infoDay === shopDay()) return;
+      infoDay = shopDay();
+      loadStats();
+      loadPopular();
     }
     function drawPopular() {
       swap($('quick'), '<span class="label">Popularne:</span>' + state.popular.map(p =>
@@ -1462,7 +1473,7 @@
               ? `<p>W pozostałych sklepach ${plural(data.other_stores_count, 'jest', 'są', 'jest')} ${othersCount}. <button class="link" type="button" data-allstores="1">Pokaż wszystkie sklepy</button></p>`
               : `<p>Żadna gazetka nie ma ${esc(whenText())} tego produktu w promocji. Spróbuj ogólniejszej nazwy${data.closed || shopDay() !== isoToday() ? ' albo innego dnia' : ''}.</p>`}
             <p>${watchButton(term, 'btn btn-ghost')}</p>
-            <p class="hint">${state.popularSure ? 'Teraz w promocji:' : 'Popularne:'}</p>${popularChips()}
+            <p class="hint">${state.popularSure ? 'W promocji są:' : 'Popularne:'}</p>${popularChips()}
           </div><div style="margin-top:14px">${status}</div>`);
         return;
       }
@@ -1716,12 +1727,13 @@
     const itemName = (it) => `${esc(qtyLabel(it))} ${esc(it.query)}${it.preference ? ` <span class="sz">(${esc(it.preference)})</span>` : ''}`.trim();
     const fixedNote = (p) => (p.corrected_query ? `<span class="st warn">nie znamy „${esc(p.item.query)}”, szukamy „${esc(p.corrected_query)}”</span>` : '')
       + (p.preference_note ? `<span class="st warn">${esc(lowerFirst(p.preference_note))}</span>` : '');
-    const bulkTipHtml = (p, idx) => {
+    const bulkTipHtml = (p, idx, said = false) => {   // said: status_note mówi już o tej promocji, zostaje sam przycisk
       const t = p.bulk_tip;
       if (!t) return '';
       const each = t.deal.pack_count > 1 ? 'opak.' : 'szt.';
-      return `<div class="bulk-tip"><span>${esc(inStore(t.store)[0].toUpperCase() + inStore(t.store).slice(1))} ${t.quantity} ${each} po <b class="num">${money(t.each)}</b>, razem ${money(t.total)}${t.deal.conditions ? ` (${esc(t.deal.conditions)})` : ''}.</span>
-        <button class="btn btn-ghost" type="button" data-bulk="${idx}" data-n="${t.quantity}">Zmień na ${t.quantity} ${each}</button></div>`;
+      const btn = `<button class="btn btn-ghost" type="button" data-bulk="${idx}" data-n="${t.quantity}">Zmień na ${t.quantity} ${each}</button>`;
+      if (said) return `<div class="acts">${btn}</div>`;
+      return `<div class="bulk-tip"><span>${esc(inStore(t.store)[0].toUpperCase() + inStore(t.store).slice(1))} ${t.quantity} ${each} po <b class="num">${money(t.each)}</b>, razem ${money(t.total)}${t.deal.conditions ? ` (${esc(t.deal.conditions)})` : ''}.</span>${btn}</div>`;
     };
     const othersHtml = (p) => (p.other_products || []).length
       ? `<h4>${p.choice ? 'Inne pasujące oferty' : 'Podobne w promocji'}</h4><ul>${p.other_products.map(x => `<li>${esc(calmName(x))}</li>`).join('')}</ul>` : '';
@@ -1739,7 +1751,7 @@
         sub: nameHtml(d) + (m.amount_note ? ` <span class="st warn">(${esc(m.amount_note)})</span>` : ''),
         line: condHtml(d) + statusHtml(d, { regular: false, ends: endsOn(d) && !sameEnd }) + fixedNote(p),
         price: money(m.calculated_price), small: [packs, regular ? 'cena zwykła' : ''].filter(Boolean).join('<br>'),
-        more: `${p.status_note ? `<p>${esc(p.status_note)}</p>` : ''}${dealFacts(d, { times: weighed ? 1 : packsFor(m), skipApp: true })}${appHints(p)}
+        more: `${p.status_note && !p.bulk_tip ? `<p>${esc(p.status_note)}</p>` : ''}${dealFacts(d, { times: weighed ? 1 : packsFor(m), skipApp: true })}${appHints(p)}
           ${alts ? `<h4>Gdzie indziej</h4><ul>${alts}</ul>` : ''}
           ${p.bulk_tip ? `<h4>Taniej przy większej liczbie</h4>${bulkTipHtml(p, idx)}` : ''}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(it)}${acts(d)}`,
       });
@@ -1756,7 +1768,7 @@
       return itemRow({
         key: `brak:${idx}`, pic: tile({ id: '', name: p.item.query }), title: itemName(p.item),
         line: `<span class="${hot ? 'cond multi' : 'st calm'}">${esc(lowerFirst(note).replace(/\.$/, ''))}</span>` + (p.group_offers.length && status === 'none' ? `<span class="cond multi">promocja na grupę: ${esc(p.group_offers[0].mechanic)} ${esc(inStore(p.group_offers[0].store))}</span>` : '') + fixedNote(p),
-        more: `${appHints(p)}${bulkTipHtml(p, idx)}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(p.item)}
+        more: `${appHints(p)}${bulkTipHtml(p, idx, status === 'multi')}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(p.item)}
           <div class="acts">${watchButton(p.item.wanted || p.item.query, 'btn btn-ghost')}</div><p class="hint" style="margin-top:6px">Promocję oznaczymy w zakładce „Obserwowane”. Na telefon damy znać tylko, gdy masz ustawione powiadomienia.</p>`,
       });
     }
@@ -1764,8 +1776,11 @@
     // Wszystko, co tłumaczy plan, ale nie jest potrzebne do zakupów
     function whyHtml(data) {
       const out = [tripNote(data)];
-      for (const sk of (data.skipped_stores || []).filter(sk => sk.extra_cost >= 0.005)) {
-        out.push(`<p>Pomijamy sklep <b>${esc(sk.store)}</b> (${sk.items.map(esc).join(', ')}): byłoby taniej tylko o <b class="num">${money(sk.extra_cost)}</b>.</p>`);
+      for (const sk of data.skipped_stores || []) {
+        const what = `<b>${esc(sk.store)}</b> (${sk.items.map(esc).join(', ')})`, cost = `<b class="num">${money(sk.extra_cost)}</b>`;
+        if (sk.known === false) out.push(`<p>Pomijamy ${what}: gazetka nie podaje zwykłej ceny, więc nie wiadomo, ile dałaby ta wizyta.</p>`);
+        // Klient sam wybrał mniej sklepów: różnica może być większa niż próg, więc bez „tylko”
+        else if (sk.extra_cost >= 0.005) out.push(state.maxStores || sk.extra_cost >= data.trip_value ? `<p>Bez sklepu ${what} płacisz o ${cost} więcej.</p>` : `<p>Pomijamy ${what}: byłoby taniej tylko o ${cost}.</p>`);
       }
       const sel = (data.options || []).find(o => o.selected);
       if (sel?.note) out.push(`<p>${esc(sel.note)}</p>`);
@@ -1820,7 +1835,7 @@
 
       if (!trips.length) {
         const mine = data.my_stores_applied, skipped = (data.skipped_stores || []).length;
-        setResults('basket', note + title + `<div class="card empty"><h3>${skipped ? 'Żadna promocja nie jest warta osobnej wizyty' : `Nic z listy nie jest ${esc(whenText())} w promocji${mine ? ' w Twoich sklepach' : ''}`}</h3>
+        setResults('basket', note + title + `<div class="card empty"><h3>${skipped ? 'Żadna promocja nie jest warta osobnej wizyty' : `${esc(whenText()[0].toUpperCase() + whenText().slice(1))} nic z listy nie jest w promocji${mine ? ' w Twoich sklepach' : ''}`}</h3>
           <p>Te produkty kupisz tam, gdzie zwykle.${mine ? ' Możesz też <button class="link" type="button" data-settings="1">dodać sklepy</button>.' : skipped ? '' : ' Spróbuj prostszych nazw, np. „masło”, „kurczak”.'}</p>${appToggle}</div>`
           + missingCard.replace('card trip"', 'card trip" style="margin-top:12px"') + status + whyHtml(data) + matrixHtml(data));
         return;
@@ -1843,12 +1858,12 @@
       if (c.missing) parts.push(`${c.missing} poza planem`);
       const partly = (data.regular_known || 0) < c.promo;
       const saved = data.savings_vs_regular >= 0.5 ? ` <span class="saved">Taniej o ${partly ? 'co najmniej ' : ''}<span class="num">${money(data.savings_vs_regular)}</span> niż zwykle.</span>` : '';
-      const sum = `<p class="plan-sum">${opts.length ? '' : `<b class="num">${money(data.promo_total)}</b> za ${c.bought} z ${c.all}: `}${parts.join(', ')}.${saved}</p>`;
+      const sum = `<p class="plan-sum">${opts.length > 1 ? '' : `<b class="tot num">${money(data.promo_total)}</b> za ${c.bought} z ${c.all} ${plural(c.all, 'produktu', 'produktów', 'produktów')}: `}${parts.join(', ')}.${saved}</p>`;
       const route = trips.length < 2 ? '' : `
         <ol class="route" aria-label="Trasa">${trips.map((t, i) => `
           <li><a href="#trip-${i}" data-jump="trip-${i}"><span class="rn">${storeDot(t.store)}${esc(t.store)}</span><span class="rv num">${t.item_indexes.length} · ${money(t.total)}</span></a></li>`).join('')}</ol>`;
       setResults('basket', `${note}${title}
-        ${opts.length ? `<div class="opts" role="group" aria-label="Ile sklepów chcesz odwiedzić">${opts.map(optionHtml).join('')}</div>` : ''}
+        ${opts.length > 1 ? `<div class="opts" role="group" aria-label="Ile sklepów chcesz odwiedzić">${opts.map(optionHtml).join('')}</div>` : ''}
         ${sum}
         <div class="plan-grid">
           <div class="plan-side">${route}
@@ -1890,7 +1905,7 @@
           const p = plan[i], m = p.choice, d = m.matched_deal, name = plainName(d);
           const amount = m.amount && !(flat(name).includes(flat(m.amount)) && !(m.packs > 1)) ? m.amount : null;
           return { label: label(p.item), product: name, price: m.calculated_price, amount, conditions: d.conditions || null,
-                   note: [d.unconfirmed ? 'sprawdź cenę w sklepie' : '', endsOn(d, day) ? 'ostatni dzień promocji' : ''].filter(Boolean).join(', ') || null };
+                   note: [d.unconfirmed ? 'sprawdź w sklepie' : '', endsOn(d, day) ? 'ostatni dzień promocji' : ''].filter(Boolean).join(', ') || null };
         }),
       }));
       return { title: `Zakupy ${whenText(day)}`, day, stores, anywhere: plan.filter(p => !p.choice).map(p => label(p.item)) };
@@ -2602,7 +2617,7 @@
     drawPopular();
     loadSettings().then(() => { if (state.best) drawStart(); });   // „w Twoich sklepach”
     const daysReady = loadDays();
-    daysReady.then(() => { loadStats(); loadPopular(); });   // stan gazetek i popularne zależą od dnia zakupów
+    daysReady.then(loadDayInfo);   // także wtedy, gdy pasek dni się nie wczytał
     restoreList();
     loadSaved();
     loadWatches();
