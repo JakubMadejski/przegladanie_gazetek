@@ -1169,11 +1169,21 @@ class DealHunterAgent:
             wanted = {1: ["one"], 2: ["one", "two"]}.get(max_stores, list(layouts))
             return layouts, [key for key in layouts if key in wanted][-1]
 
-        def with_trips(key: str) -> int:
-            gaps = -len(layouts[key].assignment)         # różnica między planami: ile pozycji zostaje bez ceny
-            return price(layouts[key]) + (len(shops(layouts[key])) - 1) * _grosze(trip_value) + gaps * _grosze(COVER_VALUE)
+        def with_trips(plan: Layout) -> int:
+            gaps = -len(plan.assignment)                 # różnica między planami: ile pozycji zostaje bez ceny
+            return price(plan) + (len(shops(plan)) - 1) * _grosze(trip_value) + gaps * _grosze(COVER_VALUE)
         # Przy remisie (oszczędność równa progowi) plan z większą liczbą sklepów
-        return layouts, min(reversed(list(layouts)), key=with_trips)
+        chosen = min(reversed(list(layouts)), key=lambda key: with_trips(layouts[key]))
+        # Np. jeden sklep z trochę mniejszą liczbą cen, ale wyraźnie tańszy
+        best = layout(trip_value, gap_cost=COVER_VALUE)
+        if with_trips(best) < with_trips(layouts[chosen]) and 3 * len(best.assignment) >= 2 * len(layouts[chosen].assignment):
+            key = {1: "one", 2: "two"}.get(len(shops(best)), "cheapest")
+            layouts = {k: best if k == key else plan for k, plan in {**layouts, key: best}.items()}
+            # Więcej sklepów to osobna możliwość tylko wtedy, gdy coś oszczędza
+            layouts = {k: layouts[k] for k in ("none", "one", "two", "cheapest") if k in layouts and (
+                k == key or len(shops(layouts[k])) < len(shops(best)) or price(best) - price(layouts[k]) >= max(1, _grosze(step)))}
+            chosen = key
+        return layouts, chosen
 
     def _options(self, items: List[BasketItemRequest], layouts: Dict[str, Layout], chosen: str,
                  stores: List[StoreName]) -> List[PlanOption]:
@@ -1181,7 +1191,8 @@ class DealHunterAgent:
         layouts = {key: plan for key, plan in layouts.items() if plan.assignment}
         if not layouts:
             return []
-        cheapest = next(reversed(layouts.values()))
+        cheapest = min(reversed(list(layouts.values())),
+                       key=lambda plan: sum(self._final_cost(item, row, plan.assignment.get(i))[0] for i, (item, row) in enumerate(zip(items, plan.grid))))
         most = max(sum(row[st].found for row in cheapest.grid) for st in stores)   # najwięcej pozycji w jednym sklepie
         out, previous = [], None
         for key, plan in layouts.items():
@@ -1567,8 +1578,10 @@ class DealHunterAgent:
     @staticmethod
     def option_text(option: PlanOption) -> str:
         """'Jeden sklep (Dino): całe zakupy 80,10 zł, z tego w planie 8 z 10 pozycji za 62,10 zł, o 8,20 zł drożej niż najtaniej.'"""
-        name = {1: "Jeden sklep", 2: "Dwa sklepy"}.get(len(option.stores), f"Najtaniej, {len(option.stores)} sklepy"
-                                                       if len(option.stores) < 5 else f"Najtaniej, {len(option.stores)} sklepów")
+        count = len(option.stores)
+        name = {1: "Jeden sklep", 2: "Dwa sklepy"}.get(count, f"{count} {'sklepy' if count < 5 else 'sklepów'}")
+        if count > 2 and not (option.extra_cost or 0) >= 0.005:
+            name = f"Najtaniej, {name}"
         about = "ok. " if option.estimated else ""
         text = (f"{name} ({', '.join(s.store.value for s in option.stores)}): całe zakupy {about}{apps.money(option.basket_total)}, "
                 f"z tego w planie {option.covered} z {option.items_total} pozycji za {apps.money(option.total)}")
