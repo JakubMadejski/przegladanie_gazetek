@@ -19,7 +19,7 @@ from db.database import Database
 from db.sync_log import health
 from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
-from models import DEFAULT_TRIP_VALUE, BasketItemRequest, CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
+from models import DEFAULT_TRIP_VALUE, BasketItemRequest, CustomerBasketComparison, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
 from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores, right_size, without_size
 from agent import apps, day_info
 from agent.shop_days import closed_reason

@@ -1,6 +1,6 @@
 """Darmowy, lokalny OCR poza macOS: RapidOCR (modele PaddleOCR przez onnxruntime).
 
-Dwa modele rozpoznawania, bo mylą się w różnych miejscach (pomiary: README, „Uruchomienie na serwerze (Linux)”):
+Dwa modele rozpoznawania, bo mylą się w różnych miejscach (pomiary: DEPLOYMENT.md):
 - PP-OCRv6 small czyta nazwy z polskimi znakami, ale gubi ozdobne grosze ("19⁹⁹" → "199", "4⁹⁹" → "4991"),
 - PP-OCRv5 latin dobrze czyta ceny, ale gubi co drugi polski znak.
 Napisy z samych cyfr (ceny) czytamy więc drugim modelem, resztę pierwszym.

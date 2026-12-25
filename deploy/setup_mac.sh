@@ -2,13 +2,12 @@
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PYTHON_BIN="$PROJECT_DIR/.venv/bin/python"
 UVICORN_BIN="$PROJECT_DIR/.venv/bin/uvicorn"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
 
 mkdir -p "$LAUNCH_AGENTS_DIR"
 
-echo "=== Konfiguracja usług GazetkoAgent na macOS (Mac mini M2) ==="
+echo "=== Strona GazetkoAgent jako usługa macOS (Mac włączony całą dobę) ==="
 echo "Katalog projektu: $PROJECT_DIR"
 
 # 1. Usługa API (FastAPI na porcie 8000)
@@ -30,6 +29,8 @@ cat <<EOF > "$API_PLIST"
         <string>0.0.0.0</string>
         <string>--port</string>
         <string>8000</string>
+        <string>--no-access-log</string>
+        <string>--no-server-header</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
@@ -60,14 +61,10 @@ EOF
 
 mkdir -p "$PROJECT_DIR/logs"
 
-echo "Usługa launchd została utworzona: $API_PLIST"
+echo "Usługa zapisana: $API_PLIST"
 echo ""
-echo "Aby ją aktywować, wykonaj w terminalu:"
-echo "  launchctl load $API_PLIST"
+echo "Włącz ją:"
+echo "  launchctl bootstrap gui/$(id -u) $API_PLIST"
 echo ""
-echo "Gazetki pobierasz ręcznie, kiedy chcesz:"
-echo "  $PYTHON_BIN -m cli.main sync"
-echo ""
-echo "API będzie dostępne pod adresem: http://localhost:8000"
-echo "=== Gotowe! ==="
-
+echo "Strona będzie pod adresem http://localhost:8000, także po restarcie komputera."
+echo "Codzienne pobieranie gazetek: .venv/bin/python -m cli.main automat wlacz"

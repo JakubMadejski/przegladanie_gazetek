@@ -14,7 +14,7 @@ from extractor.normalizer import (
 )
 from agent.deal_hunter import DealHunterAgent, parse_amount
 from scrapers.manager import ScraperManager
-from scrapers.snapshot import snapshot_scrapers
+from tests.snapshot_scraper import snapshot_scrapers
 from tests.helpers import DealFixtures, setUpModule, tearDownModule  # noqa: F401  ("dziś" = 21.12.2026)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "snapshots"

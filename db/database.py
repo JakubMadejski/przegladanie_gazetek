@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Generator, Iterable, List, Optional, Set, Tuple
 from models import GroupOffer, Leaflet, ProductDeal, StoreName, UserSettings, WatchItem, is_app_condition, points_cost
 
-from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, kind_brands, stem_polish_word, same_thing
+from extractor.synonyms import SYNONYM_GROUPS, expand_search_terms, kind_brands, same_thing
 from extractor.fuzzy import correct_query_typos, find_best_typo_match
 from extractor.taxonomy import classify
 
@@ -1041,16 +1041,6 @@ class Database:
             conn.execute("UPDATE watchlist SET seen_ids = ?, new_ids = ? WHERE id = ?",
                          (json.dumps(sorted(seen)), json.dumps(sorted(new)), watch_id))
 
-    def count_deals_on(self, day: date) -> dict:
-        """Ile ofert każdego sklepu obowiązuje danego dnia (bez ukrytych)."""
-        d = day.isoformat()
-        with self._connection() as conn:
-            rows = conn.execute(
-                "SELECT store, COUNT(*) FROM product_deals WHERE (valid_from IS NULL OR valid_from <= ?) "
-                "AND (valid_to IS NULL OR valid_to >= ?) AND id NOT IN (SELECT deal_id FROM hidden_deals) "
-                "GROUP BY store", (d, d)).fetchall()
-        return dict(rows)
-
     def offers_on(self, day: date) -> List[Tuple[StoreName, str, bool]]:
         """(sklep, nazwa, czy promocja) ofert ważnych danego dnia, bez ukrytych — do szybkich podliczeń."""
         d = day.isoformat()
@@ -1117,12 +1107,12 @@ class Database:
             page_number=r["page_number"],
             image_url=r["image_url"],
             raw_text=r["raw_text"],
-            is_promo=bool(r["is_promo"]) if "is_promo" in r.keys() else True,
-            sold_by_weight=bool(r["sold_by_weight"]) if "sold_by_weight" in r.keys() else False,
-            source_box=r["source_box"] if "source_box" in r.keys() else None,
-            pack_count=r["pack_count"] if "pack_count" in r.keys() else None,
-            unconfirmed=bool(r["unconfirmed"]) if "unconfirmed" in r.keys() else False,
-            low_30=r["low_30"] if "low_30" in r.keys() else None,
-            size_label=r["size_label"] if "size_label" in r.keys() else None,
-            thumb_box=r["thumb_box"] if "thumb_box" in r.keys() else None,
+            is_promo=bool(r["is_promo"]),
+            sold_by_weight=bool(r["sold_by_weight"]),
+            source_box=r["source_box"],
+            pack_count=r["pack_count"],
+            unconfirmed=bool(r["unconfirmed"]),
+            low_30=r["low_30"],
+            size_label=r["size_label"],
+            thumb_box=r["thumb_box"],
         )

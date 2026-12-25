@@ -1,4 +1,4 @@
-"""Scraper czytający gotowy plik JSON z ofertami — używany w testach (tests/fixtures/snapshots)."""
+"""Sklep z gotowego pliku JSON z ofertami (tests/fixtures/snapshots) zamiast z internetu."""
 import json
 from datetime import date
 from pathlib import Path
@@ -6,7 +6,7 @@ from typing import List
 
 from extractor.parser import DealParser
 from models import Leaflet, ProductDeal, StoreName
-from .base import BaseScraper
+from scrapers.base import BaseScraper
 
 
 class SnapshotScraper(BaseScraper):

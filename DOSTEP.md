@@ -33,9 +33,9 @@ i tymczasowe adresy `trycloudflare.com` (adres zmienia się przy każdym uruchom
 ## Co trzeba dorobić w programie
 
 - **Do A, B i C: nic.** Hasło, dozwolone adresy i adres w kodzie QR już są (`GAZETKI_HASLO`, `GAZETKI_HOSTS`, `GAZETKI_ADRES`).
-  Warto dodać limit prób hasła.
+  Liczba prób hasła jest ograniczona (10 na 5 minut), a kopie bazy robią się same.
 - **Do D:** wysyłanie samych ofert z Maca na serwer, bez nadpisywania list, ustawień i obserwowanych, które powstają na serwerze
-  (dziś wszystko jest w jednym pliku bazy); limit prób hasła; kopia zapasowa.
+  (dziś wszystko jest w jednym pliku bazy).
 - **Dla obcych ludzi:** konta, osobne dane każdej osoby, regulamin i polityka prywatności (RODO).
 
 ## Prawo

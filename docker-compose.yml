@@ -18,7 +18,7 @@ services:
     environment:
       TZ: Europe/Warsaw
       GAZETKI_HASLO: ${GAZETKI_HASLO:-}
-      # Kto może korzystać ze strony i dokąd prowadzi kod QR (README, „Kto może korzystać ze strony”)
+      # Kto może korzystać ze strony i dokąd prowadzi kod QR (DEPLOYMENT.md, „Kto widzi stronę”)
       GAZETKI_BIND: ${GAZETKI_BIND:-127.0.0.1}
       GAZETKI_ADRES: ${GAZETKI_ADRES:-}
       GAZETKI_HOSTS: ${GAZETKI_HOSTS:-}

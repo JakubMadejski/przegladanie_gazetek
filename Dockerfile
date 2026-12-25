@@ -1,4 +1,4 @@
-# GazetkoAgent na Linuksie (x86_64 albo ARM 64-bit, np. Raspberry Pi 4/5). Instrukcja: README, „Uruchomienie na serwerze”.
+# GazetkoAgent na Linuksie (x86_64 albo ARM 64-bit, np. Raspberry Pi 4/5). Instrukcja: DEPLOYMENT.md.
 FROM python:3.13-slim
 
 ENV TZ=Europe/Warsaw \
@@ -26,5 +26,5 @@ RUN useradd --uid 1000 --create-home gazetki \
 USER gazetki
 
 EXPOSE 8000
-# 0.0.0.0 dotyczy wnętrza kontenera; o tym, kto widzi port, decyduje `ports` w docker-compose.yml (domyślnie localhost)
-CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+# --no-access-log: w adresach są wyszukiwane hasła i linki do list. 0.0.0.0 dotyczy wnętrza kontenera; o tym, kto widzi port, decyduje `ports` w docker-compose.yml (domyślnie localhost)
+CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header"]
