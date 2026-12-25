@@ -23,7 +23,7 @@ WORKERS = 4
 # Stały układ strony: w Stokrotce zdjęcie stoi między nazwą a ceną, w Lidlu na prawo od opisu, w Aldi nigdy pod nim
 PLACES = {StoreName.STOKROTKA: "inside", StoreName.LIDL: "right", StoreName.ALDI: "above"}
 # Sklepy, w których za dużo zdjęć byłoby cudzych: zostaje emoji
-SWITCHED_OFF = {StoreName.ALDI}
+SWITCHED_OFF = set()
 
 
 def leaflet_folder(deal: ProductDeal) -> Path:
