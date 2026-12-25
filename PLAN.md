@@ -56,8 +56,16 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 - [ ] Zwykły tydzień z pełną gazetką Biedronki i Lidla; cel: poniżej 1% błędów w ofertach wybranych do planu.
 - [ ] Kod QR i lista na prawdziwym telefonie (także Safari), prawdziwe powiadomienie ntfy/e-mail, Docker na Linuksie.
 
+## 8. Trzecia runda (zaczęta 25.12.2026)
+
+- [ ] Zdjęcia: czyste wycięcie produktu bez tła, sąsiadów i uciętych brzegów; strona 8 gazetki Dino.
+- [ ] Odczyt: brakujące oferty (dziś 88% znalezionych), zwykłe ceny, nazwy z doklejonym tekstem z opakowania.
+- [ ] Dobór produktów: sprawdzenie na dużej liczbie prawdziwych list, nie tylko na pojedynczych hasłach.
+- [ ] Wygląd: rzeczy zbędne wskazane przez projektanta, wszystkie ekrany na telefonie, szybkość.
+- [ ] Niezawodność: kopie zapasowe bazy, limit prób hasła, odporność pobierania, porządek w kodzie i opisie.
+
 ## Pomysły na później
 
 - [x] Zdjęcia dla większej części ofert (84% zamiast 55%, także Aldi) — 25.12.2026.
-- Wersja dostępna z internetu, żeby lista działała na żywo w sklepie: możliwości, koszty i prawo w [DOSTEP.md](DOSTEP.md); decyzja należy do Ciebie.
+- Wersja dostępna z internetu, żeby lista działała na żywo w sklepie: możliwości, koszty i prawo w [DOSTEP.md](DOSTEP.md). Odłożone (25.12.2026): na razie jest tylko laptop.
 - [x] Informacja w stopce, których sieci nie ma i dlaczego (Kaufland, Carrefour, Auchan) — 25.12.2026.
