@@ -1707,7 +1707,7 @@
       const title = o.key === 'cheapest' ? 'Najtaniej' : `${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')}`;
       const where = o.key === 'cheapest' && n > 2 ? `${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')}` : names.join(' + ');
       const last = i === all.length - 1, gap = Math.max(...all.map(x => x.covered)) - o.covered;   // ceny części produktów nie znamy: mówimy, ilu brakuje
-      const extra = o.key === 'cheapest' || all.length === 1 ? '' : last ? '<span class="st want">najtaniej</span>' : o.extra_cost == null ? (gap > 0 ? `o ${gap} ${plural(gap, 'produkt', 'produkty', 'produktów')} mniej` : '') : o.extra_cost >= 0.005 ? `o ${money(o.extra_cost)} drożej` : 'bez dopłaty';
+      const extra = o.key === 'cheapest' || all.length === 1 ? '' : last ? '<span class="st want">najtaniej</span>' : o.extra_cost == null ? (gap > 0 ? `o ${gap} ${plural(gap, 'produkt', 'produkty', 'produktów')} mniej` : '') : o.extra_cost >= 0.005 ? `cała lista +${money(o.extra_cost)}` : 'bez dopłaty';
       return `
         <button class="opt" type="button" data-opt="${esc(o.key)}" data-n="${n}" aria-pressed="${!!o.selected}">
           <span class="dot" aria-hidden="true"></span>

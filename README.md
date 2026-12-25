@@ -92,7 +92,7 @@ W przeglądarce ta sekcja jest na stronie startowej, zanim czegoś poszukasz: dl
 „Zła oferta?” i przyciskiem „+ Do listy”.
 
 #### 🏪 Moje sklepy i opłacalność dodatkowej wizyty
-W przeglądarce: „⚙️ Ustawienia” w prawym górnym rogu. W terminalu:
+W przeglądarce: „Ustawienia” w prawym górnym rogu. W terminalu:
 ```bash
 python -m cli.main sklepy                              # pokaż ustawienia
 python -m cli.main sklepy moje lidl biedronka dino     # wyszukiwarka i plan tylko w tych sklepach (albo: moje wszystkie)
@@ -121,7 +121,7 @@ Samo słowo oznacza zwykły produkt: „mleko” nie wybierze mleka smakowego an
 są osobno, w „innych produktach”. Dopisany wariant jest traktowany dosłownie: „mleko 3,2%”, „mleko bez laktozy”,
 „jajka wolny wybieg”, „kawa lavazza”. Gdy oferta nie podaje np. procentu tłuszczu, trafia do podobnych, a nie do planu.
 
-Jeśli zawsze kupujesz ten sam wariant, zapisz go raz („⚙️ Ustawienia” → „Co masz na myśli?” albo w terminalu):
+Jeśli zawsze kupujesz ten sam wariant, zapisz go raz („Ustawienia” → „Co masz na myśli?” albo w terminalu):
 ```bash
 python -m cli.main woli mleko "3,2% bez laktozy"   # „mleko” na liście = mleko 3,2% bez laktozy
 python -m cli.main woli                            # pokaż zapisane warianty
@@ -142,7 +142,7 @@ gdy OCR coś pomylił.
 python -m cli.main serwer            # strona dostępna w sieci domowej (Wi-Fi), pokazuje adres
 python -m cli.main serwer 8000 --lokalnie   # tylko na tym komputerze
 ```
-W planie zakupów kliknij „📱 Na telefon” i zeskanuj kod QR telefonem podłączonym do tej samej sieci Wi-Fi.
+W planie zakupów kliknij „Lista do sklepu” i zeskanuj kod QR telefonem podłączonym do tej samej sieci Wi-Fi.
 Lista jest podzielona na sklepy, a pozycje odhacza się w sklepie.
 Udostępnione listy są w bazie przez 30 dni. Lista raz otwarta w domu zostaje w telefonie: ten sam link otworzysz potem
 w sklepie, także bez zasięgu (nie odświeżaj wtedy strony: przeglądarka chce ją pobrać na nowo; otwórz link jeszcze raz).
