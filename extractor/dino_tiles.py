@@ -23,15 +23,16 @@ _PRICE_NO_COMMA = r"[\s(\-–:]*[€@©]?(?P<zl2>\d{1,2})(?P<gr2>\d{2})\s*z"
 _TIER_RE = re.compile(r"(?<![\d.,])(?P<n>\d{1,2})\s*(?P<unit>s[z2][tl1i]|opak|kpl|bukiet\w?)\b\.?\s*[-–:]"
                       "(?:" + _PRICE + "|" + _PRICE_NO_COMMA + ")", re.I)
 _BEFORE_RE = re.compile(r"przed\s+ob\w{3,6}\b(?:" + _PRICE + "|" + _PRICE_NO_COMMA + ")", re.I)
-_UNIT_AFTER_RE = re.compile(r"^\D{0,6}\(?(\d{1,3})[.,](\d{2})\s*z\w?\s*/\s*(kg|l|1|!|\))", re.I)
-_BODY_RE = re.compile(r"^(cena|cen|najni|n\w{0,2}ni[zs]|przy z|\d+\s*(szt|opak|kpl)|z \d+ dni|przed|obni|\(?\d+[.,]\d\d)", re.I)
+_UNIT_AFTER_RE = re.compile(r"^\D{0,6}\(?(\d{1,3})[.,](\d{2})\s*[z2]\w?\s*/\s*(kg|l|1|!|\))", re.I)
+_BODY_RE = re.compile(r"^(cena|cen|najni|n\w{0,2}ni[zs]|przy z|\d+\s*(szt|opak|kpl)(?!\w*\.?\s*x)|z \d+ dni|przed|obni"
+                      r"|\(?\d+[.,]\d\d(?!\s*(?:l|kg)\b))", re.I)
 _BADGE_COUNT_RE = re.compile(r"^(\d{1,2})\s*(?:sztuk|opak|kpl)", re.I)
 _GRATIS_RE = re.compile(r"^(\d{1,2})\s*\+\s*(\d)$")
 # Napisy z ramki z ceną, które stoją tuż nad opisem w tej samej kolumnie: "PRZY ZAKUPIE / 2 SZTUK", "CENA BEZ / PROMOCJI"
 _FRAME_RE = re.compile(r"(?:cena )?przy za[kr]upie|\d{1,2} ?(?:sztuk|opak\w*|kpl)\.?|(?:za|z1) ?(?:szt|opak|kpl|kg)\w*\.?|gratis|\d ?\+ ?\d"
                        r"|cena(?: bez)?|bez|promocj\w|cena bez promocj\w|supercena|nowosc\W*|/? ?1? ?(?:kg|szt)\.?|\W*nie laczy sie.*", re.I)
 _ALSO_RE = re.compile(r"dost\w{3,5}\s+r[o0]wn", re.I)            # "DOSTĘPNE RÓWNIEŻ: 0,2 l - 13,39": inne pojemności
-_UNIT_PRICE_RE = re.compile(r"(?<![\d,.])(\d{1,4})[.,](\d{2})\s*z\w?\s*/\s*(kg|l|1|!|\|)(?![\d\w])", re.I)
+_UNIT_PRICE_RE = re.compile(r"(?<![\d,.])(\d{1,4})[.,](\d{2})\s*(?:z\w?|\s2\w)\s*/\s*(kg|l|1|!|\|)(?![\d\w])", re.I)
 _SIZE_RANGE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b", re.I)
 # Słowa, po których nie rozpozna się produktu
 _WEAK = {"mix", "rozne", "rodzaje", "produkt", "szt", "napoj", "gaz", "gazowany", "niegaz", "niegazowany", "luz", "opak",
@@ -50,6 +51,8 @@ class Tile:
     packs: bool = False                                      # ceny za opakowanie: "przy zakupie 2 opak."
     free: Optional[Tuple[int, int]] = None                   # "3+1 GRATIS" → (3, 1)
     unit_price: Optional[float] = None                       # "19,97 zł/kg" pod gramaturą
+    percent: Optional[int] = None                            # plakietka "-25%"
+    known_size: Optional[float] = None                       # gramatura z danych strony, gdy OCR jej nie odczytał
 
     @property
     def x(self): return min(l.x for l in self.lines)
@@ -64,13 +67,17 @@ class Tile:
     def y2(self): return max(l.y2 for l in self.lines)
 
     @property
+    def text(self) -> str:
+        return " ".join(l.text for l in self.lines)
+
+    @property
     def sizes(self) -> List[float]:
         """Masa albo objętość opakowania w kg/l; dwie przy "150 - 175 g"."""
         both = _SIZE_RANGE_RE.search(self.name)
         if both:
             return [extract_unit_and_quantity(f"{both.group(i)} {both.group(3)}")[1] for i in (1, 2)]
         unit, size = extract_unit_and_quantity(self.name)
-        return [size] if unit in ("kg", "l") else []
+        return [size] if unit in ("kg", "l") else [self.known_size] if self.known_size else []
 
     @property
     def size(self) -> Optional[float]:
@@ -146,8 +153,14 @@ def _parse(tile: Tile) -> bool:
         return False
     tile.lines = lines
     tile.name = " ".join(names)
-    text = _norm(" ".join(l.text for l in lines))
-    size = tile.size
+    _read_prices(tile)
+    # Bez promocji opis to sama nazwa, gramatura i "19,97 zł/kg"
+    return bool(tile.tiers) or bool(tile.before) or "cena" in _norm(tile.text) or bool(tile.unit_price and tile.size)
+
+
+def _read_prices(tile: Tile) -> None:
+    text, size = _norm(tile.text), tile.size
+    tile.tiers, tile.before = {}, None
     for m in _TIER_RE.finditer(text):
         value = _price(m, text[m.end():], size)
         if value and int(m.group("n")) >= 1:
@@ -163,14 +176,41 @@ def _parse(tile: Tile) -> bool:
     tile.before = tile.before and _near_lowest(tile.before, tile.lowest)
     unit = _UNIT_PRICE_RE.search(text.split("cena")[0])       # za drobnymi cenami "1 szt. - 4,99 zł (15,12 zł/l)" to już nie ta
     tile.unit_price = int(unit.group(1)) + int(unit.group(2)) / 100 if unit else None
-    # Bez promocji opis to sama nazwa, gramatura i "19,97 zł/kg"
-    return bool(tile.tiers) or bool(tile.before) or "cena" in text or bool(unit and size)
+
+
+def add_size(tile: Tile, name: str) -> None:
+    """Gramatura z nazwy w danych strony, gdy w opisie jej nie widać: bez niej ceny za kg nie poprawią drobnego druku."""
+    unit, size = extract_unit_and_quantity(name)
+    extra = re.search(r"\d(kg|g|ml|l)\s?\+\s?(\d+)\s?(kg|g|ml|l)\b", name)       # "2l+200ml gratis"
+    if extra:
+        size += extract_unit_and_quantity(f"{extra.group(2)} {extra.group(3)}")[1] if unit in ("kg", "l") else 0
+    if tile.sizes or unit not in ("kg", "l") or not size:
+        return
+    tile.known_size = size
+    _read_prices(tile)
+    _use_badges(tile)
+
+
+def _joined(lines: List[OcrLine]) -> List[OcrLine]:
+    """OCR rozrywa czasem wiersz: "3 szt. -" i obok "2,99 zł (130,00 zł/kg)"."""
+    out, used = [], set()
+    for a in lines:
+        if re.fullmatch(r"\d{1,2}\s*(?:s[z2][tl1i]|opak|kpl)\.?\s*[-–:]?", _norm(a.text).strip()):
+            b = next((b for b in lines if 0 <= b.x - a.x2 < 1.5 * a.h and abs(b.cy - a.cy) < 0.4 * a.h
+                      and re.match(r"\W*[€@]?\d{0,3}[.,]\d\d", b.text)), None)
+            if b:
+                used |= {id(a), id(b)}
+                y = min(a.y, b.y)
+                out.append(OcrLine(a.x, y, b.x2 - a.x, max(a.y2, b.y2) - y, f"{a.text.rstrip(' -–:')} - {b.text}", min(a.conf, b.conf)))
+    return [l for l in lines if id(l) not in used] + out
 
 
 def find_tiles(page: OcrPage) -> List[Tile]:
     """Opisy produktów na stronie: linie drobnego druku jedna pod drugą, równane do lewej lub do prawej."""
     tol, tall = page.width * 0.012, page.width * 0.035
-    small = sorted((l for l in page.lines if page.width * 0.012 < l.h < tall and l.text.strip()), key=lambda l: l.y)
+    small = sorted((l for l in _joined(page.lines) if page.width * 0.012 < l.h and l.text.strip()
+                    # Ramka linii bywa zawyżona: "Spód do pizzy w stylu amerykańskim" ma wysokość ceny
+                    and (l.h < tall or l.h < 1.3 * tall and l.w > 7 * l.h)), key=lambda l: l.y)
     columns: List[List[OcrLine]] = []
     for l in small:
         best = None
@@ -244,9 +284,16 @@ def _attach_prices(page: OcrPage, tiles: List[Tile]) -> None:
                 t.badge_count = int(m.group(1)) if m else int(g.group(1)) + int(g.group(2))
                 t.free = (int(g.group(1)), int(g.group(2))) if g else t.free
             off = re.fullmatch(r"-(\d{2})%", text)
-            if near and off and t.before:
-                _check_discount(t, int(_digits(p)) / 100, int(off.group(1)))
-        _tier_from_free(t)
+            if near and off:
+                t.percent = int(off.group(1))
+        _use_badges(t)
+
+
+def _use_badges(tile: Tile) -> None:
+    """Poprawia drobny druk plakietką przy cenie: "-25%" albo "3+1 GRATIS"."""
+    if tile.percent and tile.before and tile.price_line:
+        _check_discount(tile, int(_digits(tile.price_line)) / 100, tile.percent)
+    _tier_from_free(tile)
 
 
 def _tier_from_free(tile: Tile) -> None:

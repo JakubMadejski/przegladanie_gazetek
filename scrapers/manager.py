@@ -82,6 +82,10 @@ class ScraperManager:
         vocab = word_counts([d.name for d in deals] + [d.name for d in self.db.get_all_deals(100000)])
         deals = merge_ocr_duplicates(fix_ocr_digits(deals, vocab), vocab)
         kept = carry_over(old_leaflets, old_deals, leaflets, deals, scraper.failed_ids, today)
+        if self.prune_files:
+            for l in kept.leaflets:
+                mine = [d for d in kept.deals if d.leaflet_id == l.id]
+                kept.deals[:] = [d for d in kept.deals if d.leaflet_id != l.id] + scraper.recheck(l, mine)
         if not deals and not kept.deals:
             # Nie kasujemy działających danych, gdy źródło chwilowo nic nie zwróciło (minione usuwa purge_expired)
             raise RuntimeError("; ".join(["nie znaleziono żadnych ofert — zostawiam poprzednie, wciąż ważne",

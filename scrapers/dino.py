@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import date
 from typing import Dict, List, Optional
 
-from extractor.dino_tiles import (find_tiles, match_tile, name_score, price_confirmed, printed_price, same_product, tile_box,
+from extractor.dino_tiles import (add_size, find_tiles, match_tile, name_score, price_confirmed, printed_price, same_product, tile_box,
                                   tile_dates, tile_terms)
 from extractor.leaflet_parser import extract_offers
 from extractor.ocr import OcrPage, OcrUnavailable, ocr_image, ocr_region
@@ -18,7 +18,7 @@ from extractor.price_reread import reread_price
 from extractor.taxonomy import classify
 from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
-from .common import (ScraperError, download_page, get_json, http_client, is_current, prune_pages,
+from .common import (ScraperError, download_page, get_json, http_client, is_current, leaflet_dir, prune_pages,
                      to_deals)
 from .printed_dates import page_dates
 
@@ -109,6 +109,24 @@ class DinoScraper(BaseScraper):
             prune_pages(leaflet, used_pages)
         return to_deals(raw, leaflet)
 
+    def recheck(self, leaflet: Leaflet, deals: List[ProductDeal]) -> List[ProductDeal]:
+        """Oferty z gazetki, której sklep chwilowo nie pokazuje, sprawdza jeszcze raz ze stronami zapisanymi na dysku."""
+        pages = {int(f.name[5:8]): f for f in leaflet_dir(leaflet).glob("page-*") if f.suffix not in (".json", ".part")}
+        out = []
+        for number in sorted({d.page_number for d in deals}):
+            mine = [d for d in deals if d.page_number == number]
+            try:
+                ocr = ocr_image(pages[number])
+            except (KeyError, OcrUnavailable, OSError, ValueError, RuntimeError):
+                out += mine
+                continue
+            again = {r["id"]: r for r in page_offers([_as_hotspot(d) for d in mine], number, leaflet, ocr)}
+            fresh = {d.id: d for d in to_deals([{**r, "valid_from": r.get("valid_from") or d.valid_from,
+                                                 "valid_to": r.get("valid_to") or d.valid_to}
+                                                for d in mine for r in [again.get(d.id)] if r], leaflet)}
+            out += [fresh.get(d.id, d) for d in mine]
+        return out
+
     def _ocr_page(self, client, leaflet: Leaflet, page_number: int, page: dict) -> Optional[OcrPage]:
         url = (page.get("file") or {}).get("url")
         if not url:
@@ -159,6 +177,8 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
         tile, count, confirmed, disputed = taken.get(h.get("id")), None, False, False
         if not tile and tiles:
             tile = _disputed_tile(name, tiles, taken.values())
+        if tile:
+            add_size(tile, name)
         if tile and not price_confirmed(tile, price, tile_terms(tile, price)[0]):
             big = _reread(ocr, tile)
             if big and abs(big - price) < 0.005:
@@ -189,6 +209,14 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
         offer["unconfirmed"] = not confirmed
         raw.append(offer)
     return raw
+
+
+def _as_hotspot(d: ProductDeal) -> dict:
+    """Pinezka odtworzona z zapisanej oferty; w raw_text jest cena z danych strony, nawet gdy liczy się ta z gazetki."""
+    m = re.match(r"(.*) (\d+\.\d\d) zł \(EAN (\w+)\)", d.raw_text or "", re.S)
+    x, y, w, h = (float(v) for v in d.source_box.split(",")) if d.source_box else (0.5, 0.5, 0, 0)
+    return {"id": d.id.rsplit("_", 1)[-1], "ean": m and m.group(3), "xPosition": (x + w / 2) * 100, "yPosition": (y + h / 2) * 100,
+            "product": {"name": m.group(1) if m else d.name, "price": m.group(2) if m else d.promo_price}}
 
 
 def _tiles_of(hotspots: List[dict], ocr: Optional[OcrPage], tiles: list) -> dict:
