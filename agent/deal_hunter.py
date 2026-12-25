@@ -249,6 +249,18 @@ PIECE_KG = {"cytryn": 0.12, "limonk": 0.08, "pomarancz": 0.2, "mandaryn": 0.08, 
             "marchew": 0.1, "marchwi": 0.1, "burak": 0.15, "batat": 0.3, "pietruszk": 0.1, "seler": 0.5, "mango": 0.4}
 
 
+# Towar na wagę bez podanej ilości: tyle zwykle bierze się na raz (kg). Nikt pisząc "szynka" nie chce kilograma
+PORTION_KG = [(r"kielbas|parowk|frankfurt|serdel|kaszank|pieczark|papryk|cytryn|sliwk", 0.5), (r"limonk|imbir|czosn|chili", 0.1), (r"poledwiczk", 0.5)]
+PORTION_BY_KIND = {"wedliny": 0.2, "nabial": 0.25, "ryby_przetw": 0.2, "slodycze": 0.3, "dania": 0.3, "przetwory": 0.2, "kawa_herbata": 0.1}
+
+
+def usual_portion(query: str) -> float:
+    """Zwykła porcja towaru na wagę: 200 g szynki, pół kilo kiełbasy, kilogram ziemniaków."""
+    text = strip_accents(canonical(query))
+    by_name = next((kg for pattern, kg in PORTION_KG if re.search(rf"\b(?:{pattern})", text)), None)
+    return by_name or PORTION_BY_KIND.get(classify(text) or "", 1.0)
+
+
 def piece_weight(query: str) -> Optional[float]:
     """Ile waży zwykle jedna sztuka ('cytryny' → 0,12 kg); None, gdy nie wiadomo."""
     return next((kg for word, kg in PIECE_KG.items() if re.search(rf"\b{word}", strip_accents(query))), None)
@@ -487,38 +499,46 @@ class DealHunterAgent:
             ids = {d.id for d in candidates}
             return candidates, sorted((d for d in ordinary if d.id not in ids), key=price_per_unit) + related
         product, size = canonical(without_size(item)), item.query[len(without_size(item)):]
-        key = " ".join(strip_accents(product).split())
 
-        def search(query: str) -> Tuple[List[ProductDeal], List[ProductDeal]]:
-            return self._find_product(item.model_copy(update={"query": query + size}), day)
+        def search(query: str, typos: bool = False) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+            return self._find_product(item.model_copy(update={"query": query + size}), day, typos)
 
-        if key in GENERAL:
-            found = [search(query)[0] for query in GENERAL[key]]
-            first = next((deals for deals in found if any(self.applies(item, d) and not is_unconfirmed(d) for d in deals)), [])
-            return first, [min(deals, key=price_per_unit) for deals in found if deals and deals is not first]
-        if key in SAME_AS:
-            found = [search(query) for query in SAME_AS[key]]
-            candidates = list({d.id: d for deals, _ in found for d in deals}.values())
-            ids = {d.id for d in candidates}
-            return candidates, list({d.id: d for _, deals in found for d in deals if d.id not in ids}.values())
-        candidates, related = search(product)
+        def look_up(query: str, typos: bool = False) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+            key = re.sub(r" \d$", "", " ".join(strip_accents(query).split()))       # "mleko modyfikowane 2"
+            if key in GENERAL:
+                found = [search(q)[0] for q in GENERAL[key]]
+                first = next((deals for deals in found if any(self.applies(item, d) and not is_unconfirmed(d) for d in deals)), [])
+                return first, [min(deals, key=price_per_unit) for deals in found if deals and deals is not first]
+            if key in SAME_AS:
+                pairs = [search(q) for q in SAME_AS[key]]
+                candidates = {d.id: d for deals, _ in pairs for d in deals}
+                return list(candidates.values()), list({d.id: d for _, deals in pairs for d in deals if d.id not in candidates}.values())
+            return search(query, typos)
+
+        candidates, related = look_up(product, typos=True)
         wanted = read_query(product)
         if not candidates and not (wanted.head and not wanted.marked):     # "czekolada biała" to nie "czekolada"
             for query in simpler(product):
-                candidates, others = search(query)
+                candidates, others = look_up(query)
                 if candidates:
                     ids = {d.id for d in candidates}
                     return candidates, others + [d for d in related if d.id not in ids]
+        if not candidates and not any(head_is_query(query_stems(product)[:1], d) for d in related):     # "zupa pomidorowa": pokażemy inne zupy
+            ids = {d.id for d in related}
+            others = self.db.search_deals(product.split()[0], limit=100)
+            related = self._closest_first(product, related + [d for d in others if available_on(d, day) and d.id not in ids])
         return candidates, related
 
-    def _find_product(self, item: BasketItemRequest, day: date, corrected_already: bool = False) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+    def _find_product(self, item: BasketItemRequest, day: date, typos: bool = True) -> Tuple[List[ProductDeal], List[ProductDeal]]:
         """Jedno wyszukanie dla find_candidates_and_related: dokładnie to hasło, bez zamienników."""
         wanted = read_query(without_size(item))
         query = wanted.base
         found, corrected = self.db.search_deals_with_info(query, limit=500)
-        if corrected and not corrected_already:   # literówka: dalej jak dla poprawionego hasła ('mlkeo' to też nie mleko w proszku)
+        if corrected and not typos:
+            return [], []
+        if corrected:   # literówka: dalej jak dla poprawionego hasła ('mlkeo' to też nie mleko w proszku)
             return self._find_product(item.model_copy(
-                update={"query": wanted.restore(corrected) + item.query[len(without_size(item)):]}), day, corrected_already=True)
+                update={"query": wanted.restore(corrected) + item.query[len(without_size(item)):]}), day, typos=False)
         deals = [d for d in found if available_on(d, day)]
         if not deals:
             related: List[ProductDeal] = []
@@ -665,11 +685,13 @@ class DealHunterAgent:
 
     @staticmethod
     def _pieces_note(item: BasketItemRequest, deal: ProductDeal, packs: Optional[int]) -> Optional[str]:
+        if item.quantity == 1 and item.unit is None and packs is None and usual_portion(item.query) < 1:
+            return f"zwykła porcja {_fmt_amount(usual_portion(item.query), 'kg')}: dopisz wagę, jeśli chcesz inną"
         if item.quantity <= 1 or item.unit == "opak":
             return None
         if packs is None:
             grams = piece_weight(item.query)
-            return f"licząc ok. {grams * 1000:g} g na sztukę" if grams else "licząc 1 kg na sztukę"
+            return f"licząc ok. {grams * 1000:g} g na sztukę" if grams else f"licząc {_fmt_amount(usual_portion(item.query), 'kg')} na sztukę"
         if not wants_pieces(item) and packs == item.quantity:
             return None
         count = pieces_in_pack(deal) if wants_pieces(item) else deal.pack_count
@@ -680,12 +702,12 @@ class DealHunterAgent:
 
     @staticmethod
     def weight_amount(item: BasketItemRequest) -> float:
-        """Ilość w kg dla towaru na wagę ('karp' bez ilości to 1 kg, '3 cytryny' to ok. 0,36 kg)."""
+        """Ilość w kg dla towaru na wagę ('karp' bez ilości to 1 kg, 'szynka' 200 g, '3 cytryny' to ok. 0,36 kg)."""
         if item.unit in ("g", "ml"):
             return item.quantity / 1000.0
         if item.unit is None and item.quantity > 1:
-            return item.quantity * (piece_weight(item.query) or 1.0)
-        return item.quantity
+            return item.quantity * (piece_weight(item.query) or usual_portion(item.query))
+        return usual_portion(item.query) if item.unit is None else item.quantity
 
     def _bill(self, item: BasketItemRequest, deal: ProductDeal) -> Tuple[float, float, float, Optional[float]]:
         """(ilość, z tego poza promocją: ponad limit albo bez kompletu, cena promocyjna i zwykła za sztukę albo za kg)."""

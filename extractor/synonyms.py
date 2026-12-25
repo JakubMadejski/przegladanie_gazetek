@@ -73,12 +73,21 @@ SAME_THING = [
     ("marchew", "marchewka", "marchewki", "marchewek", "marchwi"),
     ("buraki", "burak", "buraczki", "burakow"),
     ("cebula", "cebulka", "cebulki", "cebule"),
+    ("hamburger", "hamburgery", "hamburgera", "burger", "burgery"),
+    ("kota", "kot", "koty", "kotow"),
+    ("psa", "pies", "psy", "psow"),
 ]
 
 
 def same_thing(word: str) -> Tuple[str, ...]:
     """Inne słowa na ten sam produkt, bez polskich znaków ('udka' → 'udo', 'uda'...)."""
-    return next((tuple(w for w in group if w != word) for group in SAME_THING if word in group), ())
+    out = next((tuple(w for w in group if w != word) for group in SAME_THING if word in group), ())
+    # Ruchome "e": "ogórki" i "ogórek", "serki" i "serek"
+    if re.fullmatch(r"\w{3,}k(?:i|a|u|ow)", word):
+        out += (re.sub(r"k(?:i|a|u|ow)$", "ek", word),)
+    elif re.fullmatch(r"\w{3,}ek", word):
+        out += (word[:-2] + "ki", word[:-2] + "ka")
+    return out
 
 
 # Końcówki fleksyjne w języku polskim do prostego rdzeniowania (stemmingu)
@@ -151,7 +160,7 @@ _SPOKEN = {
     "jarzyny": "jazyny jarzynki", "śledzie": "sledzik sledziki", "tuńczyk": "tunczyka", "sałata": "salate", "cytryny": "cytrynka cytryna cytryne",
     "pomidory": "pomidor pomidorow", "pieczarki": "pieczarek", "kaszanka": "kaszaneczka", "ryż": "ryzu", "śmietana": "smietanke smietane",
     "kiszone": "kiszony kiszona kwaszone kwaszony", "ruskie": "roskie", "rogale": "rogaliki rogalik rogalikow", "świece": "swieczki swieczka swieczek",
-    "pączki": "paczkow paczek", "dżem": "dzemik dzemu", "krem": "kremik",
+    "mielone": "mielonego", "dżem": "dzemik dzemu", "krem": "kremik",
 }
 _WORDS: Dict[str, str] = {variant: word for word, variants in _SPOKEN.items() for variant in variants.split()}
 # Całe wyrażenia (bez polskich znaków)
@@ -161,25 +170,26 @@ _PHRASES = [(re.compile(rx), text) for rx, text in (
     (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
     (r"\blay ?'?s\b|\blays\b", "chipsy lay's"), (r"\bpaper? ?toal\w*", "papier toaletowy"), (r"\bprince ?polo\b", "prince polo"),
     (r"\bpiers\w* z (kurczak|indyk)\w*", r"filet z \1a"), (r"\b(kurczak|indyk)\w* (?:filet|piers)\w*", r"filet z \1a"),
-    (r"\b(?:lody|loda|lodow)\b", "lody"))]
+    (r"\bpomidorki(?: koktajlowe| cherry)?\b", "pomidory koktajlowe"))]
 # Hasło, pod którym gazetki piszą co innego: wszystko z listy jest tym, o co chodzi
 SAME_AS: Dict[str, List[str]] = {
     "mleko modyfikowane": ["bebiko", "bebilon", "mleko nan", "mleko następne"], "parmezan": ["parmezan", "grana padano"],
     "tabletki do zmywarki": ["tabletki do zmywarki", "kapsułki do zmywarki"], "kapsulki do zmywarki": ["kapsułki do zmywarki", "tabletki do zmywarki"],
     "kostki rosolowe": ["kostki rosołowe", "rosół w kostkach", "bulion"], "kostka rosolowa": ["kostki rosołowe", "rosół w kostkach", "bulion"],
-    "rogale": ["rogal", "croissant"], "mak": ["mak", "masa makowa"], "hamburgery": ["hamburger", "burger"], "hamburger": ["hamburger", "burger"],
-    "zupa chinska": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"], "zupki chinskie": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"],
+    "rogale": ["rogal", "croissant"], "ser do pizzy": ["mozzarella", "ser tarty", "ser gouda"], "pierogi z miesem": ["pierogi z mięsem", "pielmieni"],
+    "odkamieniacz": ["odkamieniacz", "płyn do odkamieniania", "płyn zero kamienia"], "mak": ["mak", "masa makowa"], "zupa chinska": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"], "zupki chinskie": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"],
     "sos do spaghetti": ["sos do spaghetti", "sos pomidorowy", "sos boloński", "sos barilla"], "sos pomidorowy": ["sos pomidorowy", "sos barilla"],
     "sos bolonski": ["sos boloński", "sos barilla"], "plyn do podlog": ["płyn do podłóg", "płyn do mycia paneli", "płyn uniwersalny"],
     "porcja rosolowa": ["porcja rosołowa", "podudzie z kurcząt", "udo z kurcząt", "elementy z kurczaka"], "swiece": ["świece", "podgrzewacze"],
     "obiadek": ["obiadek", "danie bobovita", "danie gerber"], "sloiczek": ["danie bobovita", "danie gerber"], "gerber obiadek": ["danie gerber"],
-    "sloiczek obiadek": ["danie bobovita", "danie gerber"], "deserek": ["deser bobovita", "mus owocowy"], "deserek owocowy": ["deser bobovita", "mus owocowy"],
-    "woda smakowa": ["woda smakowa", "woda witaminowa", "napój aqua"], "przecier pomidorowy": ["przecier pomidorowy", "passata"],
-    "passata": ["passata", "przecier pomidorowy"], "maszynki do golenia": ["maszynka do golenia", "masz. do golenia"], "maszynki": ["masz. do golenia"],
+    "sloiczek obiadek": ["danie bobovita", "danie gerber"], "deserek": ["deser bobovita", "mus bobovita"], "deserek owocowy": ["deser bobovita", "mus bobovita"],
+    "mus owocowy": ["mus owocowy", "mus bobovita"], "soczki": ["kubuś", "soczek", "sok jabłkowy"], "soczek": ["kubuś", "soczek", "sok jabłkowy"],
+    "woda smakowa": ["woda smakowa", "woda witaminowa", "napój aqua"], "przecier pomidorowy": ["przecier pomidorowy", "passata", "produkty pomidorowe"],
+    "passata": ["passata", "przecier pomidorowy", "produkty pomidorowe"], "maszynki do golenia": ["maszynka do golenia", "masz. do golenia"], "maszynki": ["masz. do golenia"],
     "gulasz": ["gulasz", "wołowina"], "wolowina gulaszowa": ["wołowina gulaszowa", "wołowina bez kości"], "mieso gulaszowe": ["mięso gulaszowe", "wołowina bez kości"],
     "konserwy": ["konserwa", "szynka konserwowa"], "kompot z suszu": ["owoce suszone", "mieszanka owoców kompotowa"], "przysmaki dla kota": ["dreamies"],
-    "pomidorki": ["pomidorki", "pomidor koktajlowy", "pomidor daktylowy", "pomidory mini"], "bulki kajzerki": ["kajzerki", "bułki"], "kajzerki": ["kajzerki", "bułki"],
-    "pomidorki koktajlowe": ["pomidorki", "pomidor koktajlowy", "pomidor daktylowy", "pomidory mini"], "szampan": ["szampan", "wino musujące", "prosecco"],
+    "bulki kajzerki": ["kajzerki", "bułki"], "kajzerki": ["kajzerki", "bułki"],
+    "szampan": ["szampan", "wino musujące", "prosecco"],
     "piccolo": ["piccolo"], "ryba mrozona": ["mintaj", "dorsz", "ryba z pieca"], "warzywa na patelnie": ["warzywa na patelnię", "mieszanka jarzynowa"],
     "worki na smieci": ["worki na śmieci"], "owoce mrozone": ["jagoda mrożona", "truskawki mrożone", "wiśnie hortex"],
 }
@@ -207,7 +217,7 @@ _SOFT_RE = re.compile(
 _PURPOSE_RE = re.compile(r"\s+(?:na|do|dla|w|z|ze) (?!kost)\w+(?: \w+)?$")
 # Przy tych słowach przeznaczenie mówi, co to jest: "płyn do podłóg", "sól do zmywarki"
 _VAGUE = re.compile(r"^(?:plyn|krem|zel|past[ay]|proszek|tabletki|kapsulki|papier|spray|olejek|mleczko|sos|przypraw|rekaw|karma|przysmak|mus|farba|sol|balsam|maska|"
-                    r"lakier|preparat|srodek|filet|udk|skrzyd|podudz|noga|danie|zupa|ciasto|swiec|napoj|woda|baza|spod|foli|torb|worki|deser|salatka|pasztet|bulki|kasz)")
+                    r"lakier|preparat|srodek|filet|udk|skrzyd|podudz|noga|danie|zupa|ciasto|swiec|napoj|woda|baza|spod|foli|torb|worki|deser|salatka|pasztet|bulki|kasz|patyczk|oliwka|kula)")
 
 
 _PREPOSITIONS = {"z", "ze", "do", "w", "we", "na", "dla", "o", "od", "po", "bez"}
@@ -231,8 +241,8 @@ def simpler(query: str) -> List[str]:
     """Coraz ogólniejsze hasła, które znaczą to samo: 'mleko do kawy' → 'mleko', 'dezodorant męski' → 'dezodorant'."""
     norm = " ".join(strip_accents(query).split())
     out = []
-    if not _VAGUE.match(norm):
-        shorter = _PURPOSE_RE.sub("", norm)
+    shorter = _PURPOSE_RE.sub("", norm)
+    if not _VAGUE.match(norm) or set(shorter.split()) & _PREPOSITIONS:      # "proszek do prania dla dzieci"
         if shorter != norm:
             out.append(shorter)
             norm = shorter

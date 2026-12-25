@@ -27,15 +27,20 @@ FEATURES = {
     "w proszku": (r"w proszku", {"nabial", "jaja"}),
     "w puszce": (r"w puszce|w soku|w syropie|\bkrojon\w*", {"owoce_warzywa"}),
     "suszone": (r"\bsuszon\w*|\bgranulowan\w*|\bmielon\w*", {"owoce_warzywa"}),
+    "koktajlowe": (r"pomidor\w*(?: \w+)? (?:koktajl|cherry|daktyl|mini|truskawk)\w*|pomidorki|minipomidor", {"owoce_warzywa"}),
+    "mokra": (r"\bmokr\w*|saszet\w*|\b[1-9]\d{1,2} g\b", set()),
+    "sucha": (r"\bsuch[aey]\b|\d kg\b", set()),
     "dla dzieci": (r"dla dzieci|\bjunior\b|\bkids\b", {"kosmetyki"}),
-    "niegazowana": (r"\bniegaz\w*", set()),
+    "niegazowana": (r"\bniegaz\w*|zywiec zdroj|cisowianka(?! perlage)|\bkinga\b|primavera|naleczowianka", set()),
     "gazowana": (r"\bgaz(?:owan\w*|\b\.?)", set()),
     # Gazetka rzadko pisze "żółty": gouda, edam czy tylżycki to ser żółty
     "ser żółty": (r"\bzolt\w*|\b(?:goud|edam|tylz|maasdam|radamer|krolewsk|podlask|morsk|cheddar|ement|emment|"
                   r"mimolett|gruyer)\w*", set()),
 }
 # Cechy, które w haśle poznajemy inaczej niż w nazwie oferty ("ser gouda" to nie prośba o dowolny żółty)
-QUERY_FEATURES = {"ser żółty": r"\bzolt\w*(?= ser)|(?<=\bser )zolt\w*|(?<=\bsera )zolt\w*|(?<=\bsery )zolt\w*"}
+QUERY_FEATURES = {"koktajlowe": r"\bkoktajl\w*|\bcherry\b|\bdaktylow\w*", "niegazowana": r"\bniegaz\w*",
+                  "mokra": r"(?<=karma )mokra|(?<=ta )mokra|(?<=sa )mokra|\bsaszet\w*", "sucha": r"(?<=karma )sucha|(?<=ta )sucha|(?<=sa )sucha",
+                  "ser żółty": r"\bzolt\w*(?= ser)|(?<=\bser )zolt\w*|(?<=\bsera )zolt\w*|(?<=\bsery )zolt\w*"}
 # "pampersy 4", "pieluchy rozmiar 5": rozmiar, a nie liczba paczek ani dzieci w kilogramach
 # Wino: gazetka podaje kolor i smak w opisie albo po obcemu w nazwie ("Bianco", "Red"), czasem mówi o nim tylko szczep
 WINE_RE = re.compile(r"\bwin(?:o|a|em)\b")
@@ -65,7 +70,7 @@ MARKED = {
     "masl(?!ank)": r"klarowan|orzech|roslin|smakow|czosnk|ziol|kakaow|shea",
     "jogurt": r"pitn|do picia|skyr|protein",
     "twarog": r"sernik|\bdeser|rolad",
-    r"ser(?:a|em|y|ow)?\b": r"mozzarell|camembert|brie\b|plesn|gorgonzol|burrat|feta|typu? grec|grecki|w kostkach|almette|do smarow|topion|"
+    r"ser(?:a|em|y|ow)?\b": r"mozzarell|camembert|brie\b|plesn|gorgonzol|burrat|feta|typu? grec|grecki|w kostkach|almette|soser|do smarow|topion|"
            r"twarog|mascarpone|ricott|hallou|grill|kozi|parmezan|grana",
     "jaj": r"przepiorcz|gotowan|barwion",
     # pieczywo
@@ -81,7 +86,7 @@ MARKED = {
     "parow": r"roslin|wegan|sojow",
     "pasztet": r"roslin|wegan|sojow",
     # warzywa i owoce
-    "pomidor": r"koktajl|truskawkow|cherry|daktylow",
+    "pomidor": r"suszon",
     "ziemniak": r"ziemniaczk|\w*gotowan|smazon|pieczon|cwiart",
     "ogor": r"snack|kisz|konserw|tradycyjn|malosol|korniszon|kanapkow|chili|curry",
     "marche?w": r"snack|gotowan|tart|z grosz",
@@ -246,7 +251,9 @@ def _ready_to_drink(wanted: Wanted, deal) -> bool:
 def split_variants(query: str, deals: List) -> Tuple[List, List]:
     """(oferty z właściwym wariantem, inne warianty tego samego produktu)."""
     wanted = read_query(query)
-    fits = [d for d in deals if wanted.matches(d.name) and not _ready_to_drink(wanted, d)
+    # Karma: "85 g" albo "4 kg" mówi, czy to saszetka, czy sucha; bywa tylko w opisie
+    pets = wanted.features & {"mokra", "sucha"}
+    fits = [d for d in deals if wanted.matches(f"{d.name} {getattr(d, 'size_label', None) or ''}" if pets else d.name) and not _ready_to_drink(wanted, d)
             and (not wanted.wine or wanted.right_wine(f"{d.name} {getattr(d, 'raw_text', '') or ''}"))]
     kept = {id(d) for d in fits}
     return fits, [d for d in deals if id(d) not in kept]

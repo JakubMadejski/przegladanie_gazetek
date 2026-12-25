@@ -43,6 +43,7 @@ NON_FOOD = {"chemia", "kosmetyki", "dziecko", "zwierzeta", "dom"}
 
 # 1. Reguły nadrzędne — sprawdzane na całej nazwie, przed rzeczownikiem
 OVERRIDES: List[Tuple[str, str]] = [
+    ("chemia", r"papier\w* toalet|reczniki? (?:pap\b|papierow)"),       # "3w" to trzy warstwy, a nie waty
     ("zwierzeta", r"dla (psa|psow|kota|kotow|ptakow|gryzoni)|\bkarma\b|zwirek|whiskas|pedigree|sheba|gourmet gold|friskies"),
     ("alkohol", r"\b(lech|tyskie|zywiec(?!\s+zdr)|desperados|budweiser|budvar|kasztelan|tatra|perla|zlaty|warka|harnas|okocim|"
                 r"heineken|carlsberg|jack daniel'?s|jim beam|jameson|captain morgan|tullamore|evan williams|cin&cin|edelkirsch|jagermeister|"
@@ -158,7 +159,7 @@ CUTS = r"filet(y|a)?|plat(y)?|porcj(a|e)|pier(s|si)|polędwic(a|y)|poledwic(a|y)
 
 # 3. Modyfikatory: (rodzaj wyjściowy, wzorzec w nazwie, nowy rodzaj)
 MODIFIERS: List[Tuple[str, str, str]] = [
-    ("mieso", r"faszerowan|nadziewan|panierowan|w sosie|w sos\b|z kasz|voila|teriyaki|do piekarnika|nuggets|w panierce|gotowe do pieczenia|"
+    ("mieso", r"faszerowan|z puree|nadziewan|panierowan|w sosie|w sos\b|z kasz|voila|teriyaki|do piekarnika|nuggets|w panierce|gotowe do pieczenia|"
               r"po mysliwsku|w marynacie|z boczkiem", "dania"),
     ("mieso", r"wedzon|pieczon|gotowan|w plastrach|plastry|krojon|konserwow|dojrzewaj|od krajana|pikok|kraina wedlin|"
               r"krakus|tarczynski|sokolow|morliny|berlinki|z wedzarni|szynkow", "wedliny"),
@@ -170,6 +171,7 @@ MODIFIERS: List[Tuple[str, str, str]] = [
                       r"passata|pelati|polpa|sos |dzem|mus |kiszon|tarte|obiadowe|korniszon", "przetwory"),
     ("owoce_warzywa", r"mrozon", "dania"),
     ("nabial", r"klarowan", "tluszcze"),
+    ("sypkie", r"(na|z) pateln", "dania"),
     ("nabial", r"lody|w czekoladzie|wafel", "slodycze"),
     ("sypkie", r"\bmak(i)? (tort|poznan|pszen|zytn|orkisz|ziemniacz)", "sypkie"),
 ]

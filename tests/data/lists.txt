@@ -122,10 +122,10 @@
 @ ziemniaki = ziemniak !! chips|ugotow|frytk|skrob
 @ marchew = marchew|marchw !! deser|sok
 @ marchew z groszkiem = marchew.*grosz
-@ pietruszka = pietruszk|wloszcz|wroszcz !! sledz|krewet|pasta|oleju
+@ pietruszka = ^pietruszk
 @ natka = natka|natki pietr !! krewet
-@ seler = seler|wloszcz|wroszcz
-@ por = \bpory?\b|wloszcz|wroszcz
+@ seler = seler
+@ por = ^pory?\b
 @ wloszczyzna = wloszcz|wroszcz
 @ cebula = cebul !! czerwon|krazk|bagiet|rozek|chleb|chips|prazon
 @ cebula czerwona = cebul.*czerw
@@ -209,7 +209,7 @@
 @ majeranek = majerank
 @ ziele angielskie = ziele ang
 @ papryka mielona = papryka.*(miel|slodk[ao] \d|ostra)
-@ cynamon = cynamon !! kawa|cynamonka|krowk
+@ cynamon = ^cynamon\b|przypraw.*cynam
 @ proszek do pieczenia = proszek do piecz|soda oczy
 @ soda = soda oczy
 @ bulion = bulion|rosol.*kost|kostk.*ros
@@ -346,7 +346,7 @@
 @ plyn do wc = (plyn|zel) do wc|domestos
 @ kostka do wc = zawiesz|kostk.*wc|bref
 @ mleczko do czyszczenia = mleczko do czysz|cif|mleczko cytr
-@ odkamieniacz = odkam|kamien|cillit
+@ odkamieniacz = odkam|zero kamien|cillit
 @ worki na smieci = work\w+ na sm
 @ folia aluminiowa = folia alu
 @ folia spozywcza = folia spoz
@@ -537,7 +537,7 @@ do bigosu
 • serwetki
 = serwetki
 • świeczki na tort
-= swieczki
+= !swiecz.*tort
 • balony
 = !balon
 • lody
@@ -621,7 +621,7 @@ karma dla psa sucha 3 kg
 whiskas saszetki
 = karma dla kota
 przysmaki dla psa
-= !(przysmak|dreamies|dentast)
+= !(przysmak|dentast)
 
 ## 12. Naleśniki
 mąka 1 kg
@@ -858,7 +858,7 @@ bółki 5
 = bulki *5
 hleb
 = chleb
-żużel żelki
+rzelki
 = zelki
 pierogi róskie
 = pierogi
@@ -1339,7 +1339,7 @@ oliwka dla dzieci
 sudocrem
 = !sudocrem
 płyn do kąpieli
-= !(plyn do kap|kula do kap)
+= !plyn do kap
 proszek do prania dla dzieci
 = proszek do prania
 
@@ -1359,7 +1359,7 @@ jajka 2
 koperek
 = koperek
 kompot
-= !kompot
+= !^kompot
 ogórki 1 kg
 = ogorek *1kg
 barszcz czerwony
@@ -1495,7 +1495,7 @@ past. do zębów
 baton x5
 = baton *5
 kanapki
-= !kanap
+= !\bkanapk[ia]
 jogurt pitny 2 szt
 = jogurt pitny *2
 banany 3 szt
@@ -1565,13 +1565,13 @@ wata
 
 ## 57. Majsterkowanie i dom
 żarówka
-= !zarowk
+= !\bzarowk
 baterie
 = baterie
 znicze 4
 = znicze *4
 taśma klejąca
-= !tasma
+= !\btasma (kle|pak)
 folia aluminiowa
 = folia aluminiowa
 papier do pieczenia

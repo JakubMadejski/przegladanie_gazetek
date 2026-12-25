@@ -7,6 +7,7 @@ import re
 from typing import Callable, List, NamedTuple, Optional, Tuple
 
 from extractor.normalizer import strip_accents
+from extractor.synonyms import canonical
 from extractor.taxonomy import classify, noun_kind
 from models import StoreName
 
@@ -50,7 +51,7 @@ _NUM = r"\d+(?:[.,]\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True
 _UNIT = "|".join(f"(?:{u})" for u, _, _ in UNIT_WORDS)
 AMOUNT_HEAD_RE = re.compile(rf"^(?P<num>{_NUM})?\s*(?:x\s*)?(?P<unit>{_UNIT})?\.?\s+(?:z\s+)?(?P<rest>.+)$")
 AMOUNT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s*[-–:,]?\s+(?:x\s*)?(?P<num>{_NUM})\s*(?:x\b)?\s*(?P<unit>{_UNIT})?\.?$")
-_UNIT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s+(?P<unit>{CONTAINER}|zgrzewka|skrzynka)$")
+_UNIT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s+(?P<unit>(?!saszet)(?:{CONTAINER})|zgrzewka|skrzynka)$")
 # Liczba przy tych nazwach to rozmiar albo numer mleka, a nie liczba paczek
 SIZE_NAME_RE = re.compile(r"pampers|pielu(?:ch|sz)|pants|huggies|dada|rozmiar|rozm\b|bebi|modyfikowan|nast[eę]pne|\bnan\b|\bhipp\b|\b(?:nr|numer|typ)$", re.I)
 COUNT_X_RE = re.compile(r"^(?P<num>\d+(?:[.,]\d+)?)\s*[x×*]\s*(?P<rest>[^\d\s].*)$|^(?P<rest2>.+?)\s*[x×*]\s*(?P<num2>\d+(?:[.,]\d+)?)$")
@@ -90,6 +91,10 @@ def _pack_unit(product: str) -> Optional[str]:
     return "opak" if PIECES_RE.search(strip_accents(product)) else None
 
 
+def _is_product(name: str) -> bool:
+    return classify(canonical(name)) is not None
+
+
 def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
     """Rozdziela ilość i nazwę: '2x masło', 'pół kg karpia', 'mleko 2 l', 'kilo jabłek', 'masło x2', 'karton mleka'."""
     part = " ".join(part.split())
@@ -127,7 +132,8 @@ def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
             continue
         if unit in ("container", "kitchen") or regex is _UNIT_TAIL_RE:
             # "kostka do wc", "torebki prezentowe", "kostki rosołowe" to nazwy, a nie miary
-            if rest.split()[0] in PREPOSITIONS or not (classify(rest) or num and unit == "container"):
+            words = rest.split()
+            if words[0] in PREPOSITIONS or words[-1] in PREPOSITIONS or not (_is_product(rest) or num and unit == "container"):
                 continue
         qty = _number(num)
         if qty is None:
@@ -263,7 +269,7 @@ def _without_heading(line: str, last: bool) -> str:
     return rest if known or classify(name) is None or classify(rest) else line.replace(":", " ")
 
 
-def _entry(part: str) -> Optional[Entry]:
+def _entry(part: str, together: Together) -> Optional[Entry]:
     notes = [n.strip() for n in _NOTE_RE.findall(part) if n.strip()]
     part = _NOTE_RE.sub(" ", part)
     alternative = _ALTERNATIVE_RE.split(part, maxsplit=1)
@@ -275,7 +281,8 @@ def _entry(part: str) -> Optional[Entry]:
         m = _NOTE_AMOUNT_RE.match(note)
         if m:                                              # "(20 dag, cienko)", "(8)"
             part, note = f"{part.strip()} {m.group('amount')}", (m.group("left") or "").strip()
-        elif _is_variant(part, note):                      # "(bez laktozy)", "(czerwone wytrawne)"
+        elif _is_variant(part, note) or re.fullmatch(r"[^\W\d_]+", note) and together(part.split()[-1] if part.split() else "", note):
+            # "(bez laktozy)", "(czerwone wytrawne)", "(ziarnista)"
             part, note = f"{part.strip()} {note}", ""
         if note:
             kept.append(note)
@@ -315,6 +322,6 @@ def read_list(text: str, together: Together = lambda a, b: False) -> List[Tuple[
                 part = _OPENING_RE.sub("", part, count=1)
             part = _ENDING_RE.sub("", part)
             pieces = [part] if "(" in part or _ALTERNATIVE_RE.search(part) else split_run(part, together)
-            entries += [e for e in map(_entry, pieces) if e]
+            entries += [e for e in (_entry(p, together) for p in pieces) if e]
         out.append((raw.strip(), entries))
     return out
