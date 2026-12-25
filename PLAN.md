@@ -19,12 +19,13 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
       Na 10 listach próbnych cenę ma 166 z 202 pozycji (w samym planie 123); reszty nie podaje żadna gazetka.
 - [x] „Moje sklepy” = tylko Lidl: plan pokazuje jego zwykłe ceny zamiast 0 produktów.
 
-## 3. Trafniejsze produkty
+## 3. Trafniejsze produkty — zrobione 25.12.2026
 
-- [ ] „wino czerwone”, „wino białe” nic nie znajdują mimo ok. 70 win z katalogu Netto.
-- [ ] „mydło” → płyn do podłóg; „kaszka” (lista dla dziecka) → kasza jęczmienna; „twaróg” → 1 kg za 19,99 zł,
-      choć są opakowania 250–340 g; „pizza mrożona”, „parówki dla dzieci” → „nie ma w gazetkach”, choć są oferty.
-- [ ] Niepewna cena (czosnek 7,99 zł, w gazetce 1,99 zł) nigdy nie jest wybierana do planu.
+- [x] „wino czerwone”, „białe”, „wytrawne”…: kolor i smak czytamy z opisu i nazwy (szczep, „Bianco”, „Red”). Gdy gazetka
+      nie podaje wariantu, plan to mówi i liczy, ile innych jest w promocji.
+- [x] „mydło” nie daje płynu do podłóg, „kaszka” kaszy jęczmiennej, a „twaróg” kilograma za 19,99 zł;
+      „pizza mrożona” i „parówki dla dzieci” znajdują oferty.
+- [x] Niepewna cena nigdy nie trafia do planu; pozycja mówi, ile odczytaliśmy i że trzeba sprawdzić przy półce.
 
 ## 4. Teksty, które mylą
 

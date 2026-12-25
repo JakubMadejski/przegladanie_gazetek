@@ -33,6 +33,26 @@ class TestOrdinaryProduct(Base):
         deals = [self.deal(L, n, 5.0) for n in names]
         return [d.name for d in split_variants(query, deals)[0]]
 
+    def test_wine_colour_and_taste_come_from_description(self):
+        from types import SimpleNamespace as Deal
+        from extractor.variants import read_query, split_variants
+        red = Deal(name="Wino Egri Bikavér 750 ml", raw_text="Węgry\nwytrawne", unit="l")
+        white = Deal(name="Wino Landen Liebfraumilch 750 ml", raw_text="Niemcy\npółsłodkie", unit="l")
+        unknown = Deal(name="Wino Juliano 750 ml", raw_text="Polska\npółsłodkie", unit="l")
+        wines = [red, white, unknown]
+        for query, fits in (("wino czerwone", [red]), ("białe wino", [white]), ("wino czerwone wytrawne", [red]),
+                            ("wino półsłodkie", [white, unknown]), ("wino", wines)):
+            self.assertEqual(split_variants(query, wines)[0], fits, query)
+        self.assertEqual(read_query("cebula czerwona").wine, frozenset())
+
+    def test_words_that_leaflets_do_not_print(self):
+        from extractor.variants import read_query
+        self.assertTrue(read_query("pizza mrożona").matches("Pizza Guseppe Dr.Oetker 335 g"))
+        self.assertTrue(read_query("parówki dla dzieci").matches("Parówki Krakus 200 g"))
+        self.assertFalse(read_query("kaszka dla dzieci").matches("Kasza jęczmienna perłowa"))
+        self.assertTrue(read_query("kaszka").matches("Nestle Kaszka mleczno-ryżowa 230 g"))
+        self.assertEqual(read_query("groszek mrożony").base, "groszek mrożony")      # tu to inny produkt
+
     def test_infant_formula_and_flavoured_sugar_are_not_the_ordinary_product(self):
         from extractor.variants import read_query
         self.assertFalse(read_query("mleko").matches("HIPP Bio Combiotik 2 mleko następne"))

@@ -36,6 +36,21 @@ FEATURES = {
 # Cechy, które w haśle poznajemy inaczej niż w nazwie oferty ("ser gouda" to nie prośba o dowolny żółty)
 QUERY_FEATURES = {"ser żółty": r"\bzolt\w*(?= ser)|(?<=\bser )zolt\w*|(?<=\bsera )zolt\w*|(?<=\bsery )zolt\w*"}
 # "pampersy 4", "pieluchy rozmiar 5": rozmiar, a nie liczba paczek ani dzieci w kilogramach
+# Wino: gazetka podaje kolor i smak w opisie albo po obcemu w nazwie ("Bianco", "Red"), czasem mówi o nim tylko szczep
+WINE_RE = re.compile(r"\bwin(?:o|a|em)\b")
+WINE_FEATURES = {
+    "czerwone": r"\bczerwon\w*|\bross[oi]\b|\bred\b|\brouge\b|\btinto\b|merlot|cabernet|malbec|tempranillo|s[hy]iraz|syrah|chianti|"
+                r"\brioja|primitivo|montepulciano|pinot no?ir|carmenere|zinfandel|negroamaro|sangiovese|bikaver",
+    "białe": r"\bbial\w*|\bbianc[oa]\b|\bwhite\b|\bblanco?\b|chardonnay|riesling|sauvignon blanc|pinot (?:grigio|gris)|prosecco|"
+             r"\bmuscat|moscato|gewurz|liebfrau|tokaj|verde\b|\bcava\b",
+    "różowe": r"\brozow\w*|\brose\b|\brosato\b|\brosado\b",
+    "wytrawne": r"(?<!pol)(?<!pol )\bwytrawn\w*|\bbrut\b|\bdry\b", "półwytrawne": r"\bpol ?wytrawn\w*",
+    "słodkie": r"(?<!pol)(?<!pol )\bslodk\w*", "półsłodkie": r"\bpol ?slodk\w*",
+}
+# Dopiski, których gazetka przy tym produkcie nie drukuje, a które niczego nie zmieniają: pizza z gazetki to zawsze mrożona
+# albo z lodówki, a kaszka jest dla dzieci
+SOFT_WORDS = [(re.compile(r"\bpizz"), re.compile(r"\bmrozon\w*")), (re.compile(r"\bfrytk"), re.compile(r"\bmrozon\w*")),
+              (re.compile(r"\b(?:kaszk|parow)"), re.compile(r"\bdla (?:dzieci|dziecka|niemowl\w*)"))]
 DIAPERS_RE = re.compile(r"\b(?:pamper|pielu|pants|huggies|dada)")
 SIZE_RE = re.compile(r"(?:\brozm\w*\.? ?)?(?<![\d.,-])\b([1-8])\b\+?(?![.,-]?\d)(?! ?(?:-|x\b|szt|opak|pacz|kg|pak\b|\+))")
 
@@ -48,7 +63,7 @@ MARKED = {
     "smietan": r"smietank|bita|w sprayu|roslin",
     "masl(?!ank)": r"klarowan|orzech|roslin|smakow|czosnk|ziol|kakaow|shea",
     "jogurt": r"pitn|do picia|skyr|protein",
-    "twarog": r"sernik",
+    "twarog": r"sernik|\bdeser|rolad",
     r"ser(?:a|em|y|ow)?\b": r"mozzarell|camembert|brie\b|plesn|gorgonzol|burrat|feta|typu? grec|grecki|w kostkach|almette|do smarow|topion|"
            r"twarog|mascarpone|ricott|hallou|grill|kozi|parmezan|grana",
     "jaj": r"przepiorcz|gotowan|barwion",
@@ -77,6 +92,8 @@ MARKED = {
     "cuk(?:ier(?!k)|r)": r"puder|smakow|wanil|trzcin|brazow|kokosow|brzozow|zeluj",
     r"mak[aie]\b": r"ziemniacz|kukurydz|ryzow|kokosow|migdal|zytni|orkisz|pelnoziarn|gryczan|owsian",
     "ryz": r"dmuchan|preparow|do sushi|czarn|dzik|na mleku",
+    "kaszk": r"kasza\b|wysokobialk|gryczan|jeczmien|jaglan|\bdeser",
+    "kasz(?!k|t)": r"\bkaszka",
     "makaron": r"pelnoziarn|razow|ryzow|sojow|zytni|gryczan|z (?:soczew|ciecierz)",
     r"sol[iea]?\b": r"peklow|do (?:kapiel|zmyw)|epsom|ziolow|czosnk",
     "olej": r"lnian|konopn|kokosow|sezam|ryzow|silnik|tloczon\w* na zimno|ekologicz|z (?:pestek|orzech|awokado|ostrop)",
@@ -111,6 +128,7 @@ MARKED = {
 _FEATURES = {name: (re.compile(rx), kinds) for name, (rx, kinds) in FEATURES.items()}
 _QUERY_RES = {name: re.compile(QUERY_FEATURES.get(name, rx)) for name, (rx, _) in FEATURES.items()}
 _MARKED = [(re.compile(r"\b(?:" + head + r")"), re.compile(r"\b(?:" + rx + r")")) for head, rx in MARKED.items()]
+_WINE = {name: re.compile(rx) for name, rx in WINE_FEATURES.items()}
 _PERCENT_RE = re.compile(r"(?<![\d.,-])(\d{1,3}(?:[.,]\d{1,2})?)\s?%(?!\s*(?:taniej|rabat|gratis))")
 # "mleko zwykłe" = bez wariantu (także bez zapisanego "Twojego wariantu")
 _PLAIN_RE = re.compile(r"\b(?:zwykl|dowoln)\w*")
@@ -137,6 +155,16 @@ class Wanted:
     kind: Optional[str]
     head: Optional[re.Pattern]         # wpis z MARKED dla tego produktu
     marked: Optional[re.Pattern]       # odmiany do odrzucenia (None, gdy klient sam napisał odmianę)
+    wine: FrozenSet[str] = frozenset()  # kolor i smak wina: szukamy ich także w opisie oferty
+
+    @property
+    def precise(self) -> bool:
+        """Czy klient chce konkretnego wariantu, którego gazetka może nie podawać."""
+        return bool(self.percents or self.sizes or self.features or self.wine)
+
+    def right_wine(self, text: str) -> bool:
+        norm = _norm(text)
+        return all(_WINE[f].search(norm) for f in self.wine)
 
     def restore(self, corrected: Optional[str]) -> str:
         """Pełne hasło po poprawieniu literówki w nazwie produktu: 'mlkeo 2%' → 'mleko 2%'."""
@@ -176,6 +204,10 @@ def read_query(query: str) -> Wanted:
         rest = rx.sub(" ", rest)
         return bool(found)
 
+    for head, soft in SOFT_WORDS:
+        if head.search(norm):
+            rest = soft.sub(" ", rest)
+    wine = {name for name, rx in _WINE.items() if take(rx)} if WINE_RE.search(norm) and kind == "alkohol" else set()
     for name, rx in _QUERY_RES.items():
         if take(rx):
             features.add(name)
@@ -188,13 +220,13 @@ def read_query(query: str) -> Wanted:
     base = " ".join(plain.split())
     if not re.search(r"[a-z]{2}", base):   # samo "bezalkoholowe" — nie ma czego wyciąć
         return Wanted(query, "", frozenset(), frozenset(), frozenset(), kind, None, None)
-    if not cut and plain == rest:
+    if not cut and base == norm:
         base = query
     noun = _norm(head_noun(base) or base)
     head, marked = next(((h, rx) for h, rx in _MARKED if h.match(noun)), (None, None))
     if marked and marked.search(_norm(base)):   # wzorce są bez polskich znaków: "pekińska" → "pekinska"
         marked = None   # "ser camembert" może być "pleśniowy"
-    return Wanted(base, " ".join(cut), percents, sizes, frozenset(features), kind, head, marked)
+    return Wanted(base, " ".join(cut), percents, sizes, frozenset(features), kind, head, marked, frozenset(wine))
 
 
 def _ready_to_drink(wanted: Wanted, deal) -> bool:
@@ -205,7 +237,8 @@ def _ready_to_drink(wanted: Wanted, deal) -> bool:
 def split_variants(query: str, deals: List) -> Tuple[List, List]:
     """(oferty z właściwym wariantem, inne warianty tego samego produktu)."""
     wanted = read_query(query)
-    fits = [d for d in deals if wanted.matches(d.name) and not _ready_to_drink(wanted, d)]
+    fits = [d for d in deals if wanted.matches(d.name) and not _ready_to_drink(wanted, d)
+            and (not wanted.wine or wanted.right_wine(f"{d.name} {getattr(d, 'raw_text', '') or ''}"))]
     kept = {id(d) for d in fits}
     return fits, [d for d in deals if id(d) not in kept]
 

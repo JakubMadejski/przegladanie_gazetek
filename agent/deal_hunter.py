@@ -411,6 +411,8 @@ def head_is_query(stems: List[Tuple[str, ...]], deal: ProductDeal) -> Optional[b
     h = head_noun(deal.name)
     if h is None or not stems:
         return None
+    if h == "ser" and re.search(r"\bser(?:ek)? twarog", strip_accents(deal.name)):
+        h = "twarog"                       # "Ser twarogowy półtłusty" to twaróg
     if h in GENERIC_HEADS:
         words = [""] + re.findall(r"\w+", strip_accents(deal.name))
         if any(w.startswith(s) and prev not in PREPOSITIONS and not prev.isdigit()   # nie "20% soku"
@@ -428,6 +430,16 @@ def _fmt_amount(value: float, base: str) -> str:
 
 def _sentence(text: str) -> str:
     return text if text.endswith(".") else text + "."
+
+
+def _bulk_dairy(deal: ProductDeal) -> bool:
+    """Kilogram twarogu albo sera w jednym opakowaniu: do pieczenia, a nie na zwykłe zakupy."""
+    unit, size = deal_size(deal)
+    return unit == "kg" and bool(size) and size >= 0.75 and not deal.sold_by_weight and bool(re.search(r"\b(?:ser|twarog)", strip_accents(deal.name)))
+
+
+def _upper(text: str) -> str:
+    return text[:1].upper() + text[1:]
 
 
 def _whole(x: float) -> int:
@@ -989,6 +1001,11 @@ class DealHunterAgent:
             reference = layout.references[idx]
             status, status_note = self._status(item, choice, row, [d for d in candidates_by_item[idx] if d.store in stores],
                                                reference, blocked, bool(max_stores))
+            wanted = read_query(without_size(item))
+            if status == "none" and not status_note and wanted.precise:
+                similar = [d for d in self.same_kind(wanted.base, related)[0] if d.store in stores]
+                if similar:      # "wino czerwone wytrawne", "parówki bez glutenu": produkt jest, wariantu nie widać
+                    status_note = f"Gazetki nie podają takiego wariantu. Innych w promocji: {len(similar)}."
             # "Kup więcej" tylko w sklepach z planu — chyba że dla tej pozycji i tak jest osobna wizyta
             here = set(assignment.values()) | set(regular)
             alone = choice and list(assignment.values()).count(choice.store) == 1
@@ -1086,16 +1103,18 @@ class DealHunterAgent:
         pools = [apps.with_regular(deals, blocked)[0] for deals in candidates]
         references, grid = [], []
         for item, pool in zip(items, pools):
-            # Niepotwierdzona cena wchodzi do gry dopiero, gdy pewnej nie ma w żadnym sklepie
-            for offers in ([d for d in pool if not is_unconfirmed(d)], pool):
-                reference = self.pick_reference(offers, lambda d: self.applies(item, d))
-                # Za mało sztuk na promocję: zostaje cena jednej sztuki, jeśli gazetka ją podaje
-                singles = [single_version(d) for d in offers if min_quantity(d) > 1 and not self.applies(item, d)]
-                offers = offers + [d for d in singles if d]
-                # Tabela: każda pozycja w każdym sklepie
-                row = {store: self.match_in_store(item, store, offers, reference) for store in stores}
-                if any(m.found for m in row.values()):
-                    break
+            # Niepotwierdzona cena nie wchodzi do planu: mówi o niej tylko status pozycji
+            offers = [d for d in pool if not is_unconfirmed(d)]
+            reference = self.pick_reference(offers, lambda d: self.applies(item, d))
+            # Za mało sztuk na promocję: zostaje cena jednej sztuki, jeśli gazetka ją podaje
+            singles = [single_version(d) for d in offers if min_quantity(d) > 1 and not self.applies(item, d)]
+            offers = offers + [d for d in singles if d]
+            if reference and item.quantity == 1 and item.unit is None and _bulk_dairy(reference):
+                # Jeden "twaróg" to kostka 340 g za 6,19 zł, a nie kilogram za 19,99 zł, choć tylko on jest bez warunku
+                reference = self.pick_reference([d for d in offers if self.applies(item, d) and not d.sold_by_weight
+                                                 and 0.1 <= (deal_size(d)[1] or 0) <= 0.5]) or reference
+            # Tabela: każda pozycja w każdym sklepie
+            row = {store: self.match_in_store(item, store, offers, reference) for store in stores}
             references.append(reference)
             grid.append(row)
 
@@ -1421,6 +1440,10 @@ class DealHunterAgent:
         if only_app:
             d = min(only_app, key=price_per_unit)
             return "none", f"Promocja {store_locative(d.store)} tylko z aplikacją {apps.app_name(d.store)}."
+        doubtful = [d for d in usable if is_unconfirmed(d) and self.applies(item, d)]
+        if doubtful:
+            d = min(doubtful, key=price_per_unit)
+            return "none", f"{_upper(store_locative(d.store))} odczytaliśmy {apps.money(d.promo_price)}, ale gazetka tego nie potwierdza. Sprawdź przy półce."
         return "none", None
 
     def _bulk_tip(self, item: BasketItemRequest, choice: Optional[StoreBasketMatch],

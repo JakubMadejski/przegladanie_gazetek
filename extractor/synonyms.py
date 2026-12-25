@@ -55,6 +55,7 @@ SYNONYM_GROUPS = {
     "czekolada": ["czekolada", "milka", "fin carre"],
     "sledz": ["sledz", "sledzie", "sledziow"],
     "sledzie": ["sledz", "sledzie", "sledziow"],
+    "twarog": ["twarog", "twarogow"],
     "szyneczka": ["szynka"],
     "bulka": ["bulka", "bulki"],
     "bulki": ["bulka", "bulki"],

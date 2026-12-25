@@ -201,13 +201,19 @@ class TestHonestNumbers(PlanCase):
         res = self.one([self.flagged(L, BUTTER, 4.00, regular=9.00, low_30=5.00)], "2x masło")
         self.assertEqual((res.savings_vs_regular, res.trips[0].savings_vs_regular), (2.0, 2.0))
 
-    def test_unconfirmed_offer_is_the_last_resort(self):
+    def test_unconfirmed_offer_is_never_chosen(self):
         doubtful = self.flagged(L, BUTTER, 1.99, regular=9.00, unconfirmed=True)
         res = self.one([doubtful, self.deal(D, BUTTER, 4.99)], "masło")
         self.assertEqual((res.plan[0].choice.store, res.plan[0].alternatives), (D, []))
         res = self.one([doubtful], "masło")
-        self.assertEqual((res.plan[0].choice.store, res.savings_vs_regular), (L, 0))
-        self.assertIn("nie potwierdza gazetka", res.plan[0].status_note)
+        self.assertEqual((res.trips, res.plan[0].status, res.savings_vs_regular), ([], "none", 0))
+        self.assertEqual(res.plan[0].status_note, "W Lidlu odczytaliśmy 1,99 zł, ale gazetka tego nie potwierdza. Sprawdź przy półce.")
+
+    def test_single_price_of_a_multi_buy_competes_with_big_packs(self):
+        """Jeden "twaróg" to kostka 340 g po cenie jednej sztuki, a nie kilogram, który akurat jest w promocji bez warunku."""
+        cube = self.flagged(S, "Twaróg półtłusty Krasnystaw 340 g", 5.49, regular=6.19, conditions="przy zakupie 2 szt.")
+        res = self.one([cube, self.deal(N, "Twaróg półtłusty Garwolin 1 kg", 19.99, regular=24.99)], "twaróg")
+        self.assertEqual((res.plan[0].choice.store, res.plan[0].choice.calculated_price), (S, 6.19))
 
 
 class TestQuantities(PlanCase):
