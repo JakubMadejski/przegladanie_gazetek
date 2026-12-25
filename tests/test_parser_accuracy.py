@@ -9,6 +9,7 @@ from extractor.leaflet_dates import find_date_banners, parse_dates
 from extractor.leaflet_parser import detect_offer_conditions, extract_offers, parse_size
 from extractor.ocr import OcrLine, OcrPage
 from extractor.price_facts import parse_facts
+from extractor.price_reread import fits_width, reread_price
 
 REF = date(2026, 12, 21)
 # Kilka linii drobnego druku, żeby mediana wysokości była jak na prawdziwej stronie
@@ -203,6 +204,129 @@ class TestRegularPrice(unittest.TestCase):
         got = offers("POLOmarket", (100, 50, 180, 18, "-22% OD 21,99 ZŁ -"), (110, 70, 160, 18, "CENY REGULARNEJ"),
                      (100, 100, 130, 60, "16,99"), (100, 180, 200, 22, "Pianka do włosów"), (100, 206, 60, 18, "200 ml"))
         self.assertEqual([(n, o["regular_price"]) for n, o in got.items()], [("Pianka do włosów 200 ml", 21.99)])
+
+
+class TestPageConditions(unittest.TestCase):
+    """Warunki spoza metki: nagłówek strony, punkty pod produktem, minimalna kwota zakupów."""
+    TILE = ((100, 500, 90, 60, "0,99"), (110, 580, 90, 18, "Limit 1 szt."), (60, 610, 200, 20, "Cukier biały kryształ"), (120, 632, 40, 18, "1 kg"))
+
+    def test_app_header_and_points_bar(self):
+        from models.conditions import is_app_condition, points_cost
+        o, = offers("Stokrotka", (290, 60, 590, 40, "Z aplikacją NASZA STOKROTKA"), (290, 110, 480, 40, "JESZCZE TANIEJ!"),
+                    *self.TILE, (80, 680, 130, 22, "20 PŁATKÓW")).values()
+        self.assertEqual(o["conditions"], "z aplikacją Nasza Stokrotka, za 20 Płatków, limit 1 szt.")
+        self.assertTrue(is_app_condition(o["conditions"]))
+        self.assertEqual(points_cost(o["conditions"]), "za 20 Płatków")
+
+    def test_advert_of_the_app_is_not_a_condition(self):
+        o, = offers("Stokrotka", (100, 60, 590, 40, "Nie masz aplikacji Nasza Stokrotka?"), *self.TILE,
+                    (60, 1300, 590, 30, "Szczegóły w regulaminie i w aplikacji.")).values()
+        self.assertEqual(o["conditions"], "limit 1 szt.")
+
+    def test_tile_badge_near_the_top_does_not_mark_the_page(self):
+        got = offers("Stokrotka", (100, 60, 120, 36, "z aplikacją"), (100, 105, 110, 70, "8,99"), (100, 200, 200, 22, "PIECZARKI KRAJOWE"),
+                     (100, 226, 40, 18, "1 kg"), (600, 505, 110, 70, "5,99"), (600, 600, 200, 22, "MARCHEW MYTA"), (600, 626, 40, 18, "1 kg"))
+        self.assertEqual({n.split()[0]: o["conditions"] for n, o in got.items()},
+                         {"PIECZARKI": "z aplikacją Nasza Stokrotka", "MARCHEW": None})
+
+    def test_members_only_footer(self):
+        # Zdanie bez gwiazdek dotyczy całej strony, "*** Akcja…" tylko cen z takim odnośnikiem
+        for prefix, expected in (("", "z aplikacją Żappka"), ("*** ", None)):
+            o, = offers("Żabka", (100, 500, 110, 60, "17,50"), (100, 580, 200, 22, "Pizza na wynos"), (100, 606, 60, 18, "400 g"),
+                        (20, 1300, 900, 16, prefix + "Akcja wyłącznie dla uczestników programu lojalnościowego Żappka.")).values()
+            self.assertEqual(o["conditions"], expected)
+
+    def test_one_price_for_products_listed_in_fine_print(self):
+        got = offers("Żabka", (500, 700, 400, 180, "5,00"), (100, 1000, 600, 60, "*Dobierz do zakupów za min.10 zł"),
+                     (20, 1250, 900, 18, "Cena przed obniżką: Ser Camembert lekki 120 g - 7,50 zł, Ser Królewski Sierpc 135 g - 7,99 zł."))
+        self.assertEqual({n: (o["promo_price"], o["regular_price"], o["conditions"]) for n, o in got.items()}, {
+            "Ser Camembert lekki 120 g": (5.0, 7.5, "przy zakupach za min. 10 zł"),
+            "Ser Królewski Sierpc 135 g": (5.0, 7.99, "przy zakupach za min. 10 zł")})
+
+
+class TestUnsurePrices(unittest.TestCase):
+    """Cena, której OCR nie był pewny: drugi odczyt wycinka, szerokość napisu, rachunek z opisu."""
+
+    @staticmethod
+    def reread(text, whole, cents, first, w=80, store="Żabka"):
+        def region(path, box, scale):
+            read = cents if scale == 5 else whole
+            return [OcrLine(0, 0, 50, 50, read, 1.0)] if read else []
+        return reread_price("x", OcrLine(0, 0, w, 50, text, 0.3), first, region, store)
+
+    def test_second_reading(self):
+        for text, whole, cents, first, value in (("829", "829", "99", 8.29, 8.99), ("6°9", "", "99", None, 6.99),
+                                                 ("480*", "480", "80*", 4.80, 4.80), ("799", "199", "99", 7.99, 1.99)):
+            r = self.reread(text, whole, cents, first)
+            self.assertEqual(r.value if r.sure else None, value, text)
+
+    def test_without_the_image_first_reading_stays(self):
+        r = self.reread("499", "", "", 4.99)
+        self.assertEqual((r.value, r.tried), (4.99, False))
+
+    def test_width_tells_how_many_digits(self):
+        self.assertTrue(fits_width(8.99, OcrLine(0, 0, 80, 50, "899", 0.3), "Żabka"))
+        self.assertFalse(fits_width(19.99, OcrLine(0, 0, 75, 50, "1999", 0.3), "Stokrotka"))
+
+    def test_broken_cents_from_unit_price(self):
+        lines = [OcrLine(100, 100, 100, 70, "6°9", 0.3)] + [OcrLine(x, y, w, h, t, 1.0) for x, y, w, h, t in (
+            (300, 100, 160, 24, "Chipsy Lay's"), (300, 130, 180, 18, "130 g; 53,77 zł/kg"), *FILLER)]
+        o, = extract_offers(OcrPage(1000, 1400, lines), "Żabka", 2)
+        self.assertEqual(o["promo_price"], 6.99)
+
+
+class TestDealsWithoutBigPrice(unittest.TestCase):
+    """Biedronka: "2+1 GRATIS" albo "DRUGI ZA 1 zł" zamiast ceny, a cena jednej sztuki w ramce pod nazwą."""
+
+    def tile(self, *badge):
+        return offers("Biedronka", *badge, (100, 300, 260, 20, "ŻELATYNA SPOŻYWCZA, 50 G"), (100, 330, 90, 16, "Cena za 1 szt."),
+                      (100, 348, 100, 16, "poza promocją:"), (215, 338, 40, 20, "3,99"))
+
+    def test_free_and_second_for(self):
+        for badge, price, condition in ((((100, 150, 130, 70, "2+1"), (100, 225, 130, 45, "GRATIS")), 2.66, "2+1 gratis"),
+                                        (((100, 150, 130, 26, "DRUGI ZA"), (100, 180, 130, 90, "1zł")), 2.5,
+                                         "przy zakupie 2 szt. (druga sztuka 1,00 zł)")):
+            o, = self.tile(*badge).values()
+            self.assertEqual((o["promo_price"], o["regular_price"], o["conditions"]), (price, 3.99, condition))
+
+
+class TestRegularPriceChoice(unittest.TestCase):
+    def test_regular_before_lowest_of_30_days(self):
+        f = parse_facts(["Najniższa cena z 30 dni", "przed obniżką: 5,49 zł", "cena regularna: 6,99 zł"], size_hint=("kg", 0.1))
+        self.assertEqual((f.regular, f.lowest), (6.99, 5.49))
+        f = parse_facts(["100 g", "Przy zakupie 1 szt.: 6,49 zł", "Najniższa cena z 30 dni przed obniżką: 5,49 zł"])
+        self.assertEqual((f.regular, f.single, f.lowest), (None, 6.49, 5.49))
+
+    def test_misread_regular_is_corrected_by_percent(self):
+        f = parse_facts(["cena sprzed pierwszego zastosowania", "obniżki: 37,99 zł/kg, 28% taniej", "cena regularna: 31,99 zł/kg, 28% taniej"], size_hint=("kg", 1.0))
+        self.assertEqual((f.check(26.99), f.regular_by_percent(26.99)), (2, 37.99))
+
+    def test_date_is_not_a_price(self):
+        self.assertIsNone(parse_facts(["ceny regularne, promocja do 29.12.2026"]).regular)
+
+    def test_price_before_discount_from_the_badge(self):
+        o, = offers("Aldi", (300, 60, 100, 40, "-25%"), (300, 120, 110, 60, "5,99"), (50, 120, 200, 24, "Masa kajmakowa"),
+                    (50, 150, 180, 18, "opak. 400 g")).values()
+        self.assertEqual(o["regular_price"], 7.99)
+
+
+class TestSizes(unittest.TestCase):
+    def test_weight_of_a_pack_before_unit_price(self):
+        o, = offers("POLOmarket", (100, 100, 100, 60, "5,99"), (100, 170, 220, 22, "Parówki cienkie"),
+                    (100, 196, 200, 18, "1 opak. - 240 g"), (100, 218, 160, 16, "100 g - 2,50 zł")).values()
+        self.assertEqual(o["unit_info"], "0.24 kg")
+
+    def test_price_tag_per_kilogram_means_loose_goods(self):
+        o, = offers("POLOmarket", (100, 100, 100, 60, "6,99"), (210, 140, 60, 20, "/ 1 kg"), (100, 170, 120, 22, "Bataty luz"),
+                    (100, 196, 50, 18, "1 kg")).values()
+        self.assertEqual((o.get("per_100g"), o["unit_price"]), (True, 6.99))
+
+    def test_size_lost_by_ocr_comes_from_unit_price(self):
+        o, = offers("Żabka", (100, 100, 100, 60, "5,99"), (260, 100, 160, 24, "Napój Nestea"), (260, 130, 120, 18, "3,99 zł/l")).values()
+        self.assertEqual(o["unit_info"], "1.5 l")
+
+    def test_two_packs_together(self):
+        self.assertEqual(parse_size("Frytki, 750 g + 150 g"), ("kg", 0.9))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ from typing import List, Optional, Sequence, Tuple
 
 _FOLD = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ–—", "acelnoszzACELNOSZZ--")
 
-_NUM = r"\d{1,4}\s?[,.]\s?\d{2}(?!\d)"
+_NUM = r"\d{1,4}\s?[,.]\s?\d{2}(?!\d|\.\d{4}|-\d\d?\.)"      # "29.12.2026" i "16.12-22.12" to daty
 _QTY = r"\d+(?:[,.]\d+)?"
 _UNIT = r"(kg|g|ml|l)(?![a-z])"
 # "13,57-14,07 zł/kg", "1,70 zł/100 g", "2,99/100 g", "8,15 zt/l"
@@ -27,7 +27,8 @@ _SIZE_ONE_RE = re.compile(rf"(?<![\d,.])(?:(\d+)\s*(?:t\.|tor\w*|szt\.?|sasz\w*)
 
 # "sprzed pierwszego zastosowania obniżki", "cena przed / obniżką" (w dwóch liniach), "cena poza zestawem"
 _LABEL_RE = re.compile(
-    r"s?przed\s+(?:pier|obni)|zastosowania\s+obni|poza\s+(?:promoc|zestaw)|najni\w{0,3}s?z\w*\s+cen|regu[li1!|]?[ao]rn|req[u]?larn")
+    r"najni\w{0,3}s?z\w*\s*cen\w*(?:\s+z(?:\s+ostatnich)?\s*\d+\s+dni)?(?:\s*s?przed\s+(?:pierwsz\w+\s+)?obni\w*)?"
+    r"|s?przed\s*(?:pier|obni)|zastosowania\s+obni|poza\s*(?:promoc|zestaw)|regu[li1!|]?[ao]rn|req[u]?larn")
 _LOWEST_RE = re.compile(r"najni")
 # Po etykiecie szukamy ceny tylko do końca jej zdania: "…każde kolejne będzie sprzedawane w cenie 9,99" to nie to
 _LABEL_STOP_RE = re.compile(r"limit|kolejn|szczegol|sprzedawan|przy zakupie [2-9]|cena za 1|cena z apl")
@@ -69,6 +70,7 @@ class PriceFacts:
     sizes: List[Tuple[str, float]] = field(default_factory=list)
     unit_prices: List[UnitPrice] = field(default_factory=list)      # bieżące, bez cen sprzed obniżki
     regular: Optional[float] = None
+    regulars: List[float] = field(default_factory=list)     # wszystkie odczyty ceny regularnej: w drobnym druku 37,99 bywa 31,99
     regular_unit: Optional[float] = None       # regularna za kg/l, gdy nie wiemy, za ile towaru jest cena
     lowest: Optional[float] = None             # "najniższa cena z 30 dni" — bywa niższa od promocyjnej
     single: Optional[float] = None             # "Przy zakupie 1 szt.: 6,99 zł"
@@ -104,11 +106,21 @@ class PriceFacts:
             return 1
         if self.regular and price >= self.regular - 0.005:
             return -1
+        # Wędlina z lady z ceną "39,90 zł/kg": 4,59 zł to nie jest ani cena za kg, ani za 100 g
+        strong_kg = [v for u in self.unit_prices if u.unit == "kg" and not u.weak for v in u.values]
+        if self.by_weight and self.loose_goods and strong_kg:
+            return -1
         # "Ryba po grecku 16,90 zł/kg" i cena 16,69: prawie to samo, więc to źle przeczytana cena
         if self.by_weight and any(u.unit == "kg" and 0.011 < abs(p - v) < 0.1 * v for u in self.unit_prices for v in u.values
                                   for p in (price, price * 10)):
             return -1
         # Sztuki są niepewne ("1 opak. - 2 szt.; 9,50 zł/szt." to 19 zł) — zaprzecza tylko waga i objętość
+        # OCR gubi pierwszą cyfrę ceny za kg: 5,49 zł za 400 g to 13,73 zł/kg, a odczytano "3,73"
+        for unit, size in self.sizes:
+            whole = {f"{price / size + d:.2f}" for d in (-0.01, 0, 0.01)}
+            if any(w != f"{v:.2f}" and w.endswith(f"{v:.2f}") for u in self.unit_prices if u.unit == unit != "szt" and not u.weak
+                   for v in u.values for w in whole):
+                return 1
         firm = [e for (u, s) in self.sizes for up in self.unit_prices if up.unit == u != "szt" and not up.weak
                 for e in (s * v for v in up.values)]
         if firm and len({s for s in self.sizes if s[0] != "szt"}) == 1:
@@ -121,7 +133,11 @@ class PriceFacts:
         return 0
 
     def _percent_match(self, price: float) -> bool:
-        return any(percent_matches(price, reg, self.percent) for reg in (self.regular, self.lowest))
+        return any(percent_matches(price, reg, self.percent) for reg in (*self.regulars, self.regular, self.lowest))
+
+    def regular_by_percent(self, price: float) -> Optional[float]:
+        """Ten z odczytów ceny regularnej, który zgadza się z wydrukowanym procentem."""
+        return next((r for r in self.regulars if percent_matches(price, r, self.percent)), None)
 
     def _by_weight_match(self, price: float) -> bool:
         if not self.by_weight:
@@ -136,6 +152,23 @@ class PriceFacts:
                 if u.unit == "kg" and abs(price * 10 - v) < (0.11 if self.loose_goods else 0.051):
                     return v
         return None
+
+
+def size_from_unit_price(facts: PriceFacts, price: float) -> Optional[Tuple[str, float]]:
+    """Gramatura, której OCR nie odczytał, policzona z ceny i ceny za kg/l: 5,99 zł i 3,99 zł/l → 1,5 l.
+
+    Drobnemu drukowi POLOmarketu ufamy tylko, gdy zgadzają się obie pary: 1,49 zł przy 1,62 zł/100 g i 1,99 przy 2,16.
+    """
+    ups = [u for u in facts.unit_prices if u.unit != "szt" and len(u.values) == 1]
+    if not ups or facts.by_weight and any(abs(price - u.values[0]) < 0.02 or facts.per_kg_for(price) for u in ups):
+        return None
+    main = max(ups, key=lambda u: u.qty or 1)
+    qty = price / main.values[0]
+    one = next((u for u in ups if u is not main and u.unit == main.unit), None)
+    if main.weak and not (one and facts.regular and abs(facts.regular / one.values[0] / qty - 1) < 0.02):
+        return None
+    nice = round(qty / 0.005) * 0.005
+    return (main.unit, round(nice, 3)) if 0.01 <= qty <= 10 and nice and abs(nice - qty) <= max(0.02 * qty, 0.0026) else None
 
 
 def percent_matches(price: float, regular: Optional[float], percent: Optional[int]) -> bool:
@@ -167,6 +200,11 @@ def _line_end(text: str, pos: int) -> int:
     return end
 
 
+def _label_rank(label: str) -> int:
+    """Cena regularna albo poza promocją (2) jest ważniejsza niż "cena przed obniżką" (1), a ta niż najniższa z 30 dni (0)."""
+    return 0 if _LOWEST_RE.match(label) else 2 if re.match(r"poza|re[gq]u", label) else 1
+
+
 def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = None, by_weight: bool = False,
                 loose_goods: bool = False) -> PriceFacts:
     """Fakty z linii opisu w kolejności czytania. size_hint: gramatura z nazwy (gdy jest, liczy się tylko ona)."""
@@ -175,7 +213,7 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
     zones: List[Tuple[int, int]] = []
 
     labels = list(_LABEL_RE.finditer(text))
-    found = []                   # (najniższa?, cena, jednostka albo None, ile)
+    found = []                   # (waga etykiety, jednostka albo None, cena)
     for k, m in enumerate(labels):
         limit = min(m.end() + 75, labels[k + 1].start() if k + 1 < len(labels) else len(text))
         region = text[m.end():limit]
@@ -184,18 +222,18 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
         price = re.search(_NUM, region)
         if not price:
             continue
-        lowest = bool(_LOWEST_RE.match(m.group(0)))
+        rank = _label_rank(m.group(0))
         if k and not re.search(_NUM, text[labels[k - 1].end():m.start()]):
-            lowest = lowest and bool(_LOWEST_RE.match(labels[k - 1].group(0)))
+            rank = max(rank, _label_rank(labels[k - 1].group(0)))       # "Najniższa cena…/ cena poza promocją: 17,99"
         value = _num(price.group(0))
         before = re.search(rf"({_QTY})\s*{_UNIT}\s*=\s*$", region[:price.start()])
         after = re.match(rf"\s*(?:-\s*{_NUM})?\s*z?[l1t]?[\s*]*/\s*(100)?\s*{_UNIT}", region[price.end():])
         if before and _num(before.group(1)) > 0:
-            found.append((lowest, *_to_base(value, _num(before.group(1)), before.group(2))))
+            found.append((rank, *_to_base(value, _num(before.group(1)), before.group(2))))
         elif after:
-            found.append((lowest, *_to_base(value, float(after.group(1) or 1), after.group(2))))
+            found.append((rank, *_to_base(value, float(after.group(1) or 1), after.group(2))))
         else:
-            found.append((lowest, None, value))
+            found.append((rank, None, value))
         zones.append((m.start(), _line_end(text, m.end() + price.end())))
 
     def current(pos: int) -> bool:
@@ -252,21 +290,23 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
                 facts.sizes.append(size)
 
     size = facts.sizes[0] if len(facts.sizes) == 1 else None
-    for want_lowest in (False, True):
-        for lowest, unit, value in found:
-            if lowest != want_lowest:
+    for want in (2, 1, 0):
+        for rank, unit, value in found:
+            if rank != want:
                 continue
             if unit is None:
                 pack = value
             elif size and size[0] == unit:
-                pack = round(value * size[1], 2)
+                pack = value * size[1]               # 7,99 zł/kg × 1,5 kg = 11,985, czyli 11,99
+                pack = round(pack + 0.005 if round(pack * 100 + 0.5) % 10 == 9 else pack, 2)
             else:
                 facts.regular_unit = facts.regular_unit or value
                 continue
-            if lowest:
+            if rank == 0:
                 facts.lowest = facts.lowest or pack
             else:
                 facts.regular = facts.regular or pack
+                facts.regulars.append(pack)
     m = _SINGLE_RE.search(text)
     if m:
         facts.single = _num(m.group(1))

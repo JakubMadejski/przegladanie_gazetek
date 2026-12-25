@@ -363,6 +363,8 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 │   ├── ocr_rapidocr.py    # OCR poza macOS (RapidOCR)
 │   ├── leaflet_parser.py  # Z tekstu OCR → produkty, ceny, warunki promocji
 │   ├── price_facts.py     # Gramatura, ceny jednostkowe i regularne z opisu — do sprawdzania ceny
+│   ├── price_reread.py    # Drugi odczyt niepewnej ceny z powiększonego wycinka strony
+│   ├── page_conditions.py # Warunki z nagłówka strony, punkty, minimalna kwota zakupów
 │   ├── leaflet_dates.py   # Daty ważności strony, działu i kafelka
 │   └── parser.py          # Konwersja surowych danych do ProductDeal
 ├── models/                # Modele domenowe Pydantic
