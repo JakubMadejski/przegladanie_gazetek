@@ -62,7 +62,7 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 - [ ] Odczyt: brakujące oferty (dziś 88% znalezionych), zwykłe ceny, nazwy z doklejonym tekstem z opakowania.
 - [ ] Dobór produktów: sprawdzenie na dużej liczbie prawdziwych list, nie tylko na pojedynczych hasłach.
 - [ ] Wygląd: rzeczy zbędne wskazane przez projektanta, wszystkie ekrany na telefonie, szybkość.
-- [ ] Niezawodność: kopie zapasowe bazy, limit prób hasła, odporność pobierania, porządek w kodzie i opisie.
+- [x] Niezawodność: kopie zapasowe bazy, limit prób hasła, odporność pobierania, porządek w kodzie i opisie — 26.12.2026.
 
 ## Pomysły na później
 
