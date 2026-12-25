@@ -10,8 +10,8 @@ from dataclasses import replace
 from datetime import date
 from typing import Dict, List, Optional
 
-from extractor.dino_tiles import (add_size, find_tiles, lowest_price, match_tile, name_score, price_confirmed, printed_price,
-                                  same_product, tile_box, tile_dates, tile_terms)
+from extractor.dino_tiles import (add_size, find_tiles, lowest_price, match_tile, name_score, net_unit_price, price_confirmed,
+                                  printed_price, same_product, settle_prices, tile_box, tile_crop, tile_dates, tile_terms)
 from extractor.leaflet_parser import extract_offers
 from extractor.ocr import OcrPage, OcrUnavailable, ocr_image, ocr_region
 from extractor.price_reread import reread_price
@@ -152,7 +152,7 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
     nearby = extract_offers(ocr, StoreName.DINO.value, page_number) if ocr else []
     # Okładka podaje godziny otwarcia ("24-27.12 nieczynne"), a nie daty promocji
     dates = page_dates(ocr, leaflet) if ocr and page_number > 1 else None
-    raw = []
+    raw, settled = [], set()
     taken = _tiles_of(hotspots, ocr, tiles)
     for h in hotspots:
         product = h["product"]
@@ -196,18 +196,24 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
                 offer["promo_price"] = price = printed
                 disputed = True
         if tile:
+            if id(tile) not in settled and ocr.path is not None:
+                settle_prices(tile, price, lambda scale: _read_again(ocr, tile, scale))
+                settled.add(id(tile))
             count, offer["regular_price"] = tile_terms(tile, price)
             offer["box"] = tile_box(tile, ocr)
             offer["raw_text"] += f"; w gazetce: {tile.name}"
             offer.update(tile_dates(tile, leaflet))
-            offer["low_30"] = lowest_price(tile, price, lambda line: _read_again(ocr, line))
+            offer["low_30"] = lowest_price(tile, price)
+            net = net_unit_price(tile, price)
+            if net:
+                offer["unit_price"] = net
             offer["size_text"] = tile.name
             confirmed = not disputed and price_confirmed(tile, price, count)
         if count:
             # "3+1 gratis": cena działa tylko na pełne czwórki, a "przy zakupie 4 szt." także na piątą sztukę
             offer["conditions"] = (f"{tile.free[0]}+{tile.free[1]} gratis" if tile.free and sum(tile.free) == count
                                    else f"przy zakupie {count} {'opak.' if tile.packs else 'szt.'}")
-        elif not tile or not (tile.before or tile.tiers.get(1) == price):
+        elif not tile or not (tile.before or tile.unclear or tile.tiers.get(1) == price):
             near = _nearby_offer(nearby, name, price, point)
             if near:
                 offer["conditions"] = near.get("conditions")
@@ -255,14 +261,12 @@ def _reread(ocr: OcrPage, tile) -> Optional[float]:
     return reread_price(ocr.path, tile.price_line, None, ocr_region).value
 
 
-def _read_again(ocr: OcrPage, line) -> str:
-    if ocr.path is None:
-        return ""
+def _read_again(ocr: OcrPage, tile, scale: int) -> list:
+    """Opis produktu przeczytany jeszcze raz z powiększonego wycinka."""
     try:
-        box = (max(0, line.x - line.h // 2), max(0, line.y - line.h // 3), line.x2 + line.h // 2, line.y2 + line.h // 3)
-        return " ".join(l.text for l in sorted(ocr_region(ocr.path, box, 3), key=lambda l: l.x))
+        return ocr_region(ocr.path, tile_crop(tile), scale)
     except Exception:                    # to tylko sprawdzenie; bez niego zostaje pierwszy odczyt
-        return ""
+        return []
 
 
 def _nearby_offer(offers: List[dict], name: str, price: float, point) -> Optional[dict]:

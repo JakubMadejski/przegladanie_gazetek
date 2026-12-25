@@ -9,7 +9,8 @@ Duża cena na zdjęciu bywa ceną bez promocji ("3+3 GRATIS, 2,49 CENA BEZ PROMO
 działa cena z danych strony i ile kosztuje jedna sztuka, mówi dopiero ten opis.
 """
 import re
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import date
 from difflib import SequenceMatcher
 from typing import Callable, Dict, List, Optional, Tuple
@@ -34,7 +35,9 @@ _FRAME_RE = re.compile(r"(?:cena )?przy za[kr]upie|\d{1,2} ?(?:sztuk|opak\w*|kpl
 _PIECES_RE = re.compile(r"\b\d{1,3} ?(?:szt|opak|strza)")
 _ALSO_RE = re.compile(r"dost\w{3,5}\s+r[o0]wn", re.I)            # "DOSTĘPNE RÓWNIEŻ: 0,2 l - 13,39": inne pojemności
 _UNIT_PRICE_RE = re.compile(r"(?<![\d,.])(\d{1,4})[.,](\d{2})\s*(?:z\w?|\s2\w)\s*/\s*(kg|l|1|!|\|)(?![\d\w])", re.I)
-_SIZE_RANGE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b", re.I)
+_SIZE_RANGE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:kg|g|ml|l)?\s*[-–/]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b", re.I)
+# Cyrylica zamiast takich samych liter łacińskich: "3 opаk." i "З ОРАК." to 3 opakowania
+_CYRILLIC = str.maketrans("АВЕКМНОРСТХУаеорсхукЗ", "ABEKMHOPCTXYaeopcxyk3")
 # Słowa, po których nie rozpozna się produktu
 _WEAK = {"mix", "rozne", "rodzaje", "produkt", "szt", "napoj", "gaz", "gazowany", "niegaz", "niegazowany", "luz", "opak",
          "wysokosc", "supercena", "sztuk"}
@@ -54,6 +57,7 @@ class Tile:
     unit_price: Optional[float] = None                       # "19,97 zł/kg" pod gramaturą
     bare: bool = False                                       # sama nazwa i "1 szt.", o cenie mówi tylko duża cena obok
     percent: Optional[int] = None                            # plakietka "-25%"
+    unclear: bool = False                                    # ceny jednej sztuki nie dało się odczytać pewnie
     known_size: Optional[float] = None                       # gramatura z danych strony, gdy OCR jej nie odczytał
 
     @property
@@ -83,7 +87,9 @@ class Tile:
 
     @property
     def size(self) -> Optional[float]:
-        return self.sizes[0] if len(self.sizes) == 1 else None
+        both = _SIZE_RANGE_RE.search(self.name)
+        # "720 / 420 g" to masa z zalewą i bez niej; cena za kg dotyczy tej drugiej
+        return self.sizes[0] if len(self.sizes) == 1 else min(self.sizes) if both and "/" in both.group(0) else None
 
     def gap(self, line: OcrLine) -> float:
         dx = max(self.x - line.x2, line.x - self.x2, 0)
@@ -106,6 +112,12 @@ def _one_digit_off(value: float) -> List[float]:
     return [int(code[:i] + d + code[i + 1:]) / 100 for i in range(len(code)) for d in "0123456789"]
 
 
+def _green_swaps(value: float) -> List[float]:
+    """Ceny, które w zielonej ramce OCR najczęściej myli z odczytaną: 3, 5 i 6 zamienione miejscami w złotówkach."""
+    code = _code(value)
+    return [int(code[:i] + d + code[i + 1:]) / 100 for i in range(len(code) - 2) for d in "356" if code[i] in "356" and d != code[i]]
+
+
 def _price(m: re.Match, tail: str = "", size: Optional[float] = None) -> Optional[float]:
     """Cena z dopasowania; źle odczytaną cyfrę poprawiamy ceną za kg/l stojącą obok, jeśli jest."""
     if m.group("gr2"):
@@ -124,6 +136,9 @@ def _price(m: re.Match, tail: str = "", size: Optional[float] = None) -> Optiona
         return value
     else:                                  # "5,65 zł (2,45 zł/l)" przy 1,5 l to 3,65 zł
         guesses = _one_digit_off(value)
+        near = [g for g in _green_swaps(value) if abs(g - exact) <= 0.03 * exact]
+        if not near and any(abs(u * size - value) <= 0.006 + 0.006 * value for u in _green_swaps(exact / size)):
+            return value                   # "5,49 zł (56,60 zł/kg)" przy 150 g: źle odczytane jest 36,60 zł/kg, nie cena
     best = min(guesses, key=lambda g: abs(g - exact))
     return round(best, 2) if abs(best - exact) <= max(close, 0.012 * exact) else value
 
@@ -213,6 +228,8 @@ def _joined(lines: List[OcrLine]) -> List[OcrLine]:
 
 def find_tiles(page: OcrPage) -> List[Tile]:
     """Opisy produktów na stronie: linie drobnego druku jedna pod drugą, równane do lewej lub do prawej."""
+    for l in page.lines:
+        l.text = l.text.translate(_CYRILLIC)
     tol, tall = page.width * 0.012, page.width * 0.035
     small = sorted((l for l in _joined(page.lines) if page.width * 0.012 < l.h and l.text.strip()
                     # Ramka linii bywa zawyżona: "Spód do pizzy w stylu amerykańskim" ma wysokość ceny
@@ -297,7 +314,8 @@ def _attach_prices(page: OcrPage, tiles: List[Tile]) -> None:
 
 def _use_badges(tile: Tile) -> None:
     """Poprawia drobny druk plakietką przy cenie: "-25%" albo "3+1 GRATIS"."""
-    if tile.percent and tile.before and tile.price_line:
+    if tile.percent and tile.before and tile.price_line and not (
+            tile.lowest and _fits_percent(tile.lowest, int(_digits(tile.price_line)) / 100, tile.percent)):
         _check_discount(tile, int(_digits(tile.price_line)) / 100, tile.percent)
     _tier_from_free(tile)
 
@@ -315,13 +333,14 @@ def _tier_from_free(tile: Tile) -> None:
 
 def _check_discount(tile: Tile, price: float, percent: int) -> None:
     """Plakietka "-25%" sprawdza cenę regularną: 4,49 zł i "6,99" to -36%, a 5,99 zgadza się co do procenta."""
-    def fits(regular: float) -> bool:
-        return regular > price and abs((1 - price / regular) * 100 - percent) <= 1
-
-    if not fits(tile.before):
-        fixed = [v for v in _one_digit_off(tile.before) if fits(v) and round(v * 100) % 10 == round(tile.before * 100) % 10]
+    if not _fits_percent(tile.before, price, percent):
+        fixed = [v for v in _one_digit_off(tile.before) if _fits_percent(v, price, percent) and round(v * 100) % 10 == round(tile.before * 100) % 10]
         if len(set(fixed)) == 1:
             tile.before = fixed[0]
+
+
+def _fits_percent(regular: float, price: float, percent: int) -> bool:
+    return regular > price and abs((1 - price / regular) * 100 - percent) <= 1
 
 
 def _tokens(text: str) -> List[str]:
@@ -433,19 +452,104 @@ def price_confirmed(tile: Tile, price: float, count: Optional[int]) -> bool:
     return bool(count) or not more or _code(tile.tiers.get(1, 0)) == _code(price)
 
 
-def lowest_price(tile: Tile, price: float, read: Callable[[OcrLine], str]) -> Optional[float]:
-    """Najniższa cena z 30 dni, przeczytana drugi raz z powiększenia (read): w zielonej ramce OCR myli 5 z 6 i 3 z 5.
-    None, gdy odczyty są różne i nie wiadomo, który jest dobry, albo wychodzi więcej niż cena przed obniżką."""
+def settle_prices(tile: Tile, price: float, read: Callable[[int], List[OcrLine]]) -> None:
+    """Drobny druk przeczytany jeszcze raz z powiększenia (read: skala → linie opisu): w zielonej ramce OCR myli 3, 5 i 6
+    i gubi pierwszą cyfrę. Zostaje cena, którą widać w większości odczytów; gdy nic nie rozstrzyga — żadna."""
+    first = _small_prices(tile)
+    votes = [Counter({v: 1} if v else {}) for v in first]
+    for scale in (2, 3, 4):
+        lines = _own_rows(read(scale), tile, scale)
+        if not lines:
+            continue
+        again = replace(tile, lines=lines, lowest=None)
+        _read_prices(again)
+        seen = _small_prices(again)
+        for slot, value in zip(votes, seen):
+            slot.update([value] if value else [])
+        if scale == 2 and seen == first:
+            break                          # dwa niezależne odczyty mówią to samo
+    if not any(sum(slot.values()) > (v is not None) for slot, v in zip(votes, first)):
+        return                             # bez obrazu zostaje pierwszy odczyt
+    single, before, lowest = votes
+    several = any(n > 1 and _misread(_code(p), _code(price)) for n, p in tile.tiers.items())
+    top = [_settled(slot, lambda v: v > price * 1.01 or not several and abs(v - price) < 0.005, first=v) for slot, v in zip((single, before), first)]
+    limit = top[0] or top[1]
+    tile.lowest = _settled(lowest, lambda v: (not limit or v <= limit + 0.005) and price / 3 <= v <= 4 * price, first=first[2])
+    by_badge = [v for v in before if tile.percent and _fits_percent(v, price, tile.percent)]
+    if len(by_badge) == 1 and not top[1]:
+        top[1] = by_badge[0]               # plakietka "-38%": 12,99, a nie 2,99
+    tile.unclear = bool((first[0] or first[1]) and not any(top))
+    if top[0]:
+        tile.tiers[1] = top[0]
+    else:
+        tile.tiers.pop(1, None)
+    # "Najniższa cena z 30 dni przed obniżką" bez "30 dni" w którymś odczycie to nadal nie cena przed obniżką
+    tile.before = top[1] if first[1] or top[1] != tile.lowest else None
+
+
+def _small_prices(tile: Tile) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    return tile.tiers.get(1), tile.before, tile.lowest
+
+
+def _settled(votes: Counter, fits: Callable[[float], bool], first: Optional[float]) -> Optional[float]:
+    """Cena z co najmniej dwóch odczytów i o dwa głosy lepsza od następnej (albo jedyna możliwa).
+
+    first: odczyt z całej strony; bez niego muszą się zgadzać wszystkie trzy odczyty wycinka."""
+    count: Counter = Counter()
+    for v, n in votes.items():
+        # Najniższa cena "5,69" wyższa od 4,79 za jedną sztukę to 3,69
+        swaps = [v] if fits(v) else [w for w in _green_swaps(v) if fits(w)]
+        if len(swaps) == 1:
+            count[swaps[0]] += n
+    ranked = count.most_common(2)
+    if not ranked:
+        return None
+    best, n = ranked[0]
+    second = ranked[1][1] if len(ranked) > 1 else 0
+    return best if n - second >= (2 if first else 3) or not second and best == first else None
+
+
+def tile_crop(tile: Tile) -> Tuple[int, int, int, int]:
+    edge = tile.lines[0].h // 2
+    return max(0, tile.x - edge), max(0, tile.y - edge), tile.x2 + edge, tile.y2 + edge
+
+
+def _own_rows(lines: List[OcrLine], tile: Tile, scale: int) -> List[OcrLine]:
+    """Linie wycinka w kolejności czytania, bez uciętych napisów z sąsiedniej kolumny ("1 szt. -" i "5,49 zł" to jeden wiersz)."""
+    x0, tol = tile_crop(tile)[0], tile.lines[0].h * scale
+    left = max(l.x for l in tile.lines) - tile.x <= tile.x2 - min(l.x2 for l in tile.lines)       # do której strony równany jest opis
+    rows: List[List[OcrLine]] = []
+    for l in sorted(lines, key=lambda l: l.cy):
+        if rows and l.cy - rows[-1][0].cy < 0.5 * min(l.h, rows[-1][0].h):
+            rows[-1].append(l)
+        else:
+            rows.append([l])
+    out = []
+    for row in rows:
+        row.sort(key=lambda l: l.x if left else -l.x2)
+        if (abs(row[0].x - (tile.x - x0) * scale) if left else abs(row[0].x2 - (tile.x2 - x0) * scale)) > tol:
+            continue
+        own = [row[0]]
+        for l in row[1:]:
+            if (l.x - own[-1].x2 if left else own[-1].x - l.x2) > 1.5 * tol:
+                break
+            own.append(l)
+        out += sorted(own, key=lambda l: l.x)
+    return [replace(l, text=l.text.translate(_CYRILLIC)) for l in out]
+
+
+def lowest_price(tile: Tile, price: float) -> Optional[float]:
+    """Najniższa cena z 30 dni; None, gdy wychodzi więcej niż cena przed obniżką."""
     top = tile.tiers.get(1) or tile.before
     top = top if top and top > price else None          # "2,99" przed obniżką do 7,99 zł to źle przeczytane 12,99
-    options = {tile.lowest} if tile.lowest else set()
-    line = next((l for l in reversed(tile.lines) if _BEFORE_RE.search(_norm(l.text)) or re.search(r"obni\w{0,3}\W+\S*\d", _norm(l.text))), None)
-    if tile.lowest and line:
-        m = _BEFORE_RE.search(_norm(read(line)))
-        again = _price(m) if m else None
-        options |= {again} if again else set()
-    fits = [v for v in options if (not top or v <= top + 0.005) and price / 3 <= v <= 4 * price]
-    return fits[0] if len(fits) == 1 else None
+    low = tile.lowest
+    return low if low and (not top or low <= top + 0.005) and price / 3 <= low <= 4 * price else None
+
+
+def net_unit_price(tile: Tile, price: float) -> Optional[float]:
+    """Cena za kg z gazetki, gdy podano dwie gramatury: "500 / 450 g, 44,42 zł/kg" liczy masę bez glazury."""
+    both = _SIZE_RANGE_RE.search(tile.name)
+    return tile.unit_price if both and "/" in both.group(0) and _fits_unit_price(tile, price) else None
 
 
 def same_product(name: str, tile: Tile) -> bool:
