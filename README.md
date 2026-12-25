@@ -133,7 +133,7 @@ Wariant działa tylko dla samego słowa: „mleko 2%” i „mleko zwykłe” zo
 Literówki („kruczak”) są poprawiane tylko na bardzo podobne słowo, a plan i wyszukiwarka piszą, co poprawiono.
 
 #### 📄 Oferta „W gazetce”
-Małe zdjęcia produktów pochodzą z tych samych stron: przy `sync` Mac (Apple Vision, macOS 14+) wycina z gazetki produkt i zapisuje miniaturkę (ok. 5 KB) w `data/leaflets/<sklep>/<gazetka>/thumbs/`. Gdy nie wiadomo na pewno, które zdjęcie należy do oferty, zostaje emoji. Na serwerze z Linuksem nowe miniaturki nie powstają; te skopiowane z Maca razem z `data/` działają.
+Małe zdjęcia produktów pochodzą z tych samych stron: przy `sync` Mac (Apple Vision, macOS 14+) wycina z gazetki produkt i zapisuje miniaturkę (ok. 5 KB) w `data/leaflets/<sklep>/<gazetka>/thumbs/`. Zdjęcie ma ok. 75–95% ofert, zależnie od sklepu. Gdy nie wiadomo na pewno, które zdjęcie należy do oferty, zostaje emoji. Pierwszy raz trwa to ok. 2–3 minuty dla wszystkich sklepów, a strony już policzone nie zajmują czasu. Na serwerze z Linuksem nowe miniaturki nie powstają; te skopiowane z Maca razem z `data/` działają.
 
 Przy każdej ofercie odczytanej ze strony gazetki (wszystkie sklepy poza Netto) jest przycisk „📄 W gazetce”:
 pokazuje wycięty fragment strony z tą ofertą, a pod nim link do całej strony. Tak sprawdzisz cenę i warunki u źródła,

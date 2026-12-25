@@ -58,6 +58,6 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 
 ## Pomysły na później
 
-- Zdjęcia dla większej części ofert (dziś ok. 64%), włączyć Aldi, gdy złych zdjęć będzie poniżej 3%.
+- [x] Zdjęcia dla większej części ofert (84% zamiast 55%, także Aldi) — 25.12.2026.
 - Wersja dostępna z internetu, żeby lista działała na żywo w sklepie: możliwości, koszty i prawo w [DOSTEP.md](DOSTEP.md); decyzja należy do Ciebie.
 - [x] Informacja w stopce, których sieci nie ma i dlaczego (Kaufland, Carrefour, Auchan) — 25.12.2026.
