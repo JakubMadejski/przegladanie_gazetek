@@ -42,7 +42,7 @@ SIZE_RE = re.compile(r"(?:\brozm\w*\.? ?)?(?<![\d.,-])\b([1-8])\b\+?(?![.,-]?\d)
 # Początek nazwy produktu → odmiany, które nie są "po prostu" tym produktem (początki słów, bez polskich znaków)
 MARKED = {
     # nabiał i jaja
-    "mlek": r"shake|muller|nan\b|bebi|modyfik|smakow|czekolad|kakaow|truskawk|wanili|banan|kokos|soj|owsian|migdal|"
+    "mlek": r"shake|muller|nan\b|bebi|hipp\b|combiotik|nastepn|poczatkow|modyfik|smakow|czekolad|kakaow|truskawk|wanili|banan|kokos|soj|owsian|migdal|"
             r"ryzow|zagesz|skondens|kozi",
     "smietank": r"smietana\b|bita|w sprayu|czekolad|roslin",
     "smietan": r"smietank|bita|w sprayu|roslin",
@@ -72,7 +72,7 @@ MARKED = {
     "jabl": r"\d+ ?ml\b|\d ?l\b",          # "Świąteczne Jabłko 750 ml" to napój
     "zurawin": r"do mies",
     # sypkie, dodatki
-    "cuk(?:ier(?!k)|r)": r"puder|wanil|trzcin|brazow|kokosow|brzozow|zeluj",
+    "cuk(?:ier(?!k)|r)": r"puder|smakow|wanil|trzcin|brazow|kokosow|brzozow|zeluj",
     r"mak[aie]\b": r"ziemniacz|kukurydz|ryzow|kokosow|migdal|zytni|orkisz|pelnoziarn|gryczan|owsian",
     "ryz": r"dmuchan|preparow|do sushi|czarn|dzik|na mleku",
     "makaron": r"pelnoziarn|razow|ryzow|sojow|zytni|gryczan|z (?:soczew|ciecierz)",

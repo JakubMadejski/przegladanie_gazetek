@@ -33,6 +33,13 @@ class TestOrdinaryProduct(Base):
         deals = [self.deal(L, n, 5.0) for n in names]
         return [d.name for d in split_variants(query, deals)[0]]
 
+    def test_infant_formula_and_flavoured_sugar_are_not_the_ordinary_product(self):
+        from extractor.variants import read_query
+        self.assertFalse(read_query("mleko").matches("HIPP Bio Combiotik 2 mleko następne"))
+        self.assertTrue(read_query("mleko następne").matches("HIPP Bio Combiotik 2 mleko następne"))
+        self.assertFalse(read_query("cukier").matches("CUKIER SMAKOWY DELECTA 12-15 g"))
+        self.assertTrue(read_query("cukier").matches("Cukier biały kryształ 1 kg"))
+
     def test_variant_with_polish_letters_in_query(self):
         from extractor.variants import read_query
         for query, name in (("kapusta pekińska", "Kapusta pekińska 1kg"), ("kapusta włoska", "Kapusta włoska kg"),
