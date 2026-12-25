@@ -301,6 +301,10 @@ class TestRegularPriceChoice(unittest.TestCase):
         f = parse_facts(["cena sprzed pierwszego zastosowania", "obniżki: 37,99 zł/kg, 28% taniej", "cena regularna: 31,99 zł/kg, 28% taniej"], size_hint=("kg", 1.0))
         self.assertEqual((f.check(26.99), f.regular_by_percent(26.99)), (2, 37.99))
 
+    def test_dino_first_digit_checked_with_lowest_price(self):
+        from extractor.dino_tiles import _near_lowest
+        self.assertEqual([_near_lowest(*v) for v in ((6.55, 2.79), (3.55, 2.79), (6.55, None), (55.99, 3.99))], [3.55, 3.55, 6.55, 55.99])
+
     def test_date_is_not_a_price(self):
         self.assertIsNone(parse_facts(["ceny regularne, promocja do 29.12.2026"]).regular)
 
