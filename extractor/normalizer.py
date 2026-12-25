@@ -23,6 +23,7 @@ def strip_accents(text: str) -> str:
 _ENDINGS = ("ami", "ach", "ow", "ów", "ę", "ą", "em", "om", "ia", "ie", "a", "u", "y", "i", "e", "o")
 
 
+@lru_cache(maxsize=32768)
 def _word_stem(word: str) -> str:
     """'mleka' → 'mlek', 'jajek' → 'jajk', 'cukru'/'cukier' → 'cukr' (z polskimi znakami, jeśli są)."""
     stem = next((word[:-len(s)] for s in _ENDINGS if word.endswith(s) and len(word) - len(s) >= 3), word)

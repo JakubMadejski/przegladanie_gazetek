@@ -409,6 +409,7 @@ class DealHunterAgent:
 
     def __init__(self, db: Optional[Database] = None):
         self.db = db or Database()
+        self._corrections: Dict[Tuple[date, str], Optional[str]] = {}    # poprawki literówek z ostatnich wyszukiwań
 
     def parse_customer_query_to_items(self, query: str) -> List[BasketItemRequest]:
         """Pozycje listy zakupów ze swobodnego tekstu (agent/list_reader.py) z zapisanymi wariantami klienta."""
@@ -488,7 +489,8 @@ class DealHunterAgent:
     def correction(self, query: str) -> Optional[str]:
         """Hasło po poprawieniu literówki, jeśli wyszukiwarka musiała ją poprawić (odmiana to nie poprawka)."""
         wanted = read_query(query)
-        _, corrected = self.db.search_deals_with_info(wanted.base, limit=1)
+        key = (date.today(), wanted.base)
+        corrected = self._corrections.pop(key) if key in self._corrections else self.db.search_deals_with_info(wanted.base, limit=1)[1]
         if not corrected or same_product(strip_accents(wanted.base), corrected):
             return None
         return wanted.restore(corrected)
@@ -550,6 +552,10 @@ class DealHunterAgent:
         wanted = read_query(without_size(item))
         query = wanted.base
         found, corrected = self.db.search_deals_with_info(query, limit=500)
+        if typos:                            # plan zaraz zapyta o poprawkę tego hasła: correction()
+            if len(self._corrections) > 500:
+                self._corrections.clear()
+            self._corrections[date.today(), query] = corrected
         if corrected and not typos:
             return [], []
         if corrected:   # literówka: dalej jak dla poprawionego hasła ('mlkeo' to też nie mleko w proszku)

@@ -111,6 +111,11 @@ def stem_polish_word(word: str) -> str:
 
 
 def expand_search_terms(query: str) -> List[str]:
+    return list(_expanded(query))
+
+
+@lru_cache(maxsize=4096)
+def _expanded(query: str) -> Tuple[str, ...]:
     """Zwraca listę słów kluczowych i synonimów dla zapytania.
 
     Literówek tu nie poprawiamy: robi to wyszukiwarka w ostatnim kroku i mówi o tym klientowi.
@@ -132,7 +137,7 @@ def expand_search_terms(query: str) -> List[str]:
             if stem == stem_polish_word(key) or same_word(tok, key):
                 expanded.update(syns)
 
-    return list(expanded)
+    return tuple(sorted(expanded))
 
 
 def kind_brands(word: str) -> Tuple[Optional[str], List[str]]:
