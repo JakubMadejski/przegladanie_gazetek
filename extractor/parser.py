@@ -11,7 +11,10 @@ from .normalizer import (
     detect_category,
     detect_conditions,
     detect_deposit,
+    count_in_pack,
+    is_set,
     pack_count,
+    size_label,
 )
 from .taxonomy import classify
 
@@ -177,6 +180,8 @@ _PRINTED_UNIT_RE = re.compile(r"(?:1\s*(kg|l|1)\s*=\s*(\d+[.,]\d{2}))|(?:(\d+[.,
 
 def pack_size(name: str, unit_info: str, raw_text: str, promo: float) -> Tuple[str, float, Optional[int]]:
     """(jednostka, wielkość opakowania, ile sztuk w opakowaniu): 'Heineken 6 x 500 ml' → ('l', 3.0, 6)."""
+    if is_set(name):
+        return "szt.", 1.0, None                         # "HOT DOG + NAPÓJ 0,5 L": cena za litr nie ma sensu
     unit, qty = extract_unit_and_quantity(f"{name} {unit_info}")
     if unit == "szt.":
         # Żabka, POLOmarket: gramatura tylko w opisie — "Pomidorki" / "1 opak. - 250 g"
@@ -189,6 +194,8 @@ def pack_size(name: str, unit_info: str, raw_text: str, promo: float) -> Tuple[s
         # Bułki są na sztuki, więc "4 szt." obok to raczej próg promocji niż zawartość opakowania
         if count and re.search(r"\bbul|kajzerk", strip_accents(name)) and "opak" not in raw_text.lower():
             count = None
+    if unit == "szt.":                                   # herbata "20 x 2 g" ma gramaturę, więc sztuk nie liczymy
+        count = count or count_in_pack(raw_text)
     if classify(name) == "jaja" and not (count and 4 <= count <= 60):
         count = None                                     # "6 szt." z limitu albo sąsiedniego kafelka
     if unit in ("kg", "l"):
@@ -202,6 +209,19 @@ def pack_size(name: str, unit_info: str, raw_text: str, promo: float) -> Tuple[s
     elif count:
         qty = float(count)
     return unit, qty, count
+
+
+def _fits_label(label: str, unit: str, qty: float) -> bool:
+    """Czy "150-175 g" zgadza się z wielkością, z której liczymy cenę za kg."""
+    if "+" in label:
+        return abs(sum(extract_unit_and_quantity(part)[1] for part in label.split("+")) / qty - 1) < 0.05
+    for part in label.split("-"):
+        last = label.rsplit(" ", 1)[-1]
+        u, q = extract_unit_and_quantity(part if part.strip()[-1:].isalpha() else f"{part} {last}")
+        if u == unit and abs(q / qty - 1) < 0.05:
+            return True
+    u, q = extract_unit_and_quantity(label)
+    return u == unit and abs(q / qty - 1) < 0.05
 
 
 class DealParser:
@@ -255,6 +275,11 @@ class DealParser:
                   else sold_by_weight_price(name, raw_text, promo_price, unit_price, raw_data.get("unit_info") or ""))
         if per_kg is not None:
             unit, unit_price, count = "kg", per_kg, None
+        # Towar na wagę nie ma opakowania; przy nazwie z Dino gramaturę podaje także opis w gazetce
+        label = None if per_kg is not None else size_label(name, raw_data.get("size_text") or raw_text,
+                                                           raw_data.get("unit_info") or "", count, counted=classify(name) == "jaja")
+        if label and unit in ("kg", "l") and not _fits_label(label, unit, qty):
+            label = size_label("", "", f"{qty:g} {unit}")      # w opisie stoi też gramatura sąsiada
         # "Pomidory malinowe na wagę 1,70 zł/100 g" -> cena za 100 g nie jest częścią nazwy
         name = PER_100G_IN_NAME_RE.sub("", name).strip(" ,") or name
 
@@ -289,6 +314,9 @@ class DealParser:
             sold_by_weight=per_kg is not None,
             pack_count=count,
             source_box=raw_data.get("box"),
+            unconfirmed=bool(raw_data.get("unconfirmed")),
+            low_30=raw_data.get("low_30"),
+            size_label=label,
         )
 
     @classmethod

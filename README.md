@@ -234,7 +234,7 @@ Skąd są dane:
 |---|---|---|
 | Lidl | lidl.pl → API gazetek (leaflets.schwarz); jedzenie poznajemy po opisach stron, nie po nazwie gazetki | OCR stron |
 | Biedronka | biedronka.pl/gazetki → leaflet-api | OCR stron |
-| Dino | marketdino.pl (dane strony z produktami i cenami) | gotowe dane, OCR tylko dla warunków promocji |
+| Dino | marketdino.pl (dane strony z produktami i cenami) | gotowe dane; warunki promocji i potwierdzenie ceny z OCR stron |
 | Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR stron |
 | Netto | publiczne API Tjek (to samo, z którego korzysta netto.pl) | gotowe dane: nazwa, cena, gramatura, warunki — bez OCR |
 | Aldi | aldi.pl/gazetki → gazetki.aldi.pl (iPaper) | OCR stron, błędy liter poprawiane tekstem stron z przeglądarki |
@@ -246,6 +246,10 @@ Kaufland i Carrefour blokują automatyczne pobieranie (HTTP 403), a Auchan nie u
 **Gdy coś się nie pobierze.** Przerwane połączenia i błędy serwera (5xx) są ponawiane z rosnącą przerwą, a brakujące strony próbujemy pobrać jeszcze raz na końcu gazetki; odmowy (403) i zdjętych gazetek (404) nie ponawiamy. Wynik `sync` (i `data/sync.log`) pokazuje przy sklepie ⚠️ „możliwe braki”, gdy strony lub gazetki się nie udały albo ofert jest podejrzanie mało, a pod spodem — które gazetki pominięto i dlaczego. Oferty z nieudanych stron i gazetek zostają z poprzedniego razu do końca swojej ważności, a z gazetki zdjętej przez sklep przed terminem — najwyżej 2 dni. Oferty po terminie nie są pokazywane, nawet gdy sync od kilku dni nie działa.
 
 Przy synchronizacji poprawiamy typowe błędy OCR: cyfry w słowach („N1pój” → „Napój”, „Szynk1” → „Szynka”, tylko gdy poprawione słowo występuje w innych ofertach) i tę samą ofertę odczytaną kilka razy z różnymi literówkami.
+
+Nazwy z OCR przed pokazaniem są czyszczone (`extractor/names.py`): bez strzępków metki („ZŁ/SZT.”) i napisów z opakowań, z wielkich liter na zwykłe, a zgubione ogonki i „ł” wracają tylko na słowo znane z pewnej pisowni („raciate” → „łaciate”).
+
+**Oferty niepotwierdzone** (`unconfirmed`): ceny Dino pochodzą z danych strony, więc każdą porównujemy z opisem w wydrukowanej gazetce. Gdy opisu nie ma albo mówi co innego, oferta jest oznaczona; jeśli dwa napisy w gazetce zgodnie podają inną cenę niż strona, liczy się cena z gazetki. W sklepach z OCR oznaczamy tylko ceny, których dwa odczyty się różnią, a opis nie rozstrzyga. `low_30` to wydrukowana najniższa cena z 30 dni, a `size_label` wielkość opakowania („6 szt.”, „4 x 100 g”).
 
 OCR działa lokalnie, bez kluczy API i opłat: na macOS przez framework Vision (`pyobjc`), na Linuksie przez RapidOCR ([Uruchomienie na serwerze](#-uruchomienie-na-serwerze-linux)). Strony gazetek i wyniki OCR są zapisywane w `data/leaflets/` (nazwa pliku zawiera skrót adresu obrazka, więc gdy sklep podmieni stronę, pobieramy ją od nowa), dzięki czemu ponowny sync tej samej gazetki nie pobiera jej drugi raz. OCR nie jest nieomylny: ceny są sprawdzane rachunkiem gramatura × cena za kg/l, ale pojedyncze pomyłki w nazwach i cenach się zdarzają.
 
@@ -362,6 +366,7 @@ python -m tools.accuracy --compare przed.json   # po zmianie; --list pokazuje ka
 │   ├── variants.py        # Zwykły produkt czy wariant (bez laktozy, 3,2%, smakowe), „Twój wariant”
 │   ├── ocr.py             # Darmowy OCR stron: wybór silnika, Apple Vision (macOS), cache wyników
 │   ├── ocr_rapidocr.py    # OCR poza macOS (RapidOCR)
+│   ├── names.py           # Nazwy do pokazania: bez śmieci, wielkich liter i zgubionych ogonków
 │   ├── leaflet_parser.py  # Z tekstu OCR → produkty, ceny, warunki promocji
 │   ├── price_facts.py     # Gramatura, ceny jednostkowe i regularne z opisu — do sprawdzania ceny
 │   ├── price_reread.py    # Drugi odczyt niepewnej ceny z powiększonego wycinka strony

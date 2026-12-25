@@ -73,6 +73,7 @@ class PriceFacts:
     regulars: List[float] = field(default_factory=list)     # wszystkie odczyty ceny regularnej: w drobnym druku 37,99 bywa 31,99
     regular_unit: Optional[float] = None       # regularna za kg/l, gdy nie wiemy, za ile towaru jest cena
     lowest: Optional[float] = None             # "najniższa cena z 30 dni" — bywa niższa od promocyjnej
+    lowest_unit: Optional[float] = None        # ta sama za kg/l, gdy nie wiemy, za ile towaru jest cena
     single: Optional[float] = None             # "Przy zakupie 1 szt.: 6,99 zł"
     percent: Optional[int] = None
     by_weight: bool = False                    # brak gramatury: cena w dużym druku może być za kg albo za 100 g
@@ -154,7 +155,7 @@ class PriceFacts:
         return None
 
 
-def size_from_unit_price(facts: PriceFacts, price: float) -> Optional[Tuple[str, float]]:
+def size_from_unit_price(facts: PriceFacts, price: float, struck: Optional[float] = None) -> Optional[Tuple[str, float]]:
     """Gramatura, której OCR nie odczytał, policzona z ceny i ceny za kg/l: 5,99 zł i 3,99 zł/l → 1,5 l.
 
     Drobnemu drukowi POLOmarketu ufamy tylko, gdy zgadzają się obie pary: 1,49 zł przy 1,62 zł/100 g i 1,99 przy 2,16.
@@ -165,9 +166,12 @@ def size_from_unit_price(facts: PriceFacts, price: float) -> Optional[Tuple[str,
     main = max(ups, key=lambda u: u.qty or 1)
     qty = price / main.values[0]
     one = next((u for u in ups if u is not main and u.unit == main.unit), None)
-    if main.weak and not (one and facts.regular and abs(facts.regular / one.values[0] / qty - 1) < 0.02):
+    regular = facts.regular or struck
+    if main.weak and not (one and regular and abs(regular / one.values[0] / qty - 1) < 0.02):
         return None
-    nice = round(qty / 0.005) * 0.005
+    # Grosze w cenie za litr są zaokrąglone: 5,49 zł przy 2,75 zł/l to 2 l, a nie 1,995 l
+    nice = next((n for step in (0.5, 0.1, 0.05, 0.01) for n in [round(qty / step) * step] if n and abs(n / qty - 1) < 0.004),
+                round(qty / 0.005) * 0.005)
     return (main.unit, round(nice, 3)) if 0.01 <= qty <= 10 and nice and abs(nice - qty) <= max(0.02 * qty, 0.0026) else None
 
 
@@ -301,6 +305,8 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
                 pack = round(pack + 0.005 if round(pack * 100 + 0.5) % 10 == 9 else pack, 2)
             else:
                 facts.regular_unit = facts.regular_unit or value
+                if rank == 0:
+                    facts.lowest_unit = facts.lowest_unit or value
                 continue
             if rank == 0:
                 facts.lowest = facts.lowest or pack

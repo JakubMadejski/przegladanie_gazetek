@@ -56,6 +56,10 @@ class BaseScraper(ABC):
         """Ekstrahuje produkty i promocje z konkretnej gazetki."""
         pass
 
+    def recheck(self, leaflet: Leaflet, deals: List[ProductDeal]) -> List[ProductDeal]:
+        """Zachowane oferty z gazetki, której nie ma w nowym sync; scraper może je odczytać lepiej niż poprzednio."""
+        return deals
+
     def sync_all(self) -> Tuple[List[Leaflet], List[ProductDeal]]:
         """Pobiera wszystkie gazetki i promocje dla sklepu (bez tych, które się nie udały)."""
         self._reset()
