@@ -6,7 +6,7 @@ stronę gazetki i wycinek obrazka z gazetki.
 import hashlib
 import re
 from datetime import date, datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from extractor.parser import DealParser
@@ -93,6 +93,11 @@ def offer_to_raw(o: dict, leaflet: Leaflet) -> Optional[dict]:
     if limit:
         conds.append(f"limit: {limit.group(1)} {limit.group(2)}")
     pre = _regular_price(desc, pricing.get("pre_price"), price, min_pieces)
+    whole = _whole_set(f"{heading} {desc}", price, pre)
+    if whole:
+        single = price if "gratis" in whole[1] else None
+        price, pre = whole[0], pre or single
+        conds = [whole[1]] + [c for c in conds if not c.startswith("przy zakupie")]
     # "DRUGI PRODUKT ZA 1 ZŁ" / "drugi produkt -50%": API podaje cenę drugiej sztuki, a kupując dwie
     # płacisz cenę regularną + tę cenę — ofertą jest średnia cena sztuki
     if pre and price < pre and re.search(r"drugi\s+produkt", desc, re.I):
@@ -106,7 +111,7 @@ def offer_to_raw(o: dict, leaflet: Leaflet) -> Optional[dict]:
         "name": name,
         "promo_price": float(price),
         "regular_price": round(float(pre), 2) if pre and pre > price else None,
-        "low_30": _lowest_price(desc),
+        "low_30": _printed(_LOWEST_RE, desc),
         "raw_text": f"{heading}\n{desc}",
         "conditions": ", ".join(conds) or None,
         "page_number": o.get("catalog_page") or 1,
@@ -132,21 +137,37 @@ def with_kind(heading: str, desc: str) -> str:
     return f"{kind} {heading}"
 
 
-_LOWEST_RE = re.compile(r"najniższ\w+ cen\w+ z 30 dni[^:\d]*:\s*(\d+,\d{2})(?!\s*[;,]\s*\d)", re.I)
-_REGULAR_RE = re.compile(r"cena regularna(?: przy zakupie 1 szt\.?)?:\s*(\d+,\d{2})(?!\s*[;,]\s*\d)", re.I)
+_PRICES = r"(\d+,\d{2}(?:\s*[;,/]\s*\d+,\d{2})*)"
+_LOWEST_RE = re.compile(rf"najniższ\w+\s+cen\w+\s+z\s+30\s+dni[^:\d]*:\s*{_PRICES}", re.I)
+_REGULAR_RE = re.compile(rf"cena\s+regularna(?:\s+przy\s+zakupie\s+1\s+szt\.?)?:\s*{_PRICES}", re.I)
+_FREE_RE = re.compile(r"(?<![\d,])([1-9])\s?\+\s?([1-9])\s*gratis", re.I)
+_BUNDLE_RE = re.compile(r"\bkup\s+(\d{1,2})\s*(?:szt\.?\s*)?za\s+(\d+(?:,\d{2})?)\s*zł", re.I)
 
 
-def _lowest_price(desc: str) -> Optional[float]:
-    """"Najniższa cena z 30 dni przed wprowadzeniem obniżki: 3,49"; dwie ceny (dla dwóch wielkości) niczego nie mówią."""
-    m = _LOWEST_RE.search(desc)
-    return float(m.group(1).replace(",", ".")) if m else None
+def _printed(rx: "re.Pattern", desc: str) -> Optional[float]:
+    """Cena z opisu; gdy podano kilka ("4,69; 4,79; 4,99" dla różnych smaków), najniższa — oszczędności nie wolno zawyżać."""
+    m = rx.search(desc)
+    return min(float(p.replace(",", ".")) for p in re.findall(r"\d+,\d{2}", m.group(1))) if m else None
+
+
+def _whole_set(desc: str, price: float, regular: Optional[float]) -> Optional[Tuple[float, str]]:
+    """Dane podają cenę jednej sztuki bez promocji ("2+1 GRATIS, 5,19") albo całego zestawu ("KUP 2 ZA 6 zł").
+    Zwraca (cena sztuki w promocji, warunek)."""
+    m = _FREE_RE.search(desc)
+    if m and (not regular or abs(price - regular) < 0.005):
+        paid, extra = int(m.group(1)), int(m.group(2))
+        return round(price * paid / (paid + extra) + 1e-6, 2), f"{paid}+{extra} gratis"
+    m = _BUNDLE_RE.search(desc)
+    if m and int(m.group(1)) > 1 and abs(price - float(m.group(2).replace(",", "."))) < 0.005:
+        return round(price / int(m.group(1)) + 1e-6, 2), f"przy zakupie {m.group(1)} szt."
+    return None
 
 
 def _regular_price(desc: str, pre: Optional[float], price: float, pieces: Optional[int]) -> Optional[float]:
     """Cena regularna jednej sztuki: wydrukowana w opisie, a gdy jej tam nie ma — z danych (pre_price)."""
-    m = _REGULAR_RE.search(desc)
-    if m:
-        return float(m.group(1).replace(",", "."))
+    printed = _printed(_REGULAR_RE, desc)
+    if printed:
+        return printed
     # 13,98 zł przy 6,99 zł i "przy zakupie 2 szt." to cena obu butelek, a nie jednej bez promocji
     if pre and any(abs(pre - n * price) < 0.005 for n in {pieces or 2, 2}) and round(pre * 100) % 10 not in (0, 5, 9):
         return None
