@@ -29,7 +29,7 @@ Wzorzec do mierzenia odczytu: `python -m tools.accuracy` (opcje: `--list`, `--sa
 
 ## Czego ten pomiar nie widzi
 
-- Drugiego OCR groszy z obrazu (`_refine_cents`): w pomiarze jest wyłączony, w prawdziwym sync działa.
+- Drugiego OCR groszy z obrazu (`extractor/price_reread.py`): w pomiarze jest wyłączony, w prawdziwym sync działa.
 - Jakości samego OCR po zmianie silnika — tekst jest zapisany raz.
 - Dino: nazwy i ceny pochodzą z danych sklepu, więc recall jest bliski 100% z definicji; mierzymy tylko to, co parser
   dokłada z OCR (warunek, cena regularna, waga). Produktów, które odpadły przed zapisem do bazy, tu nie widać.
