@@ -43,10 +43,13 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 
 ## 6. Źle odczytane ceny
 
-- [ ] Dino s. 57 ser Królewski: cena jednej sztuki 8,49 zł (w gazetce 5,49 zł).
-- [ ] Dino s. 82 Doogy: brak „przy zakupie 3 opak.”, zła cena regularna (6,99 zł zamiast 5,99 zł).
-- [ ] Stokrotka s. 62 Rexona: najniższa cena z 30 dni 13,49 zł (w gazetce 11,97 zł).
-- [ ] POLOmarket: ręczniki Lanna „25,13 zł” (gazetka nie podaje ceny), sok pomarańczowy 4,88 zł (4,99 zł), czosnek.
+- [x] Dino s. 57 ser Królewski: cena jednej sztuki 8,49 zł (w gazetce 5,49 zł). 25.12.2026: drobny druk czytany do 4 razy,
+      wygrywa większość odczytów; źle odczytana cena za kg nie poprawia już dobrej ceny.
+- [x] Dino s. 82 Doogy: warunek „przy zakupie 3 opak.” jest; cena regularna karmy 1,26 kg (5,99 zł) jest nieczytelna dla OCR
+      (raz 5,99, raz 6,99), więc jej nie podajemy. Mintaj Abramczyk: cena za kg z masy netto (44,42 zł).
+- [x] Stokrotka s. 62 Rexona: najniższa cena z 30 dni 13,49 zł (w gazetce 11,97 zł) — opisy dwóch kafelków były sklejone.
+- [x] POLOmarket: ręczniki Lanna bez ceny (25,73 zł należy do kapsułek Persil), sok pomarańczowy 4,99 zł, czosnek 1,99 zł,
+      pistacje bez warunku z sąsiedniego kafelka.
 
 ## 7. Do sprawdzenia naprawdę (nikt jeszcze tego nie zrobił)
 
