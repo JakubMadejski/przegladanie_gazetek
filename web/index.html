@@ -271,6 +271,8 @@
     .opt .on { font-size: 15px; font-weight: 700; line-height: 1.3; }
     .opt .on span { font-weight: 500; color: var(--ink-2); }
     .opt .ot { font-size: 18px; font-weight: 760; letter-spacing: -.015em; line-height: 1.2; white-space: nowrap; }
+    .opt .ot small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
+    .opts-cap { margin: 0 0 8px; font-size: 14px; color: var(--ink-2); }
     .opt .os { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
     .opt .ox { font-size: 13.5px; color: var(--ink-2); text-align: right; line-height: 1.35; white-space: nowrap; }
     .opt .os b { font-weight: 650; color: var(--ink); }
@@ -1704,15 +1706,16 @@
     // ---------- Wariant planu: jeden sklep, dwa albo najtaniej ----------
     function optionHtml(o, i, all) {
       const names = o.stores.map(s => s.store), n = names.length;
-      const title = o.key === 'cheapest' ? 'Najtaniej' : `${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')}`;
-      const where = o.key === 'cheapest' && n > 2 ? `${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')}` : names.join(' + ');
-      const last = i === all.length - 1, gap = Math.max(...all.map(x => x.covered)) - o.covered;   // ceny części produktów nie znamy: mówimy, ilu brakuje
-      const extra = o.key === 'cheapest' || all.length === 1 ? '' : last ? '<span class="st want">najtaniej</span>' : o.extra_cost == null ? (gap > 0 ? `o ${gap} ${plural(gap, 'produkt', 'produkty', 'produktów')} mniej` : '') : o.extra_cost >= 0.005 ? `cała lista +${money(o.extra_cost)}` : 'bez dopłaty';
+      const title = `${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')}`, where = n > 2 ? '' : names.join(' + ');
+      // Kwota na karcie to te same zakupy w każdym wariancie: produkty z planu i reszta kupiona przy okazji bez promocji
+      const whole = o.basket_total || o.total, least = Math.min(...all.map(x => x.basket_total || x.total)), more = whole - least;
+      const extra = all.length === 1 ? '' : more < 0.005 ? '<span class="st want">najtaniej</span>'
+        : `o ${o.estimated || all.some(x => x.estimated) ? 'ok. ' : ''}${money(more)} drożej`;
       return `
         <button class="opt" type="button" data-opt="${esc(o.key)}" data-n="${n}" aria-pressed="${!!o.selected}">
           <span class="dot" aria-hidden="true"></span>
-          <span class="ol"><span class="on">${title} <span>· ${esc(where)}</span></span><span class="ot num">${money(o.total)}</span></span>
-          <span class="ol"><span class="os"><b>${o.covered} z ${o.items_total}</b> ${plural(o.items_total, 'produktu', 'produktów', 'produktów')}</span><span class="ox num">${extra}</span></span>
+          <span class="ol"><span class="on">${title}${where ? ` <span>· ${esc(where)}</span>` : ''}</span><span class="ot num">${o.estimated ? '<small>ok.</small> ' : ''}${money(whole)}</span></span>
+          <span class="ol"><span class="os">w planie <b>${o.covered} z ${o.items_total}</b></span><span class="ox num">${extra}</span></span>
         </button>`;
     }
     function pickOption(btn) {
@@ -1766,10 +1769,14 @@
     function missingRow(p, idx) {
       const t = p.bulk_tip, status = p.status || (t ? 'multi' : (p.app_offers || []).length ? 'points' : p.alternatives.length ? 'not_worth' : 'none');
       const note = p.status_note || (t ? `przy ${t.quantity} szt. po ${money(t.each)} ${inStore(t.store)}` : MISSING[status] || MISSING.none);
-      const hot = !['none', 'regular'].includes(status) || p.group_offers.length;
+      // Znamy cenę gdzie indziej: wystarczy sklep i kwota (dlaczego tam nie wysyłamy, mówi nagłówek karty)
+      const b = ['not_worth', 'regular'].includes(status) ? p.best_known : null;
+      const known = b && `${isRegular(b.matched_deal) ? 'najtaniej' : 'w promocji'} ${inStore(b.store)}: ${money(b.calculated_price)}${b.amount ? ` za ${b.amount}` : ''}${b.matched_deal.unconfirmed ? ' (cena niepewna)' : ''}`;
+      const hot = !['none', 'regular'].includes(status) && !known || p.group_offers.length;
       return itemRow({
         key: `brak:${idx}`, pic: tile({ id: '', name: p.item.query }), title: itemName(p.item),
-        line: `<span class="${hot ? 'cond multi' : 'st calm'}">${esc(lowerFirst(note).replace(/\.$/, ''))}</span>` + (p.group_offers.length && status === 'none' ? `<span class="cond multi">promocja na grupę: ${esc(p.group_offers[0].mechanic)} ${esc(inStore(p.group_offers[0].store))}</span>` : '') + fixedNote(p),
+        line: `<span class="${hot ? 'cond multi' : 'st calm'}">${esc(known || lowerFirst(note).replace(/\.$/, ''))}</span>` + (p.group_offers.length && status === 'none' ? `<span class="cond multi">promocja na grupę: ${esc(p.group_offers[0].mechanic)} ${esc(inStore(p.group_offers[0].store))}</span>` : '') + fixedNote(p),
+        price: p.outside_cost != null ? `${p.outside_known ? '' : '<small>ok.</small> '}${money(p.outside_cost)}` : '', small: p.outside_cost != null ? 'zwykła cena' : '',
         more: `${appHints(p)}${bulkTipHtml(p, idx, status === 'multi')}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(p.item)}
           <div class="acts">${watchButton(p.item.wanted || p.item.query, 'btn btn-ghost')}</div><p class="hint" style="margin-top:6px">Promocję oznaczymy w zakładce „Obserwowane”. Na telefon damy znać tylko, gdy masz ustawione powiadomienia.</p>`,
       });
@@ -1787,7 +1794,7 @@
       const sel = (data.options || []).find(o => o.selected);
       if (sel?.note) out.push(`<p>${esc(sel.note)}</p>`);
       if (sel && !sel.note && sel.key !== 'cheapest' && (sel.not_covered || []).length) out.push(`<p>Poza tym wariantem zostają: ${sel.not_covered.map(esc).join(', ')}.</p>`);
-      if ((data.options || []).some(o => o.key !== 'cheapest' && o.extra_cost != null)) out.push('<p>„Drożej” przy wariancie to różnica za te same produkty w porównaniu z najtańszym planem.</p>');
+      if ((data.options || []).length > 1) out.push(`<p>Kwoty wariantów obejmują te same produkty. Te spoza planu liczymy po zwykłej cenie z gazetek${data.options.some(o => o.estimated) ? ', a gdy jej nie ma, w przybliżeniu (stąd „ok.”)' : ''}.</p>`);
       for (const a of data.app_savings || []) out.push(`<p>${esc(a.text)}</p>`);
       const apps = data.plan.filter(p => p.choice?.matched_deal.needs_app).length;
       if (apps) out.push(`<p>${apps} ${plural(apps, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} aplikacji lub karty sklepu. Nie masz którejś? <button class="link" type="button" data-settings="1">Zaznacz to w ustawieniach</button></p>`);
@@ -1831,7 +1838,7 @@
       const reg = data.regular_stores || [];
       const missingCard = missing.length ? `
         <section class="card trip">
-          <div class="trip-head"><h3 class="name">${trips.length ? 'Poza planem' : 'Twoja lista'}</h3><span class="cnt">${reg.length ? `kup przy okazji: ${reg.map(esc).join(', ')}` : trips.length ? 'kup przy okazji' : 'kup tam, gdzie zwykle'}</span></div>
+          <div class="trip-head"><h3 class="name">${trips.length ? 'Dokup przy okazji' : 'Twoja lista'}</h3><span class="cnt">${reg.length ? esc(reg.join(', ')) : trips.length ? `${missing.length} ${plural(missing.length, 'produkt', 'produkty', 'produktów')}` : 'kup tam, gdzie zwykle'}</span>${trips.length && missing.some(i => plan[i].outside_cost != null) ? `<span class="sum num">${missing.some(i => plan[i].outside_cost != null && !plan[i].outside_known) ? 'ok. ' : ''}${money(missing.reduce((a, i) => a + (plan[i].outside_cost || 0), 0))}</span><span class="th-note st calm">${state.maxStores ? 'Wybrane sklepy nie mają ich w gazetce.' : 'Nie warto jechać po nie osobno.'} Kwoty to zwykłe ceny, bez promocji.</span>` : ''}</div>
           ${missing.map(i => missingRow(plan[i], i)).join('')}
         </section>` : '';
 
@@ -1857,15 +1864,20 @@
 
       const parts = [`<b>${c.promo} w promocji</b>`];
       if (c.regular) parts.push(`${c.regular} w zwykłej cenie`);
-      if (c.missing) parts.push(`${c.missing} poza planem`);
       const partly = (data.regular_known || 0) < c.promo;
       const saved = data.savings_vs_regular >= 0.5 ? ` <span class="saved">Taniej o ${partly ? 'co najmniej ' : ''}<span class="num">${money(data.savings_vs_regular)}</span> niż zwykle.</span>` : '';
-      const sum = `<p class="plan-sum">${opts.length > 1 ? '' : `<b class="tot num">${money(data.promo_total)}</b> za ${c.bought} z ${c.all} ${plural(c.all, 'produktu', 'produktów', 'produktów')}: `}${parts.join(', ')}.${saved}</p>`;
+      const left = missing.filter(i => plan[i].outside_cost != null), rest = left.reduce((a, i) => a + plan[i].outside_cost, 0);
+      const around = left.some(i => !plan[i].outside_known) ? 'ok. ' : '';
+      const things = (n) => `${n} ${plural(n, 'produkt', 'produkty', 'produktów')}`;
+      const sum = `<p class="plan-sum"><b class="tot num">${money(data.promo_total)}</b> za ${things(c.bought)} z planu${rest ? ` i ${around}<span class="num">${money(rest)}</span> za ${things(left.length)} przy okazji` : ''}. ${parts.join(', ')}.${saved}</p>`;
+      // Czego nie ma w kwotach na kartach: cen tych produktów nie podaje żadna gazetka
+      const blank = missing.filter(i => plan[i].outside_cost == null).map(i => plan[i].item.query);
+      const caption = opts.length > 1 && opts[0].basket_total ? `<p class="opts-cap">Koszt tych samych zakupów${blank.length ? `, bez: ${blank.length > 3 ? `${things(blank.length)} bez ceny w gazetkach` : `${blank.map(esc).join(', ')} (nie ma ceny w gazetkach)`}` : ''}</p>` : '';
       const route = trips.length < 2 ? '' : `
         <ol class="route" aria-label="Trasa">${trips.map((t, i) => `
           <li><a href="#trip-${i}" data-jump="trip-${i}"><span class="rn">${storeDot(t.store)}${esc(t.store)}</span><span class="rv num">${t.item_indexes.length} · ${money(t.total)}</span></a></li>`).join('')}</ol>`;
       setResults('basket', `${note}${title}
-        ${opts.length > 1 ? `<div class="opts" role="group" aria-label="Ile sklepów chcesz odwiedzić">${opts.map(optionHtml).join('')}</div>` : ''}
+        ${caption}${opts.length > 1 ? `<div class="opts" role="group" aria-label="Ile sklepów chcesz odwiedzić">${opts.map(optionHtml).join('')}</div>` : ''}
         ${sum}
         <div class="plan-grid">
           <div class="plan-side">${route}
@@ -1937,7 +1949,7 @@
       const mine = data.my_stores_used || [];
       const reg = data.regular_stores || [];
       const parts = [data.trip_value > 0
-        ? `Do dodatkowego sklepu wysyłamy tylko wtedy, gdy oszczędza co najmniej <b class="num">${money(data.trip_value)}</b>.`
+        ? (state.maxStores ? 'Pokazujemy wybrany wariant.' : `Do dodatkowego sklepu wysyłamy, gdy oszczędza około <b class="num">${money(data.trip_value)}</b> albo trochę mniej, ale ma więcej produktów z listy.`)
         : 'Każda pozycja jest tam, gdzie najtaniej.'];
       if (reg.length) parts.push(`Chodzisz i tak: <b>${reg.map(esc).join(', ')}</b>.`);
       if (mine.length && data.my_stores_applied) parts.push(`Liczymy tylko Twoje sklepy (${mine.length}).`);

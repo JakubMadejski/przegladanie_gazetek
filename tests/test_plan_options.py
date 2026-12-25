@@ -49,6 +49,35 @@ class TestOptions(PlanCase):
         self.assertEqual([o.key for o in res.options if o.selected], ["two"])
         self.assertEqual({t.store for t in res.trips}, {L, D})
 
+    def test_whole_basket_cost_is_comparable(self):
+        """Suma sklepu z mniejszą liczbą produktów jest niższa, ale koszt całych zakupów maleje z każdym sklepem."""
+        agent = self.agent_with([
+            self.deal(L, BUTTER, 4.00, regular=7.00), self.deal(L, COFFEE, 50.00, regular=60.00),
+            self.deal(D, CHEESE, 5.00, regular=20.00), self.deal(D, COFFEE, 55.00, regular=60.00)])
+        for n in (1, 2):
+            res = self.plan(agent, "masło, kawa ziarnista, ser gouda, sól", max_stores=n)
+            totals = [o.basket_total for o in res.options]
+            self.assertEqual(totals, sorted(totals, reverse=True))
+            self.assertEqual({(o.compared, o.items_total, o.estimated) for o in res.options}, {(3, 4, False)})
+            for o in res.options:
+                self.assertAlmostEqual(o.extra_cost, o.basket_total - totals[-1])
+            # Zakupy w sklepach z planu + pozycje "przy okazji" = kwota na karcie wariantu
+            chosen = next(o for o in res.options if o.selected)
+            outside = sum(p.outside_cost for p in res.plan if p.outside_cost is not None)
+            self.assertAlmostEqual(chosen.basket_total, res.promo_total + outside)
+        # Gazetka nie podaje zwykłej ceny kawy: kwota jest szacunkiem i to widać
+        agent = self.agent_with([self.deal(L, BUTTER, 4.00), self.deal(D, COFFEE, 40.00)])
+        one = self.plan(agent, "masło, kawa ziarnista", max_stores=1)
+        self.assertEqual((one.options[0].estimated, one.options[-1].estimated, one.options[0].extra_cost), (True, False, None))
+        self.assertEqual([p.outside_known for p in one.plan if not p.choice], [False])
+
+    def test_only_one_shop_with_ordinary_prices(self):
+        """„Moje sklepy” to tylko Lidl, a on podaje same zwykłe ceny: plan je pokazuje, zamiast pustej listy."""
+        agent = self.agent_with([self.deal(L, BUTTER, 6.49).model_copy(update={"is_promo": False}), self.deal(D, BUTTER, 5.00)])
+        res = self.plan(agent, "masło, sól", my_stores=[L])
+        self.assertEqual([t.store for t in res.trips], [L])
+        self.assertEqual((res.promo_count, res.regular_count, res.options[0].covered), (0, 1, 1))
+
     def test_max_stores_gives_the_full_plan_of_an_option(self):
         agent = self.three_shops()
         for limit, key, stores in ((1, "one", {L}), (2, "two", {L, D}), (3, "cheapest", {L, D, N})):
@@ -160,8 +189,13 @@ class TestHonestNumbers(PlanCase):
 
     def test_ordinary_price_elsewhere_is_named(self):
         res = self.one([self.flagged(L, BUTTER, 6.49, is_promo=False)], "masło")
+        # Same zwykłe ceny: jedna wizyta i tak jest za darmo, więc lepszy sklep z ceną niż pusty plan
+        self.assertEqual(([t.store for t in res.trips], res.plan[0].status, res.promo_count, res.regular_count), ([L], "regular", 0, 1))
+        # Mamy już swój sklep: po zwykłą cenę nie idzie się osobno, ale mówimy, gdzie jest
+        res = self.one([self.flagged(L, BUTTER, 6.49, is_promo=False)], "masło", regular_stores=[D])
         self.assertEqual((res.trips, res.plan[0].status), ([], "regular"))
         self.assertEqual(res.plan[0].status_note, "Bez promocji. Zwykła cena w Lidlu: 6,49 zł.")
+        self.assertEqual((res.plan[0].best_known.store, res.plan[0].outside_cost, res.plan[0].outside_known), (L, 6.49, True))
 
     def test_savings_against_the_lowest_price_of_30_days(self):
         res = self.one([self.flagged(L, BUTTER, 4.00, regular=9.00, low_30=5.00)], "2x masło")

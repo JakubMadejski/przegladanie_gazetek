@@ -3,19 +3,21 @@
 Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 6,5 → 7,5, projektant 6 → 7,5,
 łowca promocji 5 → 6,5; średnia 5,8 → 7,2. Zrobione punkty oznaczamy `[x]` i dopisujemy datę.
 
-## 1. Warianty planu da się porównać (zgłosili wszyscy trzej)
+## 1. Warianty planu da się porównać (zgłosili wszyscy trzej) — zrobione 25.12.2026
 
-- [ ] Każdy wariant pokazuje koszt **tych samych zakupów**: dziś „1 sklep 57 zł” to 4 produkty, a „Najtaniej 111 zł” to 9.
-- [ ] „Najtaniej” nigdy nie stoi przy najwyższej kwocie; różnica to jedno zdanie („o 7,90 zł drożej, 1 wizyta”).
-- [ ] „Dlaczego tak?” tłumaczy to, co jest na ekranie (bez słowa „Drożej”, którego już nie ma, i bez progu 10 zł,
-      gdy klient sam wybrał wariant).
+- [x] Każdy wariant pokazuje koszt **tych samych zakupów**: produkty z planu + reszta kupiona przy okazji po zwykłej cenie
+      (`PlanOption.basket_total`; „ok.”, gdy gazetka nie podaje zwykłej ceny).
+- [x] „najtaniej” stoi przy najniższej kwocie, przy pozostałych „o 12,21 zł drożej”.
+- [x] „Dlaczego tak?” tłumaczy to, co jest na ekranie, także gdy klient sam wybrał wariant.
+- [x] Wariant „2 sklepy” nie znika, gdy para z większą liczbą cen nic nie oszczędza.
 
-## 2. Plan nie pomija połowy listy (łowca, projektant)
+## 2. Plan nie pomija połowy listy (łowca, projektant) — zrobione 25.12.2026
 
-- [ ] Domyślny wariant wycenił 46 z 92 produktów, choć dla 27 z pominiętych była oferta. Liczyć też, ile listy da się kupić,
-      a nie tylko oszczędność (Dino dokładało 2 produkty za 0,98 zł, ale nie mieściło się w progu 10 zł).
-- [ ] Przy każdym pominiętym produkcie najlepsza znana cena i sklep.
-- [ ] Błąd: „Moje sklepy” = tylko Lidl daje 0 produktów na liście, na której Lidl ma ceny 4.
+- [x] Przy wyborze wariantu liczy się też, ile listy ma cenę (`COVER_VALUE`, 1,50 zł za pozycję). Próg ustawiony przez klienta
+      i sklepy „chodzę tam i tak” działają jak dotąd.
+- [x] Pominięte produkty mają swoją kartę „Dokup przy okazji”: zwykła cena i najlepsza znana oferta ze sklepem.
+      Na 10 listach próbnych cenę ma 166 z 202 pozycji (w samym planie 123); reszty nie podaje żadna gazetka.
+- [x] „Moje sklepy” = tylko Lidl: plan pokazuje jego zwykłe ceny zamiast 0 produktów.
 
 ## 3. Trafniejsze produkty
 

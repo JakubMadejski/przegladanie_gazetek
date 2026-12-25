@@ -49,6 +49,9 @@ MORE_STORES_MIN_SAVING = 1.0
 # gdy całe zakupy wychodzą w nim taniej o więcej niż tyle (zł)
 GAP_COST = 10.0
 PAIR_GAP_COST = 3.0      # to samo przy dwóch sklepach: tu ważniejsza jest już cena
+# Polecany plan: cena znana z góry też jest coś warta (zł za pozycję). Resztę kupuje się "przy okazji", często drożej,
+# niż zakładamy: liczymy ją po najniższej zwykłej cenie ze wszystkich gazetek
+COVER_VALUE = 1.5
 # Typowa obniżka w gazetkach (mediana ofert z podaną ceną regularną) — gdy tej ceny nie ma, a trzeba wybrać sklep
 TYPICAL_DISCOUNT = 0.2
 # Aplikację sklepu polecamy dopiero, gdy obniżyłaby cały plan o tyle (zł) — dla groszy nie warto jej zakładać
@@ -990,8 +993,11 @@ class DealHunterAgent:
             here = set(assignment.values()) | set(regular)
             alone = choice and list(assignment.values()).count(choice.store) == 1
             reachable = [s for s in stores if s in here or alone or not here]
+            best_known = None if choice else next(iter(alternatives), None)
+            outside, sure = self._outside_cost(item, row)
             plan.append(ItemPlan(
-                status=status, status_note=status_note,
+                status=status, status_note=status_note, best_known=best_known,
+                outside_cost=round(outside / 100, 2) if best_known else None, outside_known=sure,
                 item=item, choice=choice, alternatives=alternatives,
                 bulk_tip=self._bulk_tip(item, choice, candidates, reference, reachable),
                 other_products=self._other_products(candidates, related, choice, reference),
@@ -1115,7 +1121,10 @@ class DealHunterAgent:
         step = min(trip_value, MORE_STORES_MIN_SAVING)
         best = layout(trip_value)                       # najlepszy plan przy progu klienta
         size = len(shops(best))
-        found = {"one": layout(trip_value, 1, GAP_COST), "two": layout(step, 2, PAIR_GAP_COST),
+        one, two = layout(trip_value, 1, GAP_COST), layout(step, 2, PAIR_GAP_COST)
+        if price(one) - price(two) < _grosze(step):     # para z większą liczbą cen nic nie oszczędza: bierzemy najtańszą
+            two = layout(step, 2)
+        found = {"one": one, "two": two,
                  "cheapest": layout(step, max_stores) if max_stores and max_stores > 2 else best if size > 2 else layout(step)}
         keep = None
         if not max_stores and (regular or not size):    # sklepy odwiedzane i tak są w planie zawsze, także bez promocji
@@ -1137,7 +1146,8 @@ class DealHunterAgent:
             return layouts, [key for key in layouts if key in wanted][-1]
 
         def with_trips(key: str) -> int:
-            return price(layouts[key]) + (len(shops(layouts[key])) - 1) * _grosze(trip_value)
+            gaps = -len(layouts[key].assignment)         # różnica między planami: ile pozycji zostaje bez ceny
+            return price(layouts[key]) + (len(shops(layouts[key])) - 1) * _grosze(trip_value) + gaps * _grosze(COVER_VALUE)
         # Przy remisie (oszczędność równa progowi) plan z większą liczbą sklepów
         return layouts, min(reversed(list(layouts)), key=with_trips)
 
@@ -1173,7 +1183,10 @@ class DealHunterAgent:
                         if previous and saved >= 100 else
                         f"{what} {'dokłada' if len(shops) == 2 else 'dokładają'} ceny {more} pozycji." if more > 0 else None)
             previous = plan
+            whole = [self._final_cost(item, row, plan.assignment.get(i)) for i, (item, row) in enumerate(zip(items, plan.grid))]
             out.append(PlanOption(
+                basket_total=round(sum(cost for cost, _ in whole) / 100, 2), estimated=not all(sure for _, sure in whole),
+                compared=sum(any(m.found for m in row.values()) for row in plan.grid),
                 note=note,
                 key=key, stores=shops, total=round(sum(s.total for s in shops), 2), covered=len(plan.assignment),
                 items_total=len(items), not_covered=[item.label for i, item in enumerate(items) if i not in plan.assignment],
@@ -1280,7 +1293,7 @@ class DealHunterAgent:
     def _outside_cost(self, item: BasketItemRequest, row: Dict[StoreName, StoreBasketMatch]) -> Tuple[int, bool]:
         """(koszt pozycji kupionej bez promocji w groszach, czy znany z gazetki).
 
-        Nieznany szacujemy z typowej obniżki — tylko do wyboru sklepów, klient tej liczby nie widzi.
+        Nieznany szacujemy z typowej obniżki; klient widzi wtedy "ok." (PlanOption.estimated, ItemPlan.outside_known).
         """
         known = self._regular_cost(item, row)
         if known is not None:
@@ -1343,6 +1356,8 @@ class DealHunterAgent:
             optional = {st for st in stores if st not in always and any(st in p for p in useful)}
         elif max_stores and len(regular) > max_stores:
             optional = {st for st in stores if st in regular}
+        elif not regular:      # same zwykłe ceny (np. "moje sklepy" to tylko Lidl): jedna wizyta i tak jest za darmo
+            optional = {st for st in stores if any(st in p for p in prices)}
         else:
             return set(regular), cheapest
         totals, gaps = costs or self._cost_of_sets(items, grid, stores)
@@ -1522,13 +1537,14 @@ class DealHunterAgent:
 
     @staticmethod
     def option_text(option: PlanOption) -> str:
-        """'Jeden sklep (Dino): 62,10 zł, 8 z 10 pozycji, o 8,20 zł drożej niż najtaniej.'"""
+        """'Jeden sklep (Dino): całe zakupy 80,10 zł, z tego w planie 8 z 10 pozycji za 62,10 zł, o 8,20 zł drożej niż najtaniej.'"""
         name = {1: "Jeden sklep", 2: "Dwa sklepy"}.get(len(option.stores), f"Najtaniej, {len(option.stores)} sklepy"
                                                        if len(option.stores) < 5 else f"Najtaniej, {len(option.stores)} sklepów")
-        text = (f"{name} ({', '.join(s.store.value for s in option.stores)}): {apps.money(option.total)}, "
-                f"ceny {option.covered} z {option.items_total} pozycji")
+        about = "ok. " if option.estimated else ""
+        text = (f"{name} ({', '.join(s.store.value for s in option.stores)}): całe zakupy {about}{apps.money(option.basket_total)}, "
+                f"z tego w planie {option.covered} z {option.items_total} pozycji za {apps.money(option.total)}")
         if option.extra_cost is None:
-            return text + ", reszty gazetka nie podaje."
+            return text + "."
         return text + (f", o {apps.money(option.extra_cost)} drożej niż najtaniej." if option.extra_cost >= 0.005 else ", najtaniej.")
 
     @staticmethod

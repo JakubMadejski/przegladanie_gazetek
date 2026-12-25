@@ -147,6 +147,10 @@ class ItemPlan(BaseModel):
     # | "not_worth" (taniej w sklepie, do którego nie warto iść) | "none"
     status: str = "none"
     status_note: Optional[str] = None      # jedno krótkie zdanie dla kupującego albo nic
+    # Pozycja spoza planu: najlepsza znana cena w sklepach klienta i ile mniej więcej zapłaci przy okazji, bez promocji
+    best_known: Optional[StoreBasketMatch] = None
+    outside_cost: Optional[float] = None
+    outside_known: bool = True             # False: gazetka nie podaje zwykłej ceny, to szacunek z typowej obniżki
 
 
 class StoreTrip(BaseModel):
@@ -185,6 +189,9 @@ class PlanOption(BaseModel):
     key: str                                # "one" | "two" | "cheapest"
     stores: List[OptionStore] = Field(default_factory=list)
     total: float = 0.0                      # suma cen znanych z gazetek w tych sklepach
+    basket_total: float = 0.0               # koszt tych samych zakupów w każdej opcji: total + reszta po zwykłej cenie
+    compared: int = 0                       # ile pozycji obejmuje basket_total (z ceną choć w jednym sklepie)
+    estimated: bool = False                 # część reszty to szacunek, bo gazetka nie podaje zwykłej ceny
     covered: int = 0                        # ile pozycji ma tam cenę w gazetce
     items_total: int = 0
     not_covered: List[str] = Field(default_factory=list)  # pozycje bez ceny w tych sklepach (nie zgadujemy jej)
