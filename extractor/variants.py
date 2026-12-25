@@ -14,6 +14,7 @@ from functools import lru_cache
 from typing import FrozenSet, List, Optional, Tuple
 
 from extractor.normalizer import same_word, strip_accents
+from extractor.synonyms import canonical
 from extractor.taxonomy import classify, head_noun
 
 # Cecha: (wzorzec bez polskich znaków, rodzaje produktów, w których odróżnia wariant od zwykłego produktu)
@@ -69,7 +70,7 @@ MARKED = {
     "jaj": r"przepiorcz|gotowan|barwion",
     # pieczywo
     "chleb": r"tostow|chrupk|z (?:jabl|zuraw|musztard|czosn|oliwk|rodzyn)|czosnkow",
-    "bul(?:k|ecz|ek)": r"tart|(?:ham)?burger|hot ?dog|maslan|slodk|z (?:serem|nadz|musztard)",
+    "bul(?:k|ecz|ek)": r"tart|bao|pizz|z szarp|(?:ham)?burger|hot ?dog|maslan|slodk|z (?:serem|nadz|musztard)",
     "bagiet": r"z (?:masl|czosn|cebul|szynk|nadz)|czosnkow|po zboju",
     # mięso i wędliny
     "kurcza": r"z pieca|wedzon|grillow",
@@ -81,7 +82,10 @@ MARKED = {
     "pasztet": r"roslin|wegan|sojow",
     # warzywa i owoce
     "pomidor": r"koktajl|truskawkow|cherry|daktylow",
-    "ziemniak": r"\w*gotowan|smazon|pieczon|cwiart",
+    "ziemniak": r"ziemniaczk|\w*gotowan|smazon|pieczon|cwiart",
+    "ogor": r"snack|kisz|konserw|tradycyjn|malosol|korniszon|kanapkow|chili|curry",
+    "marche?w": r"snack|gotowan|tart|z grosz",
+    "pieczark": r"marynow|smazon|grill",
     "cebul": r"czerwon|prazon|dymk|szalot",
     "kapust": r"pekinsk|wlosk|czerwon|brukselk",
     "papryk(?!arz)": r"konserw|marynow|jalapen|chili",
@@ -117,6 +121,10 @@ MARKED = {
     "migdal": r"platk|mielon|slupk|w (?:czekol|karmel)",
     "orzech": r"w (?:czekol|karmel|miod)",
     "waf": r"tortow",
+    "frytk": r"kurcz|batat",
+    "nugget": r"\bfish|\bryb|wegan|roslin",
+    "bateri": r"strzal|pxb|pirotech",
+    "burak": r"cwikl|kisz",
     "pizz": r"na wynos|przypraw|spod",
     # chemia i kosmetyki
     "szampon": r"such",
@@ -193,6 +201,7 @@ class Wanted:
 
 @lru_cache(maxsize=2048)
 def read_query(query: str) -> Wanted:
+    query = canonical(query)
     norm = _norm(query)
     kind = classify(query)
     rest, cut, features = norm, [], set()

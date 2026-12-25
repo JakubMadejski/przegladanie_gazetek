@@ -1,4 +1,6 @@
-from typing import List, Optional, Set, Tuple
+import re
+from functools import lru_cache
+from typing import Dict, List, Optional, Set, Tuple
 from .normalizer import same_word, strip_accents
 
 # W gazetkach energetyk to często sama marka ("Napój Monster") albo skrót ("Napój energet.")
@@ -68,6 +70,9 @@ SYNONYM_GROUPS = {
 SAME_THING = [
     ("udka", "udko", "udek", "udo", "uda"),
     ("kurczak", "kurczaka", "kurczaki", "kurczat", "kurczeta", "kurcze"),
+    ("marchew", "marchewka", "marchewki", "marchewek", "marchwi"),
+    ("buraki", "burak", "buraczki", "burakow"),
+    ("cebula", "cebulka", "cebulki", "cebule"),
 ]
 
 
@@ -129,3 +134,110 @@ def kind_brands(word: str) -> Tuple[Optional[str], List[str]]:
     if word == "energy" or word.startswith("energetyk"):
         return "napoje", ENERGY_DRINKS
     return None, []
+
+
+# ---------- Jak ludzie mówią, a jak piszą gazetki ----------
+
+# Zdrobnienia, odmiana, w której zmienia się rdzeń, i częste błędy: słowo bez polskich znaków → słowo z gazetki
+_SPOKEN = {
+    "chleb": "chlebek chlebka chlebus hleb chlep hlebek", "masło": "maselko maselka masle maslem", "bułki": "buleczki buleczek buleczka bulek bolki bulke", "szynka": "szyneczka szyneczki szyneczke", "twaróg": "twarozek twarozku twarozki twarogu",
+    "ziemniaki": "ziemniaczki ziemniaczkow kartofle kartofli pyry", "marchew": "marcheweczka marcheweczki",
+    "cukierki": "cukiereczki cukierkow", "ciastka": "ciasteczka ciasteczek ciastek", "herbata": "herbatka herbatki herbatke",
+    "kawa": "kawka kawusia kawke kawe", "jajka": "jajeczka", "jogurt": "jogurcik jogurciki", "ogórki": "ogoreczki ogorek ogorka ogurek ogurki",
+    "kurczak": "kurczaczek kurczaczki kura", "kiełbasa": "kielbaska kielbaski kielbasek kielbase", "parówki": "paroweczki parowka parowek",
+    "piwo": "piwko piwka", "wino": "winko", "wódka": "wodeczka", "buraki": "buraczkow",
+    "jabłka": "jabluszka jabluszko jablek", "banany": "bananki", "papryka": "papryczka", "zupa": "zupka",
+    "serek": "serki serkow serka", "czekolada": "czekoladka czekolady czekolade", "żelki": "rzelki zelkow", "majonez": "majonezik majones",
+    "jarzyny": "jazyny jarzynki", "śledzie": "sledzik sledziki", "tuńczyk": "tunczyka", "sałata": "salate", "cytryny": "cytrynka cytryna cytryne",
+    "pomidory": "pomidor pomidorow", "pieczarki": "pieczarek", "kaszanka": "kaszaneczka", "ryż": "ryzu", "śmietana": "smietanke smietane",
+    "kiszone": "kiszony kiszona kwaszone kwaszony", "ruskie": "roskie", "rogale": "rogaliki rogalik rogalikow", "świece": "swieczki swieczka swieczek",
+    "pączki": "paczkow paczek", "dżem": "dzemik dzemu", "krem": "kremik",
+}
+_WORDS: Dict[str, str] = {variant: word for word, variants in _SPOKEN.items() for variant in variants.split()}
+# Całe wyrażenia (bez polskich znaków)
+_PHRASES = [(re.compile(rx), text) for rx, text in (
+    (r"\bser(?:ek|a|u)? bial\w*", "twaróg"), (r"\bmlek\w* (sojow|owsian|migdal|ryzow)\w*", r"napój \1"), (r"\bcukr?i?e?r?u? wanilio\w*", "cukier wanilinowy"),
+    (r"\bpapier (?:do dupy|wc|toaletowka)", "papier toaletowy"), (r"\bkapust\w* (?:kiszona|kiszonej|kiszone)", "kapusta kiszona"),
+    (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
+    (r"\blay ?'?s\b|\blays\b", "chipsy lay's"), (r"\bpaper? ?toal\w*", "papier toaletowy"), (r"\bprince ?polo\b", "prince polo"),
+    (r"\bpiers\w* z (kurczak|indyk)\w*", r"filet z \1a"), (r"\b(kurczak|indyk)\w* (?:filet|piers)\w*", r"filet z \1a"),
+    (r"\b(?:lody|loda|lodow)\b", "lody"))]
+# Hasło, pod którym gazetki piszą co innego: wszystko z listy jest tym, o co chodzi
+SAME_AS: Dict[str, List[str]] = {
+    "mleko modyfikowane": ["bebiko", "bebilon", "mleko nan", "mleko następne"], "parmezan": ["parmezan", "grana padano"],
+    "tabletki do zmywarki": ["tabletki do zmywarki", "kapsułki do zmywarki"], "kapsulki do zmywarki": ["kapsułki do zmywarki", "tabletki do zmywarki"],
+    "kostki rosolowe": ["kostki rosołowe", "rosół w kostkach", "bulion"], "kostka rosolowa": ["kostki rosołowe", "rosół w kostkach", "bulion"],
+    "rogale": ["rogal", "croissant"], "mak": ["mak", "masa makowa"], "hamburgery": ["hamburger", "burger"], "hamburger": ["hamburger", "burger"],
+    "zupa chinska": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"], "zupki chinskie": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"],
+    "sos do spaghetti": ["sos do spaghetti", "sos pomidorowy", "sos boloński", "sos barilla"], "sos pomidorowy": ["sos pomidorowy", "sos barilla"],
+    "sos bolonski": ["sos boloński", "sos barilla"], "plyn do podlog": ["płyn do podłóg", "płyn do mycia paneli", "płyn uniwersalny"],
+    "porcja rosolowa": ["porcja rosołowa", "podudzie z kurcząt", "udo z kurcząt", "elementy z kurczaka"], "swiece": ["świece", "podgrzewacze"],
+    "obiadek": ["obiadek", "danie bobovita", "danie gerber"], "sloiczek": ["danie bobovita", "danie gerber"], "gerber obiadek": ["danie gerber"],
+    "sloiczek obiadek": ["danie bobovita", "danie gerber"], "deserek": ["deser bobovita", "mus owocowy"], "deserek owocowy": ["deser bobovita", "mus owocowy"],
+    "woda smakowa": ["woda smakowa", "woda witaminowa", "napój aqua"], "przecier pomidorowy": ["przecier pomidorowy", "passata"],
+    "passata": ["passata", "przecier pomidorowy"], "maszynki do golenia": ["maszynka do golenia", "masz. do golenia"], "maszynki": ["masz. do golenia"],
+    "gulasz": ["gulasz", "wołowina"], "wolowina gulaszowa": ["wołowina gulaszowa", "wołowina bez kości"], "mieso gulaszowe": ["mięso gulaszowe", "wołowina bez kości"],
+    "konserwy": ["konserwa", "szynka konserwowa"], "kompot z suszu": ["owoce suszone", "mieszanka owoców kompotowa"], "przysmaki dla kota": ["dreamies"],
+    "pomidorki": ["pomidorki", "pomidor koktajlowy", "pomidor daktylowy", "pomidory mini"], "bulki kajzerki": ["kajzerki", "bułki"], "kajzerki": ["kajzerki", "bułki"],
+    "pomidorki koktajlowe": ["pomidorki", "pomidor koktajlowy", "pomidor daktylowy", "pomidory mini"], "szampan": ["szampan", "wino musujące", "prosecco"],
+    "piccolo": ["piccolo"], "ryba mrozona": ["mintaj", "dorsz", "ryba z pieca"], "warzywa na patelnie": ["warzywa na patelnię", "mieszanka jarzynowa"],
+    "worki na smieci": ["worki na śmieci"], "owoce mrozone": ["jagoda mrożona", "truskawki mrożone", "wiśnie hortex"],
+}
+# Hasło ogólne: wybieramy pierwszy popularny produkt, który jest w promocji, i mówimy o tym klientowi
+_FRUIT = ["jabłka", "banany", "mandarynki", "pomarańcze", "winogrona", "gruszki"]
+_SWEETS = ["czekolada", "ciastka", "wafelki", "batony", "cukierki", "żelki"]
+_MEAT = ["filet z kurczaka", "schab", "karkówka", "udo z kurczaka", "mięso mielone", "kurczak"]
+_DRINKS = ["sok", "woda", "cola", "napój gazowany"]
+GENERAL: Dict[str, List[str]] = {
+    "owoce": _FRUIT, "jakies owoce": _FRUIT, "warzywa": ["pomidory", "ogórki", "papryka", "ziemniaki", "sałata", "cebula", "buraki"],
+    "jarzyny": ["włoszczyzna", "ziemniaki", "buraki", "cebula"], "mieso": _MEAT, "mieso na obiad": _MEAT, "cos na obiad": _MEAT,
+    "wedlina": ["szynka", "polędwica", "salami", "kiełbasa"], "wedliny": ["szynka", "polędwica", "salami", "kiełbasa"], "pieczywo": ["chleb", "bułki", "bagietka"],
+    "slodycze": _SWEETS, "cos slodkiego": _SWEETS, "slodkie": _SWEETS, "przekaski": ["chipsy", "paluszki", "krakersy", "orzeszki"],
+    "cos slonego": ["paluszki", "chipsy", "krakersy"], "cos do picia": _DRINKS, "napoje": _DRINKS, "napoj": _DRINKS, "nabial": ["ser żółty", "jogurt", "mleko", "twaróg"],
+    "ryba": ["mintaj", "łosoś", "dorsz", "karp", "śledzie"], "ryby": ["mintaj", "łosoś", "dorsz", "karp", "śledzie"],
+    "przyprawy": ["przyprawa warzywna", "przyprawa", "pieprz"], "cos do chleba": ["szynka", "ser żółty", "serek kanapkowy", "pasztet"],
+    "cos na kanapki": ["szynka", "ser żółty", "serek kanapkowy", "pasztet"], "cos na kolacje": ["szynka", "ser żółty", "parówki", "pizza"],
+}
+# Dopiski, których gazetka nie drukuje, a które nie zmieniają produktu. Pomijamy je dopiero, gdy z nimi nic nie ma
+_SOFT_RE = re.compile(
+    r"\b(?:(?:mesk|damsk|lagodn|duz|klasyczn|tradycyjn|ekstra|extra|swiez|mrozon|konserwow|sredni|krojon|pszenn|dobr|mlod|ziarnist|rzepakow|"
+    r"higieniczn|dlugoziarnist|czarn|premium|swojsk|najtansz|tani|mineraln|kuchenn|domow|slodk|korzen|plaster|plastr|kawal|lisciast|jadaln|cienk|grub|"
+    r"stolow|deserow)\w*|(?:mal|such|now|cal|bial|gotow)(?:[aeyi]|ego|ych|ej)|aaa?)\b")
+# "z torebki", "w kartonie", "do kawy", "na grilla": opakowanie i przeznaczenie
+_PURPOSE_RE = re.compile(r"\s+(?:na|do|dla|w|z|ze) (?!kost)\w+(?: \w+)?$")
+# Przy tych słowach przeznaczenie mówi, co to jest: "płyn do podłóg", "sól do zmywarki"
+_VAGUE = re.compile(r"^(?:plyn|krem|zel|past[ay]|proszek|tabletki|kapsulki|papier|spray|olejek|mleczko|sos|przypraw|rekaw|karma|przysmak|mus|farba|sol|balsam|maska|"
+                    r"lakier|preparat|srodek|filet|udk|skrzyd|podudz|noga|danie|zupa|ciasto|swiec|napoj|woda|baza|spod|foli|torb|worki|deser|salatka|pasztet|bulki|kasz)")
+
+
+_PREPOSITIONS = {"z", "ze", "do", "w", "we", "na", "dla", "o", "od", "po", "bez"}
+
+
+@lru_cache(maxsize=4096)
+def canonical(query: str) -> str:
+    """Hasło słowami z gazetek: 'chlebek' → 'chleb', 'ser biały' → 'twaróg', 'mleko owsiane' → 'napój owsian'."""
+    norm = " ".join(strip_accents(query).split())
+    for rx, text in _PHRASES:
+        changed = rx.sub(text, norm)
+        if changed != norm:
+            query = norm = changed
+    words = query.split()
+    # Po przyimku jest skład albo przeznaczenie ("sok z marchewki"), a "ciasteczka" po "lody" to smak
+    out = [w if i and strip_accents(words[i - 1]) in _PREPOSITIONS else _WORDS.get(strip_accents(w).strip(".,"), w) for i, w in enumerate(words)]
+    return " ".join(out) if out != words else query
+
+
+def simpler(query: str) -> List[str]:
+    """Coraz ogólniejsze hasła, które znaczą to samo: 'mleko do kawy' → 'mleko', 'dezodorant męski' → 'dezodorant'."""
+    norm = " ".join(strip_accents(query).split())
+    out = []
+    if not _VAGUE.match(norm):
+        shorter = _PURPOSE_RE.sub("", norm)
+        if shorter != norm:
+            out.append(shorter)
+            norm = shorter
+    first, _, rest = norm.partition(" ")
+    kept = " ".join([first] + _SOFT_RE.sub(" ", rest).split())
+    if kept != norm:
+        out.append(kept)
+    return out

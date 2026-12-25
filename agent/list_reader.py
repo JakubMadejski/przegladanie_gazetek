@@ -195,7 +195,7 @@ _KIND_OF = {"gouda", "edamer", "feta", "mozzarella", "camembert", "brie", "parme
             "wolowe", "wieprzowe", "drobiowe", "gulaszowe", "gulasz", "salami", "chili", "parowki", "zytni", "nutella", "tymbark", "kubus", "pepsi", "cola",
             "fanta", "danio", "jogobella", "skyr", "actimel", "mieso", "udka", "udko", "skrzydelka", "skrzydla", "poledwiczki", "poledwiczka", "nuggets",
             "czekoladki", "ziola", "natka", "korniszony", "kakao", "krem", "budyn", "deser", "platki", "musli", "maki", "mieszanka", "pestki", "nasiona",
-            "aromat", "babka", "ciasto", "kulki", "drink", "mus", "przecier"}
+            "aromat", "bulgur", "kuskus", "babka", "ciasto", "kulki", "drink", "mus", "przecier"}
 _CUT_WORDS = {"filet", "filety", "piers", "piersi", "udka", "udko", "udo", "uda", "skrzydelka", "skrzydla", "nogi", "noga", "podudzie", "podudzia", "watrobka",
               "zoladki", "serca", "poledwiczki", "poledwiczka", "lopatka", "tusz", "tuszka", "kotlety", "kotlet", "gulasz", "kawalki", "konserwa", "platy", "mieso"}
 # Po tych słowach kolejny rzeczownik to smak albo skład: "jogurt truskawka", "pizza salami", "karma kurczak"
@@ -210,6 +210,8 @@ Together = Callable[[str, str], bool]
 
 def _starts_item(word: str) -> bool:
     plain = strip_accents(word)
+    if _unit(word)[0]:
+        return False                                       # "bochenek chleba"
     return plain in _HOUSEHOLD or noun_kind(plain) is not None
 
 
@@ -312,7 +314,7 @@ def read_list(text: str, together: Together = lambda a, b: False) -> List[Tuple[
             while _OPENING_RE.match(part) and _OPENING_RE.sub("", part):
                 part = _OPENING_RE.sub("", part, count=1)
             part = _ENDING_RE.sub("", part)
-            pieces = [part] if "(" in part else split_run(part, together)
+            pieces = [part] if "(" in part or _ALTERNATIVE_RE.search(part) else split_run(part, together)
             entries += [e for e in map(_entry, pieces) if e]
         out.append((raw.strip(), entries))
     return out

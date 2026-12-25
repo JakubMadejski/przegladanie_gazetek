@@ -9,8 +9,8 @@ from agent.list_reader import PIECES_RE, PREPOSITIONS, WEIGHT_UNITS, parse_amoun
 from agent.price_history import price_note
 from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
-from extractor.normalizer import extract_unit_and_quantity, strip_accents
-from extractor.synonyms import kind_brands, same_thing
+from extractor.normalizer import extract_unit_and_quantity, same_word, strip_accents
+from extractor.synonyms import GENERAL, SAME_AS, canonical, kind_brands, same_thing, simpler
 from extractor.taxonomy import classify, head_noun
 from extractor.variants import find_preference, preferred_query, read_query, same_product, split_variants
 from models import (
@@ -108,7 +108,7 @@ BULK_TIP_MAX_TIMES = 3
 BULK_TIP_MAX_COST = 2.2
 # "z", "do", "w" przed nazwą (PREPOSITIONS) = produkt pochodny: "Nuggetsy z kurczaka", "Sos do spaghetti",
 # ale "Filet z karpia", "Udo z indyka", "Filet z piersi kurczaka" to nadal karp, indyk, kurczak
-CUTS = ("filet", "plat", "piers", "ud", "skrzyd", "poledwic", "tusz", "porcj", "dzwon", "kawal", "plaster")
+CUTS = ("element", "mies", "nog", "filet", "plat", "piers", "ud", "skrzyd", "poledwic", "tusz", "porcj", "dzwon", "kawal", "plaster")
 
 
 def min_quantity(deal: ProductDeal) -> int:
@@ -284,9 +284,15 @@ def right_size(item: BasketItemRequest, deals: List[ProductDeal]) -> Tuple[List[
     return ([d for d in deals if id(d) in right], [d for d in deals if id(d) not in right]) if right else (deals, [])
 
 
+def pieces_in_pack(deal: ProductDeal) -> Optional[int]:
+    """Ile sztuk jest w opakowaniu, także torebek herbaty ("100 x 2 g"); None = nie wiadomo."""
+    m = re.match(r"(\d+) x ", deal.size_label or "") if classify(deal.name) == "kawa_herbata" else None
+    return deal.pack_count or (int(m.group(1)) if m else None)
+
+
 def wants_pieces(item: BasketItemRequest) -> bool:
-    """Czy klient podał liczbę sztuk, które kupuje się w opakowaniach: '10 jajek', '8 rolek papieru'."""
-    if item.unit == "rolek":
+    """Czy klient podał liczbę sztuk, które kupuje się w opakowaniach: '10 jajek', '8 rolek papieru', '100 torebek herbaty'."""
+    if item.unit in ("rolek", "torebek"):
         return True
     if item.unit is not None or item.quantity <= 1 or not PIECES_RE.search(strip_accents(item.query)):
         return False
@@ -434,7 +440,7 @@ class DealHunterAgent:
         'jajka' to jaja, nie 'Jajko Kinder'; 'parówki' to wędliny, nie 'Mop parowy'.
         Gdy rodzaju zapytania nie znamy albo nic nie pasuje — wszystko zostaje.
         """
-        kind = classify(query)
+        kind = classify(canonical(query))
         if kind:
             same = [d for d in deals if classify(d.name) == kind]
             others = [d for d in deals if classify(d.name) != kind]
@@ -480,20 +486,47 @@ class DealHunterAgent:
             ordinary, _ = self.find_candidates_and_related(item.model_copy(update={"preference": None}), day)
             ids = {d.id for d in candidates}
             return candidates, sorted((d for d in ordinary if d.id not in ids), key=price_per_unit) + related
+        product, size = canonical(without_size(item)), item.query[len(without_size(item)):]
+        key = " ".join(strip_accents(product).split())
+
+        def search(query: str) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+            return self._find_product(item.model_copy(update={"query": query + size}), day)
+
+        if key in GENERAL:
+            found = [search(query)[0] for query in GENERAL[key]]
+            first = next((deals for deals in found if any(self.applies(item, d) and not is_unconfirmed(d) for d in deals)), [])
+            return first, [min(deals, key=price_per_unit) for deals in found if deals and deals is not first]
+        if key in SAME_AS:
+            found = [search(query) for query in SAME_AS[key]]
+            candidates = list({d.id: d for deals, _ in found for d in deals}.values())
+            ids = {d.id for d in candidates}
+            return candidates, list({d.id: d for _, deals in found for d in deals if d.id not in ids}.values())
+        candidates, related = search(product)
+        wanted = read_query(product)
+        if not candidates and not (wanted.head and not wanted.marked):     # "czekolada biała" to nie "czekolada"
+            for query in simpler(product):
+                candidates, others = search(query)
+                if candidates:
+                    ids = {d.id for d in candidates}
+                    return candidates, others + [d for d in related if d.id not in ids]
+        return candidates, related
+
+    def _find_product(self, item: BasketItemRequest, day: date, corrected_already: bool = False) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+        """Jedno wyszukanie dla find_candidates_and_related: dokładnie to hasło, bez zamienników."""
         wanted = read_query(without_size(item))
         query = wanted.base
         found, corrected = self.db.search_deals_with_info(query, limit=500)
-        if corrected:   # literówka: dalej jak dla poprawionego hasła ('mlkeo' to też nie mleko w proszku)
-            return self.find_candidates_and_related(item.model_copy(
-                update={"query": wanted.restore(corrected) + item.query[len(without_size(item)):]}), day)
+        if corrected and not corrected_already:   # literówka: dalej jak dla poprawionego hasła ('mlkeo' to też nie mleko w proszku)
+            return self._find_product(item.model_copy(
+                update={"query": wanted.restore(corrected) + item.query[len(without_size(item)):]}), day, corrected_already=True)
         deals = [d for d in found if available_on(d, day)]
         if not deals:
             related: List[ProductDeal] = []
             for w in query.split():
                 if len(w) > 3:
                     related += [d for d in self.db.search_deals(w, limit=100) if available_on(d, day)]
-            return [], sorted(related, key=price_per_unit)
-        kind = classify(item.query)
+            return [], self._closest_first(query, related)
+        kind = classify(query) or wanted.kind
         if kind:
             same = [d for d in deals if classify(d.name) == kind]
             # Rodzaj zapytania znany: inne rodzaje nie są tym produktem, nawet gdy nic innego nie ma
@@ -505,9 +538,12 @@ class DealHunterAgent:
                 related += [d for d in unknown if d not in same]
             deals = same
             if not deals:
-                return [], sorted(related, key=price_per_unit)
-        else:
-            related = []
+                return [], self._closest_first(query, related)
+        else:   # nieznane słowo to zwykle marka: 'surówka' to nie "Kiełbasa surowa"
+            whole = [d for d in deals if all(any(same_word(w, t) for t in strip_accents(d.normalized_name or d.name).split())
+                                             for w in strip_accents(query).split() if len(w) > 3)]
+            related = [d for d in deals if d not in whole]
+            deals = whole
         # "wódka 0,7 l", "2x cola 2 l": klient podał wielkość butelki — inne tylko, gdy takiej nie ma
         deals, other_size = right_size(item, deals)
         related += other_size
@@ -522,8 +558,11 @@ class DealHunterAgent:
         # a nie "Majonez ... z żółtkami jaj". Jeśli są oferty z tym słowem na początku nazwy — tylko one.
         query_words = strip_accents(query).split()
         stems = query_stems(query)
-        # "kurczak" to nie "Nuggetsy z kurczaka" — chyba że klient sam napisał "filet z kurczaka"
+        # "kurczak" to nie "Nuggetsy z kurczaka", a "pieczarki" to nie "Rożek z pieczarkami" — chyba że klient napisał "filet z kurczaka"
         allow_prep = any(w in PREPOSITIONS for w in query_words)
+        if not allow_prep:
+            related += [d for d in deals if ingredient_only(query, d.name)]
+            deals = [d for d in deals if not ingredient_only(query, d.name)]
         if stems:
             def head_match(d: ProductDeal) -> bool:
                 words = [re.sub(r"[^\w]+", "", w) for w in strip_accents(d.normalized_name or d.name).split()]
@@ -549,6 +588,12 @@ class DealHunterAgent:
             deals = [d for d in deals if not d.sold_by_weight]
         deals, variants = split_variants(item.query, deals)
         return deals, sorted(variants, key=price_per_unit) + sorted(related, key=price_per_unit)
+
+    @staticmethod
+    def _closest_first(query: str, deals: List[ProductDeal]) -> List[ProductDeal]:
+        """Podobne oferty: najpierw ten sam produkt w innym wariancie ('łosoś wędzony' dla 'łosoś'), potem reszta od najtańszej."""
+        stems = query_stems(query)[:1]
+        return sorted({d.id: d for d in deals}.values(), key=lambda d: (not head_is_query(stems, d), price_per_unit(d)))
 
     @staticmethod
     def pick_reference(candidates: List[ProductDeal], usable=lambda d: True) -> Optional[ProductDeal]:
@@ -584,7 +629,7 @@ class DealHunterAgent:
             if unit == base and size:
                 return _whole(amount / size)
             return 1
-        count = deal.pack_count
+        count = pieces_in_pack(deal) if wants_pieces(item) else deal.pack_count
         if wants_pieces(item):
             return _whole(item.quantity / count) if count else 1          # '10 jajek' z opakowania 10 szt.
         if item.unit is None and item.quantity > 3:
@@ -627,9 +672,10 @@ class DealHunterAgent:
             return f"licząc ok. {grams * 1000:g} g na sztukę" if grams else "licząc 1 kg na sztukę"
         if not wants_pieces(item) and packs == item.quantity:
             return None
-        if not deal.pack_count:
+        count = pieces_in_pack(deal) if wants_pieces(item) else deal.pack_count
+        if not count:
             return "gazetka nie podaje, ile sztuk jest w opakowaniu"
-        got = packs * deal.pack_count
+        got = packs * count
         return f"{got} szt. zamiast {item.quantity:g} szt." if got != item.quantity else None
 
     @staticmethod
@@ -720,7 +766,7 @@ class DealHunterAgent:
         def cost(d: ProductDeal) -> float:
             if not wants_pieces(item):
                 return self.price_for_quantity(item, d) if mixed else self.cost_per_unit(item, d)
-            covered = min(item.quantity, (self.packs_needed(item, d) or 1) * (d.pack_count or 0))
+            covered = min(item.quantity, (self.packs_needed(item, d) or 1) * (pieces_in_pack(d) or 0))
             return self.price_for_quantity(item, d) / covered if covered else float("inf")
 
         best_deal = min(in_store, key=lambda d: (cost(d), d.promo_price))
@@ -894,10 +940,14 @@ class DealHunterAgent:
             status, status_note = self._status(item, choice, row, [d for d in candidates_by_item[idx] if d.store in stores],
                                                reference, blocked, bool(max_stores))
             wanted = read_query(without_size(item))
-            if status == "none" and not status_note and wanted.precise:
-                similar = [d for d in self.same_kind(wanted.base, related)[0] if d.store in stores]
+            if status == "none" and not status_note:
+                stems = query_stems(wanted.base)[:1]
+                similar = [d for d in related if d.store in stores and head_is_query(stems, d)]
                 if similar:      # "wino czerwone wytrawne", "parówki bez glutenu": produkt jest, wariantu nie widać
-                    status_note = f"Gazetki nie podają takiego wariantu. Innych w promocji: {len(similar)}."
+                    status_note = ("Gazetki nie podają takiego wariantu. Innych w promocji: " if wanted.precise else
+                                   "Dokładnie tego nie ma. Podobnych w promocji: ") + f"{len(similar)}."
+            if choice and not status_note and " ".join(strip_accents(wanted.base).split()) in GENERAL:
+                status_note = "Ogólne hasło: wybraliśmy jeden z produktów w promocji."
             # "Kup więcej" tylko w sklepach z planu — chyba że dla tej pozycji i tak jest osobna wizyta
             here = set(assignment.values()) | set(regular)
             alone = choice and list(assignment.values()).count(choice.store) == 1
