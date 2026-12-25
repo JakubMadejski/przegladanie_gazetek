@@ -5,6 +5,7 @@ from datetime import date
 from typing import Callable, Collection, Dict, List, NamedTuple, Optional, Set, Tuple
 from agent import apps
 from agent.day_info import is_ordinary, store_status
+from agent.list_reader import PIECES_RE, PREPOSITIONS, WEIGHT_UNITS, parse_amount, read_list  # noqa: F401  (parse_amount: testy)
 from agent.price_history import price_note
 from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
@@ -93,7 +94,6 @@ def needs_app(deal: ProductDeal) -> bool:
 
 # Maksymalna różnica gramatury, przy której produkty uznajemy za porównywalne (np. 500 ml vs 700 ml)
 MAX_SIZE_RATIO = 1.6
-WEIGHT_UNITS = ("kg", "g", "l", "ml")
 # Gdy jedna gazetka nie podaje wielkości opakowania, porównujemy tylko ceny tego samego rzędu
 UNKNOWN_SIZE_PRICE_RATIO = 2.0
 
@@ -106,9 +106,8 @@ BULK_TIP_MIN_GAIN = 0.15
 # ...i nie każe kupić więcej niż trzy razy tyle ani wydać dużo ponad dwa razy tyle, co bez niej
 BULK_TIP_MAX_TIMES = 3
 BULK_TIP_MAX_COST = 2.2
-# "z", "do", "w" przed nazwą = produkt pochodny: "Nuggetsy z kurczaka", "Sos do spaghetti"
-PREPOSITIONS = {"z", "ze", "do", "w", "we", "na", "dla", "o", "od", "po", "bez"}
-# ...ale "Filet z karpia", "Udo z indyka", "Filet z piersi kurczaka" to nadal karp, indyk, kurczak
+# "z", "do", "w" przed nazwą (PREPOSITIONS) = produkt pochodny: "Nuggetsy z kurczaka", "Sos do spaghetti",
+# ale "Filet z karpia", "Udo z indyka", "Filet z piersi kurczaka" to nadal karp, indyk, kurczak
 CUTS = ("filet", "plat", "piers", "ud", "skrzyd", "poledwic", "tusz", "porcj", "dzwon", "kawal", "plaster")
 
 
@@ -243,25 +242,6 @@ def price_per_unit(deal: ProductDeal) -> float:
     return deal.promo_price / size if size else deal.promo_price
 
 
-# Ilości pisane słowami: 'pół kg karpia', 'półtora litra mleka', 'dwa masła', 'kilo jabłek'
-NUMBER_WORDS = {
-    "półtora": 1.5, "poltora": 1.5, "pół": 0.5, "pol": 0.5, "ćwierć": 0.25, "cwierc": 0.25,
-    "jeden": 1, "jedna": 1, "jedno": 1, "dwa": 2, "dwie": 2, "trzy": 3, "cztery": 4, "pięć": 5,
-    "piec": 5, "sześć": 6, "szesc": 6, "siedem": 7, "osiem": 8, "dziewięć": 9, "dziewiec": 9,
-    "dziesięć": 10, "dziesiec": 10,
-}
-UNIT_WORDS = [
-    (r"kg|kilo(?:gram(?:a|y|ów|ow)?)?", "kg", 1.0),
-    (r"dkg|dag|deko|dekagram(?:a|y|ów|ow)?", "g", 10.0),
-    (r"g|gr|gram(?:a|y|ów|ow)?", "g", 1.0),
-    (r"ml|mililitr(?:a|y|ów|ow)?", "ml", 1.0),
-    (r"l|litr(?:a|y|ów|ow)?", "l", 1.0),
-    (r"szt|sztuk[ia]?", "szt", 1.0),
-    (r"opak(?:owani[ea]|owań)?|paczk[ia]|paczek", "opak", 1.0),
-    (r"rol(?:ek|ki|ka|kę)", "rolek", 1.0),
-]
-# Towar, o którym mówi się w sztukach, a kupuje opakowanie: "10 jajek", "30 tabletek do zmywarki"
-PIECES_RE = re.compile(r"\bjaj|\brol(?:ek|ki)\b|kapsul|tablet|saszet|toreb|chustecz|pieluch|pielusz|pampers|podpas|serwet|\bwork(?:i|ow)\b")
 # Orientacyjna waga jednej sztuki, żeby "3 cytryny" nie znaczyło 3 kg (kg)
 PIECE_KG = {"cytryn": 0.12, "limonk": 0.08, "pomarancz": 0.2, "mandaryn": 0.08, "klementyn": 0.08, "grejpfrut": 0.35,
             "grapefruit": 0.35, "jabl": 0.18, "gruszk": 0.18, "gruszek": 0.18, "banan": 0.15, "kiwi": 0.09,
@@ -272,40 +252,6 @@ PIECE_KG = {"cytryn": 0.12, "limonk": 0.08, "pomarancz": 0.2, "mandaryn": 0.08, 
 def piece_weight(query: str) -> Optional[float]:
     """Ile waży zwykle jedna sztuka ('cytryny' → 0,12 kg); None, gdy nie wiadomo."""
     return next((kg for word, kg in PIECE_KG.items() if re.search(rf"\b{word}", strip_accents(query))), None)
-
-_NUM = r"\d+(?:[.,]\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
-_UNIT = "|".join(f"(?:{u})" for u, _, _ in UNIT_WORDS)
-AMOUNT_HEAD_RE = re.compile(rf"^(?P<num>{_NUM})?\s*(?:x\s*)?(?P<unit>{_UNIT})?\.?\s+(?:z\s+)?(?P<rest>.+)$")
-AMOUNT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s*[-:,]?\s+(?:x\s*)?(?P<num>{_NUM})\s*(?:x\b)?\s*(?P<unit>{_UNIT})?\.?$")
-SIZE_NAME_RE = re.compile(r"pampers|pielu(?:ch|sz)|pants|huggies|dada|rozmiar|rozm\b", re.I)
-COUNT_X_RE = re.compile(r"^(?P<num>\d+(?:[.,]\d+)?)\s*x\s*(?P<rest>.+)$|^(?P<rest2>.+?)\s*x\s*(?P<num2>\d+(?:[.,]\d+)?)$")
-
-
-# "mleko 3,2", "śmietana 18", "masło 82" bez znaku % to zawartość tłuszczu, nie liczba sztuk
-FAT_RE = re.compile(r"\b(?:(?:mlek|jogurt|kefir)\w* (?:0,5|1,5|3,2)|[śs]mietan\w* (?:12|18|22|30|36)|mas[łl]\w* 8[23])"
-                    r"(?=$| (?!(?:kg|g|gr|l|ml|litr\w*|szt\w*|opak\w*|%)(?:\W|$)))")
-
-
-def _number(tok: Optional[str]) -> Optional[float]:
-    if not tok:
-        return None
-    if tok in NUMBER_WORDS:
-        return float(NUMBER_WORDS[tok])
-    return float(tok.replace(",", "."))
-
-
-def _unit(tok: Optional[str]) -> Tuple[Optional[str], float]:
-    if not tok:
-        return None, 1.0
-    for pattern, unit, factor in UNIT_WORDS:
-        if re.fullmatch(pattern, tok):
-            return unit, factor
-    return None, 1.0
-
-
-def _pack_unit(product: str) -> Optional[str]:
-    """'opak' przy towarze liczonym na sztuki, żeby '2 opak. jajek' nie znaczyło dwóch jajek; inaczej None."""
-    return "opak" if PIECES_RE.search(strip_accents(product)) else None
 
 
 _SIZE_TAIL_RE = re.compile(r"\s+(\d+(?:[.,]\d+)?) ?(ml|l|g|kg)$")
@@ -345,42 +291,6 @@ def wants_pieces(item: BasketItemRequest) -> bool:
     if item.unit is not None or item.quantity <= 1 or not PIECES_RE.search(strip_accents(item.query)):
         return False
     return item.quantity > 3 or classify(item.query) == "jaja"            # '2 chusteczki' to raczej 2 paczki
-
-
-def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
-    """Rozdziela ilość i nazwę: '2x masło', 'pół kg karpia', 'mleko 2 l', 'kilo jabłek', 'masło x2'."""
-    part = FAT_RE.sub(r"\g<0>%", " ".join(part.split()))
-    m = COUNT_X_RE.match(part)
-    if m:
-        num, rest = (m.group("num"), m.group("rest")) if m.group("num") else (m.group("num2"), m.group("rest2"))
-        rest = rest.strip()
-        return float(num.replace(",", ".")), _pack_unit(rest), rest       # "2x jajka" to 2 opakowania, nie 2 jajka
-
-    for regex in (AMOUNT_HEAD_RE, AMOUNT_TAIL_RE):
-        m = regex.match(part)
-        if not m or not (m.group("num") or m.group("unit")):
-            continue
-        if regex is AMOUNT_TAIL_RE and not m.group("unit") and SIZE_NAME_RE.search(m.group("rest")):
-            continue  # 'pampersy 4' to rozmiar, nie 4 paczki
-        unit, factor = _unit(m.group("unit"))
-        if m.group("num") is None and unit is None:
-            continue
-        qty = _number(m.group("num"))
-        if qty is None:
-            qty = 1.0  # 'kilo jabłek', 'litr mleka'
-        if unit == "szt":
-            unit = None
-        elif unit == "opak":
-            unit = _pack_unit(m.group("rest"))
-        if unit not in WEIGHT_UNITS:
-            qty = max(1.0, float(round(qty)))  # 'pół chleba' to i tak jeden bochenek
-        rest = m.group("rest").strip()
-        if not rest:
-            continue
-        if unit == "rolek" and re.fullmatch(r"papier\w*", rest):
-            rest = "papier toaletowy"
-        return qty * factor, unit, rest
-    return 1.0, None, part
 
 
 def ingredient_only(query: str, name: str) -> bool:
@@ -467,50 +377,28 @@ class DealHunterAgent:
         self.db = db or Database()
 
     def parse_customer_query_to_items(self, query: str) -> List[BasketItemRequest]:
-        """Ekstrahuje listę produktów i ilości ze swobodnego tekstu użytkownika."""
-        cleaned = query.lower()
+        """Pozycje listy zakupów ze swobodnego tekstu (agent/list_reader.py) z zapisanymi wariantami klienta."""
+        return [item for _, items in self.read_lines(query) for item in items]
 
-        # Usuwamy interpunkcję na końcach zdań (?, !, .)
-        cleaned = re.sub(r"[?!.]+$", "", cleaned)
-
-        # Usuwamy popularne wstępy pytające
-        prefixes = [
-            "chce kupic", "chcę kupić", "szukam", "gdzie najtaniej kupie",
-            "gdzie najtaniej kupię", "porownaj", "porównaj", "ile kosztuje",
-            "jaka jest cena", "lista zakupow", "lista zakupów", "koszyk"
-        ]
-        for p in prefixes:
-            if cleaned.startswith(p):
-                cleaned = cleaned[len(p):].strip()
-                break
-
-        preferences = self.db.get_settings().preferences
-
-        # Usuwamy ewentualny dwukropek na początku
-        cleaned = cleaned.lstrip(" :-\t")
-
-        # Dzielimy po przecinkach, 'i', 'oraz', nowej linii
-        # przecinek między cyframi to ułamek ("1,5 l mleka"), nie separator
-        raw_parts = re.split(r",(?!\d)|(?<!\d),|[;\n]|\s+oraz\s+|\s+i\s+", cleaned)
-        items = []
-
-        for part in raw_parts:
-            # Czyszczenie znaków interpunkcyjnych
-            part = part.strip(" :-\t?!.")
-            if not part:
-                continue
-
-            qty, unit, part = parse_amount(part)
-
-            part = part.strip(" :-\t?!.")
-            if part:
-                item = BasketItemRequest(query=part, quantity=qty, unit=unit)
-                saved = find_preference(preferences, part)
+    def read_lines(self, text: str) -> List[Tuple[str, List[BasketItemRequest]]]:
+        """Jak parse_customer_query_to_items, ale osobno dla każdego wiersza."""
+        preferences = self.db.get_settings().preferences if self.db else {}
+        out = []
+        for line, entries in read_list(text, self._printed_together):
+            items = []
+            for quantity, unit, name, note in entries:
+                item = BasketItemRequest(query=name, quantity=quantity, unit=unit, note=note)
+                saved = find_preference(preferences, name)
                 if saved:   # samo "mleko" → zapisany wariant; "mleko 2%" zostaje, jak jest
                     item.preference, item.wanted = saved[1], preferred_query(*saved)
                 items.append(item)
+            out.append((line, items))
+        return out
 
-        return items
+    def _printed_together(self, first: str, second: str) -> bool:
+        """Czy gazetki piszą te słowa obok siebie ('sól peklowa'): wtedy to jeden produkt, a nie dwa bez przecinka."""
+        pair = f"{strip_accents(first)} {strip_accents(second)}"
+        return any(f" {pair} " in f" {d.normalized_name} " for d in self.db.search_deals(pair, limit=50))
 
     def blocked_apps(self, no_apps: bool = False, settings: Optional[UserSettings] = None) -> Set[StoreName]:
         """Sklepy, których ceny z aplikacją lub kartą są dla klienta niedostępne (no_apps: wszystkie, na jeden raz)."""

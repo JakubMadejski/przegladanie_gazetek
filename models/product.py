@@ -90,6 +90,7 @@ class BasketItemRequest(BaseModel):
     unit: Optional[str] = None
     preference: Optional[str] = None      # użyty zapisany wariant, np. "3,2% bez laktozy" dla "mleko"
     wanted: Optional[str] = None          # pełne hasło z wariantem: "mleko 3,2% bez laktozy"
+    note: Optional[str] = None            # dopisek klienta: "dla Zosi" z "jogurt (dla Zosi)"
 
     @property
     def search_text(self) -> str:
@@ -97,8 +98,9 @@ class BasketItemRequest(BaseModel):
 
     @property
     def label(self) -> str:
-        """Nazwa w planie; widać w niej, że użyto zapisanego wariantu."""
-        return f"{self.query} (Twój wariant: {self.preference})" if self.preference else self.query
+        """Nazwa w planie; widać w niej, że użyto zapisanego wariantu, i dopisek klienta."""
+        extra = [f"Twój wariant: {self.preference}"] * bool(self.preference) + [self.note] * bool(self.note)
+        return f"{self.query} ({', '.join(extra)})" if extra else self.query
 
 
 class StoreBasketMatch(BaseModel):
