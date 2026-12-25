@@ -10,7 +10,7 @@ from typing import Dict, Iterable, List, Set
 from models import ProductDeal
 
 from .normalizer import detect_category, strip_accents
-from .taxonomy import classify
+from .taxonomy import classify, noun_kind
 
 WORD_RE = re.compile(r"[^\W\d_]+")
 # "ZŁ/SZT. KAWA MIELONA…", "49,99 zł/opak."
@@ -174,7 +174,7 @@ def drop_package_text(name: str) -> str:
     parts = name.split(" ")
     k = next((i for i, w in enumerate(parts) if len(w) > 2 and w.isupper() and not re.search(r"\d", w)), 0)
     head, rest = " ".join(parts[:k]), " ".join(parts[k:])
-    if not k or not any(c.islower() for c in head) or classify(head) or not classify(rest):
+    if not k or not any(c.islower() for c in head) or any(noun_kind(w) for w in WORD_RE.findall(head)) or not classify(rest):
         return name
     if k > 2 and re.search(r"(?:^|\s)[^\W\d_a-ząćęłńóśźż]", head):
         return name

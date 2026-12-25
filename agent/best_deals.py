@@ -263,7 +263,7 @@ def best_deals(agent: DealHunterAgent, day: Optional[date] = None, limit: int = 
         kind, is_wanted = classify(d.name), d.id in wanted
         if not kind or kind in NEVER or (kind in ONLY_WANTED and not is_wanted) or not name_words(d.name):
             continue   # bez rozpoznanego rodzaju to często śmieć z OCR („/ 1 opak”)
-        if not condition_confirmed(d) or not unit_price_agrees(d):
+        if d.unconfirmed or not condition_confirmed(d) or not unit_price_agrees(d):
             continue
         entries = history.get((d.store.value, history_key(d.name)), [])
         plausible, from_history = history_proof(d, entries, day)

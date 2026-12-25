@@ -179,6 +179,9 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
             tile = _disputed_tile(name, tiles, taken.values())
         if tile:
             add_size(tile, name)
+            each = printed_price(tile)
+            if each and tile.tiers.get(1) and abs(price - tile.tiers[1]) < 0.005 and each < price:
+                offer["promo_price"] = price = each       # "2+2 GRATIS, 13,49 cena bez promocji", a w danych właśnie 13,49
         if tile and not price_confirmed(tile, price, tile_terms(tile, price)[0]):
             big = _reread(ocr, tile)
             if big and abs(big - price) < 0.005:
@@ -235,7 +238,7 @@ def _tiles_of(hotspots: List[dict], ocr: Optional[OcrPage], tiles: list) -> dict
 
 def _disputed_tile(name: str, tiles: list, taken):
     """Opis tego produktu z inną ceną niż w danych strony; tylko jeden możliwy i nie cudzy."""
-    same = [t for t in tiles if not any(t is o for o in taken) and same_product(name, t)]
+    same = [t for t in tiles if not t.bare and not any(t is o for o in taken) and same_product(name, t)]
     return same[0] if len(same) == 1 else None
 
 
