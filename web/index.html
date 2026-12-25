@@ -1040,7 +1040,7 @@
         $('staleNotice').innerHTML = to && to < isoToday() ? `
           <div class="notice warn" role="status">${WARN_ICON}
             <span>Gazetki skończyły się <b>${fmtDate(to)}.${to.slice(0, 4)}</b>, więc ceny mogą być nieaktualne. Pobierz nowe gazetki.</span>
-          </div>` : '';
+          </div>` : data.sync?.message ? notice(esc(data.sync.message), 'warn') : '';
         redrawForStores();
       } catch (e) { /* statystyki są opcjonalne */ }
     }

@@ -18,7 +18,7 @@ LAN = "http://192.168.1.20:8000"
 def env(**values):
     """Tylko podane zmienne GAZETKI_*, bez tych z prawdziwego środowiska."""
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GAZETKI_")}
-    return mock.patch.dict(os.environ, {**clean, **values}, clear=True)
+    return mock.patch.dict(os.environ, {**clean, "GAZETKI_LIMITY": "0", **values}, clear=True)
 
 
 class ApiCase(DealFixtures, unittest.TestCase):

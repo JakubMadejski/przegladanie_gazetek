@@ -8,11 +8,15 @@ from pathlib import Path
 from datetime import date, timedelta
 import hashlib
 import os
+import sqlite3
 from api import security
+from api.limits import BodyLimit, IndexPage, RateLimit, SecurityHeaders
 from api.password import PasswordMiddleware
-from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, LIST_CHANGES_MAX, QUERY_MAX, Body, RowId,
-                            check_numbers, validation_error)
+from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, LIST_CHANGES_MAX, PREFERENCES_MAX, QUERY_MAX, Body,
+                            RowId, check_numbers, server_problem, validation_error)
+from db.backup import repair_if_damaged
 from db.database import Database
+from db.sync_log import health
 from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
 from models import DEFAULT_TRIP_VALUE, BasketItemRequest, CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
@@ -20,20 +24,33 @@ from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_sto
 from agent import apps, day_info
 from agent.shop_days import closed_reason
 
+DOCS = os.environ.get("GAZETKI_DOCS") == "1"
 app = FastAPI(
     title="GazetkoAgent API",
     description="API porównywarki cen i promocji w polskich supermarketach",
-    version="1.0.0"
+    version="1.0.0",
+    # Opis API jest dla programistów (i ciąga skrypty z obcego serwera): GAZETKI_DOCS=1 → /docs
+    openapi_url="/openapi.json" if DOCS else None,
 )
 
-# Hasło (GAZETKI_HASLO) dodane pierwsze jest "w środku": obcy adres i zapytania wstępne CORS odpadają przed nim
+# Dodane pierwsze jest "w środku". Od zewnątrz: nagłówki, obcy adres i CORS, wielkość danych, hasło, liczba żądań
+app.add_middleware(RateLimit)
 app.add_middleware(PasswordMiddleware)
+app.add_middleware(BodyLimit)
 # Obce strony nie mogą zmieniać danych; własną domenę dopuszcza GAZETKI_HOSTS / GAZETKI_ORIGINS
 security.install(app)
+if not DOCS:
+    app.add_middleware(SecurityHeaders)
 app.add_exception_handler(RequestValidationError, validation_error)
+for problem in (sqlite3.Error, RecursionError, Exception):
+    app.add_exception_handler(problem, server_problem)
 
+repair_note = repair_if_damaged()
+if repair_note:
+    print(repair_note, flush=True)
 db = Database()
 agent = DealHunterAgent(db=db)
+INDEX = IndexPage(Path(__file__).resolve().parent.parent / "web" / "index.html")
 # Gazetki pobiera się ręcznie: python -m cli.main sync (API nie ściąga niczego samo)
 
 
@@ -84,6 +101,8 @@ def put_settings(request: SettingsRequest):
     if request.no_app_stores is not None:
         settings.no_app_stores = parse_stores(request.no_app_stores)
     if request.preferences is not None:
+        if len(request.preferences) > PREFERENCES_MAX:
+            raise HTTPException(status_code=400, detail=f"Można zapisać najwyżej {PREFERENCES_MAX} wariantów.")
         merged: Dict[str, str] = {}
         for word, variant in request.preferences.items():   # "mleka" i "mleko" to jeden wpis (ostatni wygrywa)
             merged = with_preference(merged, " ".join(word.lower().split()), variant.strip())
@@ -97,7 +116,7 @@ def put_settings(request: SettingsRequest):
 @app.get("/api/stats")
 def get_stats(day: Optional[date] = None):
     """Zwraca statystyki bazy danych i podsumowanie sklepów (store_status: czy mają gazetkę na dany dzień)."""
-    stats = db.get_stats()
+    stats, state = db.get_stats(), health(db)
     stores_info = []
     with_apps = db.stores_with_app_offers() | set(db.get_settings().no_app_stores)
     for s_name in [s for s in StoreName if s.value in stats["store_counts"]]:
@@ -120,7 +139,15 @@ def get_stats(day: Optional[date] = None):
         "deals_count": stats["deals_count"],
         "stores": stores_info,
         "store_status": day_info.store_status(agent, day or agent.default_day()[0]),
+        # message: zdanie dla klienta, gdy gazetek dawno nie udało się pobrać (szczegóły: /api/health)
+        "sync": {k: state[k] for k in ("level", "message", "last_ok", "running")},
     }
+
+
+@app.get("/api/health")
+def get_health():
+    """Kiedy ostatnio pobrano gazetki każdego sklepu, czego brakuje i od kiedy (to samo co polecenie `stan`)."""
+    return health(db)
 
 
 @app.get("/api/days")
@@ -366,7 +393,10 @@ def share_list(request: PhoneListRequest, http: Request):
     payload = request.model_dump(mode="json")
     if len(str(payload)) > 60_000:
         raise HTTPException(status_code=413, detail="Lista jest za długa.")
-    list_id = db.save_shared_list(payload)
+    try:
+        list_id = db.save_shared_list(payload)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     # Host sprawdził już SiteGuard (api/security.py), więc link nie poprowadzi pod obcy adres
     host = http.url.hostname or "localhost"
     base = (security.public_base_url() or phone_base_url(host, http.url.port, os.environ.get("GAZETKI_BIND"))
@@ -482,15 +512,12 @@ def unhide_deal(deal_id: str):
     return {"ok": True}
 
 
-# Wbudowany frontend HTML serwowany bezpośrednio z Maca mini
+# Strona: jeden plik HTML
 @app.get("/", response_class=HTMLResponse)
 def index_page(zakupy: Optional[str] = None):
     # Lista na telefonie ma się otworzyć w sklepie bez zasięgu: przeglądarka trzyma jej stronę przez tydzień.
     # (Service worker wymaga HTTPS, a w sieci domowej jest zwykłe HTTP). Resztę zawsze sprawdza na serwerze.
     headers = {"Cache-Control": "private, max-age=604800" if zakupy else "no-cache"}
-    html_path = Path(__file__).resolve().parent.parent / "web" / "index.html"
-    if html_path.exists():
-        with open(html_path, "r", encoding="utf-8") as f:
-            return HTMLResponse(f.read(), headers=headers)
-    return "<h1>GazetkoAgent API is running!</h1>"
+    html, policy = INDEX.load()
+    return HTMLResponse(html, headers={**headers, "Content-Security-Policy": policy})
 

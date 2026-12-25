@@ -26,6 +26,10 @@ BUSY_TIMEOUT_S = 15
 # "dopisz" z telefonu bez zasięgu nie przywróciło czegoś, co inni już usunęli)
 OWN_ITEMS_MAX = 100
 OWN_ITEMS_EVER_MAX = 500
+# Zapas dla zwykłych ludzi, a zepsuty albo obcy program nie zapcha dysku
+SHARED_LISTS_MAX = 500
+SAVED_LISTS_MAX = 100
+WATCHES_MAX = 100
 
 # Oferta bez daty końca obowiązuje najwyżej tyle dni od pobrania gazetki
 UNDATED_DAYS = 7
@@ -482,6 +486,8 @@ class Database:
             conn.execute("DELETE FROM shared_lists WHERE created_at < ?",
                          ((now - timedelta(days=keep_days)).isoformat(timespec="seconds"),))
             conn.execute("DELETE FROM shared_list_items WHERE list_id NOT IN (SELECT id FROM shared_lists)")
+            if conn.execute("SELECT COUNT(*) FROM shared_lists").fetchone()[0] >= SHARED_LISTS_MAX:
+                raise ValueError(f"Jest już {SHARED_LISTS_MAX} list na telefon z ostatnich {keep_days} dni. Użyj jednej z nich.")
             conn.execute("INSERT INTO shared_lists (id, created_at, payload) VALUES (?, ?, ?)",
                          (list_id, now.isoformat(timespec="seconds"),
                           json.dumps(with_item_keys(payload, fresh=True), ensure_ascii=False)))
@@ -964,6 +970,8 @@ class Database:
         now = datetime.now().isoformat(timespec="seconds")
         with self._connection() as conn:
             if list_id is None:
+                if conn.execute("SELECT COUNT(*) FROM saved_lists WHERE norm_name != ?", (norm,)).fetchone()[0] >= SAVED_LISTS_MAX:
+                    raise ValueError(f"Można zapisać najwyżej {SAVED_LISTS_MAX} list. Usuń którąś ze starych.")
                 conn.execute("INSERT INTO saved_lists (name, norm_name, text, updated_at) VALUES (?, ?, ?, ?) "
                              "ON CONFLICT(norm_name) DO UPDATE SET name = excluded.name, text = excluded.text, "
                              "updated_at = excluded.updated_at", (name, norm, text, now))
@@ -998,6 +1006,8 @@ class Database:
         query = self.check_watch_query(query)
         norm = normalize_polish_text(query)
         with self._connection() as conn:
+            if conn.execute("SELECT COUNT(*) FROM watchlist WHERE norm_query != ?", (norm,)).fetchone()[0] >= WATCHES_MAX:
+                raise ValueError(f"Można obserwować najwyżej {WATCHES_MAX} produktów. Usuń któryś z listy.")
             conn.execute(
                 "INSERT INTO watchlist (query, norm_query, max_price, created_at) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(norm_query) DO UPDATE SET max_price = COALESCE(excluded.max_price, watchlist.max_price), query = excluded.query",
