@@ -17,6 +17,9 @@ _BROKEN_RE = re.compile(r"\D?([O\d]{1,2}?)\s?(?:[°º'’`ª]{1,2}\d?|\d|\s\d{2}
 # Szerokość do wysokości ceny: poniżej progu złotówki mają jedną cyfrę, powyżej dwie. Policzone z cen potwierdzonych
 # rachunkiem — kroje cyfr są różne w różnych sklepach (w Lidlu przedziały się nakładają, więc go tu nie ma)
 _TWO_DIGITS_FROM = {"Aldi": 1.52, "Biedronka": 1.78, "POLOmarket": 1.46, "Stokrotka": 1.85, "Żabka": 1.90}
+# Jedynka z daszkiem: Vision czyta ją raz jako 1, raz jako 7, a prawdziwą siódemkę zawsze jako 7 (sprawdzone na 19 cenach;
+# w Dino jest odwrotnie)
+_FLAGGED_ONE = {"POLOmarket", "Stokrotka"}
 Region = Callable[..., List[OcrLine]]
 
 
@@ -131,4 +134,16 @@ def reread_price(path, line: OcrLine, first: Optional[float], region: Region, st
     else:                                  # bez wycinka z groszami "29" i "22" to zwykle źle odczytane "99"
         sure = votes[best] >= 2 and round(best * 100) % 100 not in (22, 29)
     others = ranked[1:] + [round(v, 2) for v in (first, second) if v is not None and round(v, 2) not in ranked]
+    if store in _FLAGGED_ONE and "7" in str(int(best)):
+        ones = [v for v in (first, second, *(_whole(crop(-0.12, 1.15, -0.1, 1.1, scale)) for scale in (4, 5)))
+                if v is not None and _one_for_seven(v, best)]
+        if ones:
+            others = [v for v in others if round(v, 2) != round(ones[0], 2)] + ([best] if len(ones) == 1 else [])
+            best, sure = round(int(ones[0]) + best % 1, 2), sure or len(ones) > 1
     return Reading(best, others, sure, tried)
+
+
+def _one_for_seven(a: float, b: float) -> bool:
+    """Czy złotówki różnią się tylko jedynką w miejscu siódemki: 1,99 i 7,99, 11,99 i 17,99."""
+    x, y = str(int(a)), str(int(b))
+    return len(x) == len(y) and x != y and all(p == q or (p, q) == ("1", "7") for p, q in zip(x, y))

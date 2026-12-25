@@ -259,7 +259,7 @@ _TAG_RE = re.compile(
     r"|(?:cena |tylko )?z ?karta|lub|moja|apka|biedronka|cena z aplikacj\w+ lub polokart\w+|.{0,2}cena ?z zappk\w+"
     r"|(?:cena )?przy za[kr]upie(?:\s*\d{1,2}(?:\s*(?:szt|opak)\w*\.?)?)?|kazda z ?\d{1,2} ?(?:sztuk|opak\w*)"
     r"|w zestawie|miksuj|mieszaj|.{0,2}miesza[jl]?|.{0,2}dowolnie.{0,2}|dobieraj|cena poza promocj\w|to wychodzi|za opakowanie"
-    r"|\d\s?\+\s?\d(?:\s*gratis)?|gratis|drug[iae](?: tans\w+)?.{0,2}|na (?:co )?drug\w+(?: produkt)?|(?:drugi, )?tanszy produkt|drugi, tanszy"
+    r"|\d\s?\+\s?\d(?:\s*gratis)?|gratis|drug[iae](?: tans\w+| produkt)?.{0,2}|na (?:co )?drug\w+(?: produkt)?|(?:drugi, )?tanszy produkt|drugi, tanszy"
     r"|produkt|polski|nowosc|oferta|tylko|u nas|wielosztuka|cena regularna|cena bez(?: promocj\w)?|promocj\w"
     r"|az \d+(?:[,.]\d+)? ?(?:kg|g|l|ml|litr\w*|szt\w*|pran\w*|plukan)|(?:cztero|szescio|osmio)sztuk")
 # "PRZY ZAKUPIE" i pod spodem "2 SZT."
@@ -333,7 +333,9 @@ def build_blocks(lines: List[OcrLine], median_h: float, page_width: Optional[int
             header = v_gap > 0.9 * up.h and low.h > 1.25 * up.h     # pod drobnym drukiem nagłówek następnej sekcji
             stacked = not header and v_gap < 1.5 * hmax and (abs(a.x - b.x) < 2.5 * median_h or (h_gap < 0 and v_gap < 0.8 * hmax))
             same_row = v_gap < -0.4 * min(a.h, b.h) and h_gap < 1.2 * median_h  # dalej to już sąsiednia kolumna
-            if same_row and not stacked and h_gap > 0.3 * median_h and columns[i] and columns[j]:
+            # Bez odstępu to zwykle jedna linia rozerwana na słowa, chyba że obie części zaczynają się równo ze swoją kolumną
+            apart = h_gap > 0.3 * median_h or "l" in columns[i] and "l" in columns[j]
+            if same_row and not stacked and apart and columns[i] and columns[j]:
                 same_row = False         # obok siebie stoją dwa opisy, każdy we własnej kolumnie
             if stacked or same_row:
                 parent[find(i)] = find(j)
@@ -514,8 +516,9 @@ PRICE_PLACES = {
 
 def _place(p: Product, line: OcrLine) -> str:
     b = p.block
-    v = "above" if line.cy < p.name_top else "below" if line.cy > b.y2 else "mid"
     h = "left" if line.cx < b.x else "right" if line.cx > b.x2 else "in"
+    beside = h != "in" and line.y < b.y2                   # cena obok opisu, choć jej środek jest już pod ostatnią linią
+    v = "above" if line.cy < p.name_top else "below" if line.cy > b.y2 and not beside else "mid"
     return f"{v}-{h}"
 
 
@@ -695,7 +698,8 @@ def _fix_struck(value: float, t: PriceToken) -> Optional[float]:
     if not pct:                          # "4,99" przekreślone bywa odczytane jako 4,88 — bez procentu nie ma czym poprawić
         return value if _typical_cents(value) or t.value < 1 else None
     if percent_matches(t.value, value, pct):
-        return value
+        nines = int(value) + int(f"{value:.2f}"[-2:].replace("8", "9")) / 100         # "4,88" to przekreślone 4,99, gdy procent pasuje do obu
+        return round(nines, 2) if not _typical_cents(value) and percent_matches(t.value, nines, pct) else value
     fits = [v for v in (round(int(value) + c / 100, 2) for c in range(100)) if _typical_cents(v) and percent_matches(t.value, v, pct)]
     if not fits and round(value * 100) % 100 == 99:
         return value                     # źle przeczytany jest raczej procent
@@ -769,6 +773,7 @@ def _describe_tokens(page: OcrPage, tokens: List[PriceToken], loose: List[OcrLin
         anchors += [(l, owner) for l in group if l.cy < owner.line.cy and _is_tag(l)]
     for t in tokens:
         t.tags.sort(key=lambda l: (l.y, l.x))
+        _fix_by_tags(t)
         l = t.line
         near = [(o, v) for o in page.lines for v in [_bare_price(o.text)]
                 if v and o is not l and o.h < 0.75 * l.h and t.value < v <= 4 * t.value and _gap(o, l) < 0.6 * l.h
@@ -788,6 +793,16 @@ def _describe_tokens(page: OcrPage, tokens: List[PriceToken], loose: List[OcrLin
             m = _PCT_OFF_RE.match(_norm(tag.text))
             if m and percent_matches(t.value, _num(m.group(2)), int(m.group(1))):
                 t.struck = t.struck or _num(m.group(2))
+
+
+def _fix_by_tags(t: PriceToken) -> None:
+    """"-45% OD 46,99 ZŁ" i "-1% OD 25,99 ZŁ" nad i pod ceną "25,13": z obu wychodzi 25,73."""
+    badges = [(_num(m.group(2)), int(m.group(1))) for l in t.tags for m in [_PCT_OFF_RE.match(_norm(l.text))] if m]
+    if not badges or any(percent_matches(t.value, *b) for b in badges):
+        return
+    fits = [v for v in dict.fromkeys([*t.alts, *digit_variants(t.value)]) if (_typical_cents(v) or len(badges) > 1) and all(percent_matches(v, *b) for b in badges)]
+    if len(fits) == 1:
+        t.value, t.unsure = fits[0], False
 
 
 def _regular_near_label(p: Product, page: OcrPage, median_h: float) -> None:
@@ -995,7 +1010,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
                 if level < 2 and below and _place(p, t.line).startswith("above"):
                     continue             # w układzie "nazwa → cena" cena nad nazwą należy do kafelka wyżej
                 if level < 2 and (t.line.h < 0.025 * page.height          # napis z opakowania, nie cena
-                                  or below and priceless(p, _below_distance(p.block, t.line))):
+                                  or below and priceless(p, _below_distance(p.block, t.line))
+                                  or any(cost(p, d) < 0.5 * cost(p, t) for d in deals)):     # "DRUGI PRODUKT 50% TANIEJ" tuż przy nazwie
                     continue
                 if level >= min_level:
                     c = cost(p, t) * (0.5 if level == 1 else 1)
