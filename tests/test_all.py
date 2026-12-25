@@ -446,7 +446,9 @@ class TestWeightAndQuantityRules(DealFixtures, unittest.TestCase):
             self.deal(StoreName.DINO, "Jaja świeże L wolny wybieg Farmio 10szt", 9.99),
             self.deal(StoreName.DINO, "Mleko UHT 3,2% Wypasione 1l", 2.45),
         ])
-        plan = agent.compare_basket(agent.parse_customer_query_to_items("20 dkg szynki, 10 jajek, 1,5 l mleka")).plan
+        from models import UserSettings
+        plan = agent.compare_basket(agent.parse_customer_query_to_items("20 dkg szynki, 10 jajek, 1,5 l mleka"),
+                                    settings=UserSettings(trip_value=0)).plan
         szynka, jajka, mleko = (p.choice for p in plan)
         self.assertEqual((szynka.packs, szynka.calculated_price), (1, 4.49))    # nie 200 × 4,49 zł
         self.assertEqual((jajka.packs, jajka.calculated_price), (1, 9.99))      # 10 jajek to jedno opakowanie
@@ -663,7 +665,7 @@ class TestMyStores(DealFixtures, unittest.TestCase):
             self.deal(StoreName.BIEDRONKA, "Mleko UHT 3,2% 1 l", 2.99),
         ])
         # Bez ustawień: Lidl (masło) i Dino (kawa); Biedronki w planie nie ma
-        _, where = self.plan(agent, "masło, kawa ziarnista")
+        _, where = self.plan(agent, "masło, kawa ziarnista", trip_value=0.5)
         self.assertEqual(where["masło"], StoreName.LIDL)
         # Do Biedronki i tak idziemy: masło 2 zł drożej, ale bez dodatkowej wizyty w Lidlu
         res, where = self.plan(agent, "masło, kawa ziarnista", regular_stores=[StoreName.BIEDRONKA])

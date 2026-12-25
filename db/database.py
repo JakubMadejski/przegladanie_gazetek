@@ -1031,6 +1031,16 @@ class Database:
                 "GROUP BY store", (d, d)).fetchall()
         return dict(rows)
 
+    def offers_on(self, day: date) -> List[Tuple[StoreName, str, bool]]:
+        """(sklep, nazwa, czy promocja) ofert ważnych danego dnia, bez ukrytych — do szybkich podliczeń."""
+        d = day.isoformat()
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT store, name, is_promo FROM product_deals WHERE (valid_from IS NULL OR valid_from <= ?) "
+                "AND (valid_to IS NULL OR valid_to >= ?) AND id NOT IN (SELECT deal_id FROM hidden_deals)", (d, d)).fetchall()
+        known = {s.value for s in StoreName}
+        return [(StoreName(r[0]) if r[0] in known else StoreName.OTHER, r[1], bool(r[2])) for r in rows]
+
     def get_stats(self) -> dict:
         with self._connection() as conn:
             cur = conn.cursor()

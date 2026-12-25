@@ -105,3 +105,16 @@ STORE_METADATA = {
         website="https://polomarket.pl"
     ),
 }
+
+# "Kup w Żabce", "w POLOmarkecie" — nazwy sieci odmieniają się nieregularnie albo wcale
+_LOCATIVE = {
+    StoreName.BIEDRONKA: "w Biedronce", StoreName.LIDL: "w Lidlu", StoreName.AUCHAN: "w Auchan", StoreName.ZABKA: "w Żabce",
+    StoreName.DINO: "w Dino", StoreName.KAUFLAND: "w Kauflandzie", StoreName.CARREFOUR: "w Carrefourze",
+    StoreName.NETTO: "w Netto", StoreName.ALDI: "w Aldi", StoreName.STOKROTKA: "w Stokrotce",
+    StoreName.POLOMARKET: "w POLOmarkecie", StoreName.OTHER: "w innym sklepie",
+}
+
+
+def store_locative(store: StoreName) -> str:
+    """Nazwa sklepu w miejscowniku razem z przyimkiem: 'w Stokrotce', 'w Dino'."""
+    return _LOCATIVE[StoreName(store)]

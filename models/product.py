@@ -137,6 +137,10 @@ class ItemPlan(BaseModel):
     corrected_query: Optional[str] = None  # hasło po poprawieniu literówki: "kruczak" → "kurczak"
     preference_note: Optional[str] = None  # "Twojego wariantu (Lavazza) nie ma w promocji"
     app_offers: List[AppOffer] = Field(default_factory=list)  # taniej z aplikacją, której klient nie ma, albo za punkty
+    # "promo" | "regular" (zwykła cena z gazetki) | "multi" (promocja tylko przy większej liczbie sztuk) | "points" (za punkty)
+    # | "not_worth" (taniej w sklepie, do którego nie warto iść) | "none"
+    status: str = "none"
+    status_note: Optional[str] = None      # jedno krótkie zdanie dla kupującego albo nic
 
 
 class StoreTrip(BaseModel):
@@ -160,6 +164,34 @@ class AppSaving(BaseModel):
     app: str
     saving: float
     text: str                               # "Aplikacja Lidl Plus obniżyłaby ten plan o 12,40 zł."
+
+
+class OptionStore(BaseModel):
+    """Sklep w opcji planu: ile pozycji tam kupić i za ile."""
+    store: StoreName
+    items: int                              # liczba pozycji z listy
+    total: float
+
+
+class PlanOption(BaseModel):
+    """Jeden ze sposobów na te same zakupy: jeden sklep, dwa sklepy albo najtaniej."""
+    key: str                                # "one" | "two" | "cheapest"
+    stores: List[OptionStore] = Field(default_factory=list)
+    total: float = 0.0                      # suma cen znanych z gazetek w tych sklepach
+    covered: int = 0                        # ile pozycji ma tam cenę w gazetce
+    items_total: int = 0
+    not_covered: List[str] = Field(default_factory=list)  # pozycje bez ceny w tych sklepach (nie zgadujemy jej)
+    extra_cost: Optional[float] = None      # o ile drożej niż najtańsza opcja za te same zakupy; None = nie wiadomo
+    selected: bool = False                  # opcja, którą pokazuje plan
+    note: Optional[str] = None              # jedno zdanie: dlaczego te sklepy i czego w nich nie ma
+
+
+class StoreStatus(BaseModel):
+    """Czy sklep ma gazetkę na dzień zakupów: brak ofert to nie to samo, co drogi sklep."""
+    store: StoreName
+    status: str = "ok"                      # "ok" | "partial" | "none"
+    food_offers: int = 0
+    note: Optional[str] = None              # "Nowej gazetki spożywczej jeszcze nie ma"
 
 
 class UserSettings(BaseModel):
@@ -194,6 +226,10 @@ class CustomerBasketComparison(BaseModel):
     app_savings: List[AppSaving] = Field(default_factory=list)  # ile dałyby aplikacje, których klient nie ma
     promo_total: float = 0.0
     savings_vs_regular: float = 0.0
+    promo_count: int = 0                                     # pozycje kupowane w promocji
+    regular_count: int = 0                                   # pozycje kupowane po zwykłej cenie z gazetki
+    options: List[PlanOption] = Field(default_factory=list)  # jeden sklep / dwa sklepy / najtaniej (bez powtórek)
+    store_status: List[StoreStatus] = Field(default_factory=list)  # gazetki sklepów klienta na ten dzień
     regular_known: int = 0                                   # dla ilu pozycji z planu gazetka podaje cenę regularną
     trip_value: float = 3.0                                  # próg opłacalności dodatkowego sklepu (zł)
     regular_stores: List[StoreName] = Field(default_factory=list)  # sklepy, do których klient i tak chodzi

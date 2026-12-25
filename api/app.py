@@ -13,9 +13,9 @@ from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, LIST_CHANGES
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
-from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus
+from models import CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
 from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores
-from agent import apps
+from agent import apps, day_info
 from agent.shop_days import closed_reason
 
 app = FastAPI(
@@ -42,6 +42,7 @@ class BasketRequest(Body):
     day: Optional[date] = None  # dzień zakupów (domyślnie dziś, a w święto najbliższy dzień z otwartymi sklepami)
     trip_value: Optional[float] = Field(None, ge=0, le=100)  # bez podania — z ustawień klienta
     regular_stores: Optional[List[str]] = None               # bez podania — z ustawień klienta
+    max_stores: Optional[int] = Field(None, ge=1, le=20)     # najwyżej tyle sklepów; bez podania decyduje próg
 
 
 def parse_stores(names: Optional[List[str]]) -> List[StoreName]:
@@ -92,8 +93,8 @@ def put_settings(request: SettingsRequest):
 
 
 @app.get("/api/stats")
-def get_stats():
-    """Zwraca statystyki bazy danych i podsumowanie sklepów."""
+def get_stats(day: Optional[date] = None):
+    """Zwraca statystyki bazy danych i podsumowanie sklepów (store_status: czy mają gazetkę na dany dzień)."""
     stats = db.get_stats()
     stores_info = []
     with_apps = db.stores_with_app_offers() | set(db.get_settings().no_app_stores)
@@ -103,6 +104,7 @@ def get_stats():
         validity = stats["store_validity"].get(s_name.value, {})
         stores_info.append({
             "name": s_name.value,
+            "locative": store_locative(s_name),
             "emoji": meta.logo_emoji if meta else "🏪",
             "loyalty_card": meta.loyalty_card_name if meta else None,
             # Nazwa aplikacji (karty) sklepu; null, gdy sklep nie ma dla niej osobnych cen
@@ -114,7 +116,8 @@ def get_stats():
     return {
         "leaflets_count": stats["leaflets_count"],
         "deals_count": stats["deals_count"],
-        "stores": stores_info
+        "stores": stores_info,
+        "store_status": day_info.store_status(agent, day or agent.default_day()[0]),
     }
 
 
@@ -214,7 +217,14 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
         "app_group_offers": [g.model_dump() for g in app_groups],
         "my_stores_only": mine is not None and not all_stores,
         "other_stores_count": other_stores_count,
+        "store_status": day_info.store_status(agent, day, settings),
     }
+
+
+@app.get("/api/popular")
+def popular_products(day: Optional[date] = None):
+    """Popularne produkty, które są tego dnia w promocji w moich sklepach (przyciski pod wyszukiwarką)."""
+    return day_info.popular(agent, day or agent.default_day()[0])
 
 
 @app.get("/api/best")
@@ -257,7 +267,7 @@ def compare_basket(request: BasketRequest):
         settings.regular_stores = parse_stores(request.regular_stores)
     day = request.day or agent.default_day(target_stores, settings)[0]
     return agent.compare_basket(items, stores=target_stores, exclude_app=request.exclude_app, day=day,
-                                settings=settings)
+                                settings=settings, max_stores=request.max_stores)
 
 
 class WatchRequest(Body):
