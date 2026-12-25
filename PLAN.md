@@ -33,7 +33,7 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 - [x] Towar na wagę: „Zwykle” i „najniższa cena z 30 dni” zawsze za kg, jak cena w planie.
 - [x] Najtańsza cena w wyszukiwarce z wielkością: „10,50 zł za 6 szt.”.
 - [x] Powtórzenia w nazwach: „Żywiec 0.5 l 0,5 l”, „Pepsi Pepsi-Cola”.
-- [ ] „od” przy cenie, gdy gazetka podaje cenę najtańszego wariantu („od 5,50”).
+- „od” przy cenie najtańszego wariantu („od 5,50”): odłożone, dotyczy 6 ofert z ok. 1000.
 
 ## 5. Telefon — zrobione 25.12.2026
 

@@ -789,12 +789,16 @@
     const storeTag = (s) => `<span class="store">${storeDot(s)}${esc(s)}</span>`;
 
     const ICONS = [
-      [/piw/, '🍺'], [/w[oó]dk|vodka/, '🥃'], [/win[oa]/, '🍷'], [/kaw/, '☕'], [/herbat/, '🍵'],
-      [/energ|monster|red bull|tiger|bepower|kong/, '⚡'], [/col|nap[oó]j|pepsi/, '🥤'], [/wod[ay]|cisowian|żywiec zdr/, '💧'], [/sok/, '🧃'],
+      // Najpierw to, co łatwo pomylić: ryba przed filetem, papryka przed resztą warzyw
+      [/łosoś|łosos|śledz|karp(?!at)|dorsz|mintaj|makrel|pstrąg|tuńczyk|krewet|\brab[ay]/, '🐟'],
+      [/cebul/, '🧅'], [/czosn/, '🧄'], [/papryk/, '🫑'], [/sałat|kapust|szpinak|rukol/, '🥬'], [/broku|kalafior/, '🥦'], [/pieczark|grzyb/, '🍄'],
+      [/marchew/, '🥕'], [/kukurydz/, '🌽'], [/awokad/, '🥑'], [/bakłażan/, '🍆'], [/ananas/, '🍍'], [/truskaw/, '🍓'], [/kiwi/, '🥝'], [/orzech|orzesz|migda/, '🥜'],
+      [/piw/, '🍺'], [/w[oó]dk|vodka|whisk/, '🥃'], [/win[oa](?!g)/, '🍷'], [/kaw(?!ał)/, '☕'], [/herbat/, '🍵'],
+      [/energ|monster|red bull|tiger|bepower|kong/, '⚡'], [/col|nap[oó]j|pepsi/, '🥤'], [/wod[ay]|cisowian|żywiec zdr/, '💧'], [/(?<!\p{L})so[kc]/u, '🧃'],
       [/mas[łl]/, '🧈'], [/(?<!\p{L})(ser|sera|serek) |gouda|mozz?arell/u, '🧀'], [/jogurt|kefir/, '🥣'], [/mlek/, '🥛'], [/jaj/, '🥚'],
       [/kurcz|filet|udk|skrzyd/, '🍗'], [/schab|kark|mi[eę]s|wo[łl]ow|wieprz/, '🥩'], [/par[oó]w|kie[łl]bas|berlin|hot dog/, '🌭'],
       [/makaron|spaghet|penne/, '🍝'], [/banan/, '🍌'], [/mandaryn|pomara[nń]cz|klement/, '🍊'], [/cytry|limonk/, '🍋'], [/winogron/, '🍇'], [/gruszk/, '🍐'], [/jab[łl]/, '🍎'], [/pomidor/, '🍅'], [/ziemniak|chips|lay/, '🥔'], [/og[oó]r/, '🥒'],
-      [/czekolad|milka|wedel/, '🍫'], [/ciast|herbatnik/, '🍪'], [/olej|oliw/, '🫒'], [/chleb|bu[łl]k/, '🍞'], [/cukier/, '🧂'],
+      [/czekolad|milka|wedel/, '🍫'], [/ciast|herbatnik/, '🍪'], [/olej|oliw/, '🫒'], [/chleb|bu[łl]k/, '🍞'], [/(?<!\p{L})(cukier|cukr)/u, '🍬'], [/(?<!\p{L})(sól|soli)(?!\p{L})/u, '🧂'], [/(?<!\p{L})ryż/u, '🍚'], [/mąk|kasz|płatki/, '🌾'], [/miód|miod/, '🍯'], [/pizz/, '🍕'], [/lod[yó]/, '🍨'], [/frytk/, '🍟'],
       [/papier/, '🧻'], [/prosz|kapsu|ariel|persil|p[łl]yn/, '🧺']
     ];
     const CAT_ICONS = {
