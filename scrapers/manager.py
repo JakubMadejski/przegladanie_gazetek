@@ -4,8 +4,9 @@ from datetime import date, datetime
 from typing import Callable, Dict, Iterable, List, Optional
 
 from db.database import Database
-from models import Leaflet, StoreName
+from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
+from extractor.names import NameFixer, clean_names, other_texts, trusted_texts
 from extractor.ocr_fix import fix_ocr_digits, merge_ocr_duplicates, word_counts
 from .carry_over import SUSPICIOUS_DROP, carry_over, ended_note
 from .common import dedupe, group_offers_for_leaflets, is_current
@@ -53,6 +54,18 @@ def prune_leaflet_files(store: StoreName, current: List[Leaflet]) -> None:
             shutil.rmtree(d)
 
 
+# W tych sklepach nazwy są z danych, a nie z obrazka: poprawiać nie ma czego
+TYPED_NAMES = {StoreName.DINO, StoreName.NETTO}
+
+
+def clean_deals(deals: List[ProductDeal], known: List[ProductDeal]) -> List[ProductDeal]:
+    """Nazwy do pokazania klientowi; known: oferty z bazy, z których bierzemy pewną pisownię słów."""
+    if not any(d.store not in TYPED_NAMES for d in deals):
+        return deals
+    fixer = NameFixer(trusted_texts(known), other_texts([*known, *deals]))
+    return clean_names(deals, fixer)
+
+
 class ScraperManager:
     """Pobiera gazetki ze sklepów i podmienia ich oferty w bazie."""
 
@@ -80,7 +93,7 @@ class ScraperManager:
         deals = dedupe(deals)  # ta sama oferta w dwóch gazetkach sklepu (np. poniedziałkowej i czwartkowej)
         # Błędy OCR: "N1pój" → "Napój" i ta sama oferta odczytana kilka razy z różnymi literówkami
         vocab = word_counts([d.name for d in deals] + [d.name for d in self.db.get_all_deals(100000)])
-        deals = merge_ocr_duplicates(fix_ocr_digits(deals, vocab), vocab)
+        deals = clean_deals(merge_ocr_duplicates(fix_ocr_digits(deals, vocab), vocab), self.db.get_all_deals(100000))
         kept = carry_over(old_leaflets, old_deals, leaflets, deals, scraper.failed_ids, today)
         if self.prune_files:
             for l in kept.leaflets:

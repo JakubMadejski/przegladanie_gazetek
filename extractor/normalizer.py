@@ -160,6 +160,68 @@ def pack_count(text: str) -> Optional[int]:
     return int(m.group(1)) if m and int(m.group(1)) > 1 else None
 
 
+# Ceny za jednostkę i limity w opisie: "100 g - 2,50 zł", "1 kg = 7,39/8,10", "7,48 zł/kg", "/100 g", "17,49/1 kg", "limit 5 kg"
+_NOT_SIZE_RE = re.compile(
+    r"\b1(?:00?)?\s*(?:kg|g|ml|l|szt\.?)\s*[-–=]\s*\d[\d,.]*(?:\s*(?:zł|zl|zt)?\s*[-–/]\s*\d+[,.]\d+)?"
+    r"|(?:\d+[,.]\d{2}\s*[-–]\s*)?\d+[,.]\d{2}\s*(?:z\S{0,2})?\s*/\s*(?:\d+\s*)?(?:kg|g|l|ml)\b|/\s*(?:1\s*|100\s*)?(?:kg|g|l|ml)\b"
+    r"|limit\w*[^\d]{0,40}\d+\s*\w+|\bod \d+\s*(?:kg|g|l|ml)\b", re.I)
+_RANGE_RE = re.compile(r"(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(?:kg|g|ml|cl|l)?\s*[-–/]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b", re.I)
+_SINGLE_SIZE_RE = re.compile(r"(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b", re.I)
+_BONUS_RE = re.compile(r"(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\s*\+\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b", re.I)
+# "HOT DOG + NAPÓJ 0,5 L": pojemność napoju nie jest wielkością zestawu
+_SET_RE = re.compile(r"\+\s*[^\W\d_]{3,}[^+]*\d\s*(?:g|ml|l)\b|\d\s*(?:g|ml|l)\b\s*\+\s*[^\W\d_]{3,}", re.I)
+_IN_PACK_RE = re.compile(r"\bopak\w*\.?,?\s*[-–]?\s*(\d{1,3})\s*szt\b|(?<![\d,.\-–])(\d{1,3})\s*(?:tabl|kaps|sasz|toreb)", re.I)
+
+
+def is_set(name: str) -> bool:
+    return bool(_SET_RE.search(name)) and not _BONUS_RE.search(name) and not multipack(name)
+
+
+def count_in_pack(text: str) -> Optional[int]:
+    """"opak. 19 szt.", "30 tabl." w opisie: tak pisze się tylko o zawartości opakowania, nie o progu promocji."""
+    m = _IN_PACK_RE.search(_NOT_SIZE_RE.sub(" ; ", text or ""))
+    count = int(m.group(1) or m.group(2)) if m else 0
+    return count if count > 1 else None
+
+
+def size_label(name: str, raw_text: str = "", unit_info: str = "", count: Optional[int] = None,
+               counted: bool = False) -> Optional[str]:
+    """Wielkość opakowania tak, jak ją wydrukowano: "6 szt.", "300 g", "6 x 500 ml", "150-175 g"; None = nie wiadomo.
+
+    count: liczba sztuk ustalona już dla oferty (pack_count). counted: towar liczony na sztuki (jajka), nie na wagę.
+    """
+    def number(x: str) -> str:
+        x = x.replace(".", ",")
+        return x.rstrip("0").rstrip(",") if "," in x else x
+
+    if is_set(name):
+        return None
+    by_count = counted or PAPER_RE.search(name) or NAPPY_RE.search(name)
+    for text in (name, raw_text) if not by_count else ():
+        text = _NOT_SIZE_RE.sub(" ; ", text or "")
+        m = MULTIPACK_RE.search(text)
+        if m and int(m.group(1)) > 1:
+            return f"{m.group(1)} x {number(m.group(2))} {m.group(3).lower()}"
+        m = _BONUS_RE.search(text)
+        if m:
+            return f"{number(m.group(1))} {m.group(2).lower()} + {number(m.group(3))} {m.group(4).lower()}"
+        m = _RANGE_RE.search(text)
+        if m and 0 < float(m.group(1).replace(",", ".")) < float(m.group(2).replace(",", ".")):
+            return f"{number(m.group(1))}-{number(m.group(2))} {m.group(3).lower()}"
+        m = _SINGLE_SIZE_RE.search(text)
+        if m and float(m.group(1).replace(",", ".")) > 0:
+            single = f"{number(m.group(1))} {m.group(2).lower()}"
+            return f"{count} x {single}" if count and N_PACK_RE.search(text) else single
+    if count and count > 1:
+        return f"{count} {'rolek' if count > 4 else 'rolki'}" if re.search(r"papier\w* toal|r[eę]cznik\w* pap", name, re.I) else f"{count} szt."
+    unit, size = extract_unit_and_quantity(unit_info) if unit_info and not by_count else ("szt.", 0)
+    if unit in ("kg", "l") and size:
+        small = size < 1
+        value = f"{size * 1000 if small else size:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+        return f"{value} {('g' if unit == 'kg' else 'ml') if small else unit}"
+    return None
+
+
 def detect_deposit(text: str) -> Optional[str]:
     """Kaucja za butelkę lub puszkę, doliczana przy kasie: '+ kaucja 0,50 zł' albo '+ kaucja'."""
     norm = strip_accents(text or "")

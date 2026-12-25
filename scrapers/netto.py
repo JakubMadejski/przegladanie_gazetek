@@ -92,7 +92,7 @@ def offer_to_raw(o: dict, leaflet: Leaflet) -> Optional[dict]:
     limit = re.search(r"limit\w*[^0-9]{0,20}(\d+)\s*(szt|kg|opak)", low)
     if limit:
         conds.append(f"limit: {limit.group(1)} {limit.group(2)}")
-    pre = pricing.get("pre_price")
+    pre = _regular_price(desc, pricing.get("pre_price"), price, min_pieces)
     # "DRUGI PRODUKT ZA 1 ZŁ" / "drugi produkt -50%": API podaje cenę drugiej sztuki, a kupując dwie
     # płacisz cenę regularną + tę cenę — ofertą jest średnia cena sztuki
     if pre and price < pre and re.search(r"drugi\s+produkt", desc, re.I):
@@ -106,6 +106,7 @@ def offer_to_raw(o: dict, leaflet: Leaflet) -> Optional[dict]:
         "name": name,
         "promo_price": float(price),
         "regular_price": round(float(pre), 2) if pre and pre > price else None,
+        "low_30": _lowest_price(desc),
         "raw_text": f"{heading}\n{desc}",
         "conditions": ", ".join(conds) or None,
         "page_number": o.get("catalog_page") or 1,
@@ -131,11 +132,36 @@ def with_kind(heading: str, desc: str) -> str:
     return f"{kind} {heading}"
 
 
+_LOWEST_RE = re.compile(r"najniższ\w+ cen\w+ z 30 dni[^:\d]*:\s*(\d+,\d{2})(?!\s*[;,]\s*\d)", re.I)
+_REGULAR_RE = re.compile(r"cena regularna(?: przy zakupie 1 szt\.?)?:\s*(\d+,\d{2})(?!\s*[;,]\s*\d)", re.I)
+
+
+def _lowest_price(desc: str) -> Optional[float]:
+    """"Najniższa cena z 30 dni przed wprowadzeniem obniżki: 3,49"; dwie ceny (dla dwóch wielkości) niczego nie mówią."""
+    m = _LOWEST_RE.search(desc)
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def _regular_price(desc: str, pre: Optional[float], price: float, pieces: Optional[int]) -> Optional[float]:
+    """Cena regularna jednej sztuki: wydrukowana w opisie, a gdy jej tam nie ma — z danych (pre_price)."""
+    m = _REGULAR_RE.search(desc)
+    if m:
+        return float(m.group(1).replace(",", "."))
+    # 13,98 zł przy 6,99 zł i "przy zakupie 2 szt." to cena obu butelek, a nie jednej bez promocji
+    if pre and any(abs(pre - n * price) < 0.005 for n in {pieces or 2, 2}) and round(pre * 100) % 10 not in (0, 5, 9):
+        return None
+    return pre
+
+
 def _size_label(q: dict, desc: str) -> str:
     """"125 g", "2,5 kg", "18 szt." — gramatura do nazwy, tak jak w gazetkach innych sklepów."""
     unit = ((q.get("unit") or {}).get("symbol") or "").lower()
     size = (q.get("size") or {}).get("from")
     if unit in UNIT_LABELS and size:
+        # "4 × 100 g": dane podają wielkość jednego woreczka
+        multi = re.search(rf"(?<!\d)(\d{{1,2}})\s*[x×]\s*{re.escape(_num(size))}\s*{unit}\b", desc)
+        if multi and int(multi.group(1)) > 1:
+            return f"{multi.group(1)} x {_num(size)} {UNIT_LABELS[unit]}"
         return f"{_num(size)} {UNIT_LABELS[unit]}"
     m = re.search(r"(\d+)\s*(szt|tb|rol\w*)\.?", desc)
     if m and int(m.group(1)) > 1:

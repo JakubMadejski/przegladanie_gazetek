@@ -195,6 +195,7 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
             offer["raw_text"] += f"; w gazetce: {tile.name}"
             offer.update(tile_dates(tile, leaflet))
             offer["low_30"] = tile.lowest
+            offer["size_text"] = tile.name
             confirmed = not disputed and price_confirmed(tile, price, count)
         if count:
             offer["conditions"] = f"przy zakupie {count} {'opak.' if tile.packs else 'szt.'}"
