@@ -1743,7 +1743,9 @@
     function planRow(p, idx, sameEnd) {
       const it = p.item, m = p.choice, d = m.matched_deal, regular = isBoughtRegular(p);
       const weighed = m.packs == null && d.unit_price;
-      const packs = m.packs > 1 ? `${m.packs} × ${money(d.promo_price)}` : weighed && m.amount !== '1 kg' ? `${money(d.unit_price)}/kg` : '';
+      // Limit albo niepełny komplet ("3+1 gratis" przy 6 szt.): część po zwykłej cenie, więc proste mnożenie by kłamało
+      const even = Math.abs(m.packs * d.promo_price - m.calculated_price) < 0.015;
+      const packs = m.packs > 1 ? (even ? `${m.packs} × ${money(d.promo_price)}` : 'część w zwykłej cenie') : weighed && m.amount !== '1 kg' ? `${money(d.unit_price)}/kg` : '';
       const alts = p.alternatives.map(a => `<li>${storeTag(a.store)} <span class="num">${money(a.calculated_price)}</span>${isRegular(a.matched_deal) ? ', cena zwykła' : ''}${
         condText(a.matched_deal) ? `, ${esc(condText(a.matched_deal))}` : ''}${/^od /.test(a.matched_deal.history_note || '') ? ` (${esc(a.matched_deal.history_note)})` : ''}</li>`).join('');
       return itemRow({
