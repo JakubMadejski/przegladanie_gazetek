@@ -59,7 +59,7 @@ OVERRIDES: List[Tuple[str, str]] = [
     ("dziecko", r"gerber|bobovita|\bniemowl|dla juniora|\bnan optipro|combiotik|mleko nastepne|pieluszk|pieluch|pantsy|chusteczki nawilzane dla dzieci|bebiko|bebilon|mleko modyfikowane"),
     # Mleko zagęszczone/kokosowe to dodatek do ciast i kuchni, nie mleko do picia
     ("przetwory", r"mlek\w* (zageszczon|skondensowan|kokosow)|mleczko kokosowe"),
-    ("kosmetyki", r"szampon|zel pod prysznic|\bzel do\b|(?<!uniwersalny )(?<!uniwersalne )mydl|dezodorant|antyperspirant|krem (do|na)|balsam|pasta do zebow|"
+    ("kosmetyki", r"platki kosmet|waciki|szampon|zel pod prysznic|\bzel do\b|(?<!uniwersalny )(?<!uniwersalne )mydl|dezodorant|antyperspirant|krem (do|na)|balsam|pasta do zebow|"
                   r"szczoteczk|perfum|wody? perfumowan|toaletow(a|e) wod|wod(a|y) toaletow|maszynk|golenia|kosmetyk|odzywka do wlosow|"
                   r"lakier do|farba do wlosow|plyn do higieny|podpaski|tampon|patyczki higien|oral-b|colgate|elmex|nivea|"
                   r"rexona|old spice|elseve|gliss|schauma|ziaja|higieny intymnej|wkladki hig|serum|suplement|(?<!woda )(?<!lemoniada )(?<!napoj )witamin|"
@@ -90,10 +90,10 @@ NOUNS: Dict[str, List[str]] = {
                 r"chorizo", r"ligaw(ka|ki)", r"pasztetow(a|y)|pasztetow", r"metk(a|i)", r"serdel(ki|ek)", r"winerki",
                 r"wedlink(a|i)", r"kielbaski", r"zestaw konesera", r"prosciutto", r"fuet"],
     "ryby": [r"karp(ia|ie)?", r"loso(s|sia|sie)", r"tosos", r"dorsz(a)?", r"mintaj(a)?", r"pstrag(a)?",
-             r"makrel[ai]", r"tunczyk(a)?", r"pang[ai]", r"halibut(a)?", r"krewetk[ia]", r"ryb(a|y|na|ne|ny)", r"sandacz(a)?",
+             r"makrel[ai]", r"pang[ai]", r"halibut(a)?", r"krewetk[ia]", r"ryb(a|y|na|ne|ny)", r"sandacz(a)?",
              r"szczupak(a)?", r"tilapi[ai]", r"morszczuk(a)?", r"sielaw[ay]", r"dorad(a|y)?", r"kalmar(y|ow)?", r"owoce morza"],
     # Śledź w sklepie to prawie zawsze filety w oleju, w śmietanie, matjasy — nie świeża ryba
-    "ryby_przetw": [r"sled(z|zie|zia|zik|ziki)", r"sledziow(e|y|a)", r"matjas(y|a)?", r"szprot(y|ki)?", r"sardynk[ia]",
+    "ryby_przetw": [r"sled(z|zie|zia|zik|ziki)", r"sledziow(e|y|a)", r"matjas(y|a)?", r"szprot(y|ki)?", r"tunczyk(a|i|ow)?", r"sardynk[ia]",
                     r"rolmops(y)?", r"paprykarz"],
     "nabial": [r"mlek[oa]", r"ser(a|em|y|ow|ek|ki|ka|kiem)?", r"twarog|twarozek|twarozki", r"jogurt(y|u)?",
                r"smietan(a|ka|y)", r"masl(o|a)", r"kefir(y)?", r"maslank[ai]", r"mozzarell[ai]", r"gorgonzol[ai]", r"brie",
@@ -163,7 +163,7 @@ MODIFIERS: List[Tuple[str, str, str]] = [
               r"po mysliwsku|w marynacie|z boczkiem", "dania"),
     ("mieso", r"wedzon|pieczon|gotowan|w plastrach|plastry|krojon|konserwow|dojrzewaj|od krajana|pikok|kraina wedlin|"
               r"krakus|tarczynski|sokolow|morliny|berlinki|z wedzarni|szynkow", "wedliny"),
-    ("wedliny", r"\brzeznik\b|surow(a|y|e) (szynka|boczek)|bez kosci 1 kg", "mieso"),
+    ("wedliny", r"^(?!.*(?:kielbas|parow|kabanos|wedz)).*\brzeznik\b|surow(a|y|e) (szynka|boczek)|bez kosci 1 kg", "mieso"),
     ("ryby", r"wedzon|marynowan|w oleju|w sosie|w pomidor|konserw|po grecku|matjas|w zalewie|pasta|salatk|"
              r"w galarecie|po kaszubsku|pieczon|filety? z .* w ", "ryby_przetw"),
     ("ryby", r"panierowan|paluszki", "dania"),
@@ -252,7 +252,7 @@ def classify(name: str) -> Optional[str]:
             head_kind, head_index = k, i
             break
 
-    food_first = head_index == 0 and head_kind not in NON_FOOD | {"slodycze"}
+    food_first = (head_index == 0 or head_kind == "przetwory") and head_kind not in NON_FOOD | {"slodycze"}
     for kind, rx in _OVERRIDE_RES:
         # "Majonez dekoracyjny", "Makaron na patelnię", "Mus z kwiatów pomarańczy" to nadal jedzenie
         if rx.search(_NOT_HOUSEWARE_RE.sub(" ", norm) if kind == "dom" and food_first else norm):

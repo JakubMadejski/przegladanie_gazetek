@@ -146,7 +146,7 @@ def check(agent: DealHunterAgent, day: date, lists: Optional[List[ShoppingList]]
                 errors.append(Error("quantity", shopping.title, line, f"{odd_quantity(want, plan)}: {text}"))
             if deal and not want.fits(deal):
                 errors.append(Error("wrong", shopping.title, line, text))
-            elif not deal and plan.status == "none" and not plan.status_note:
+            elif not deal and plan.status == "none" and "odczytaliśmy" not in (plan.status_note or ""):
                 fitting = [d for d in offers if want.fits(d)]
                 if fitting:
                     errors.append(Error("missing", shopping.title, line,

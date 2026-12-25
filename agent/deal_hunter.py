@@ -246,11 +246,15 @@ def price_per_unit(deal: ProductDeal) -> float:
 PIECE_KG = {"cytryn": 0.12, "limonk": 0.08, "pomarancz": 0.2, "mandaryn": 0.08, "klementyn": 0.08, "grejpfrut": 0.35,
             "grapefruit": 0.35, "jabl": 0.18, "gruszk": 0.18, "gruszek": 0.18, "banan": 0.15, "kiwi": 0.09,
             "sliw": 0.04, "pomidor": 0.13, "ogor": 0.2, "papryk": 0.2, "ziemniak": 0.12, "cebul": 0.1,
-            "marchew": 0.1, "marchwi": 0.1, "burak": 0.15, "batat": 0.3, "pietruszk": 0.1, "seler": 0.5, "mango": 0.4}
+            "marchew": 0.1, "ud[ko]": 0.25, "uda\b": 0.25, "podudz": 0.12, "skrzyd": 0.1, "filet": 0.2, "piers": 0.2, "kotlet": 0.12,
+            "kielbas": 0.15, "parow": 0.05, "kurczak": 1.5, "pstrag": 0.3, "awokado": 0.2, "mandarynk": 0.08, "nektaryn": 0.13, "brzoskwin": 0.15, "marchwi": 0.1, "burak": 0.15, "batat": 0.3, "pietruszk": 0.1, "seler": 0.5, "mango": 0.4}
 
 
 # Towar na wagę bez podanej ilości: tyle zwykle bierze się na raz (kg). Nikt pisząc "szynka" nie chce kilograma
-PORTION_KG = [(r"kielbas|parowk|frankfurt|serdel|kaszank|pieczark|papryk|cytryn|sliwk", 0.5), (r"limonk|imbir|czosn|chili", 0.1), (r"poledwiczk", 0.5)]
+# Wielkość opakowania, gdy gazetka jej nie podaje: mleko jest w litrowych kartonach, masło w kostkach 200 g
+USUAL_PACK = [(r"mlek", "l", 1.0), (r"masl", "kg", 0.2), (r"cukier|mak[ai]|ryz|sol", "kg", 1.0), (r"sok|olej|kefir|maslank", "l", 1.0), (r"wod[ay]", "l", 1.5),
+              (r"makaron", "kg", 0.5)]
+PORTION_KG = [(r"kielbas|parowk|frankfurt|serdel|kaszank|pieczark|papryk|cytryn|sliwk", 0.5), (r"boczek|mielon|watrob", 0.5), (r"limonk|imbir|czosn|chili", 0.1), (r"poledwiczk", 0.5)]
 PORTION_BY_KIND = {"wedliny": 0.2, "nabial": 0.25, "ryby_przetw": 0.2, "slodycze": 0.3, "dania": 0.3, "przetwory": 0.2, "kawa_herbata": 0.1}
 
 
@@ -263,7 +267,7 @@ def usual_portion(query: str) -> float:
 
 def piece_weight(query: str) -> Optional[float]:
     """Ile waży zwykle jedna sztuka ('cytryny' → 0,12 kg); None, gdy nie wiadomo."""
-    return next((kg for word, kg in PIECE_KG.items() if re.search(rf"\b{word}", strip_accents(query))), None)
+    return next((kg for word, kg in PIECE_KG.items() if re.search(rf"\b{word}", strip_accents(canonical(query)))), None)
 
 
 _SIZE_TAIL_RE = re.compile(r"\s+(\d+(?:[.,]\d+)?) ?(ml|l|g|kg)$")
@@ -296,10 +300,18 @@ def right_size(item: BasketItemRequest, deals: List[ProductDeal]) -> Tuple[List[
     return ([d for d in deals if id(d) in right], [d for d in deals if id(d) not in right]) if right else (deals, [])
 
 
+def usual_pack(query: str, base: str) -> Optional[float]:
+    """Zwykła wielkość opakowania (kg albo l), gdy gazetka jej nie podaje; None = nie wiadomo."""
+    text = strip_accents(canonical(query))
+    return next((size for pattern, unit, size in USUAL_PACK if unit == base and re.match(pattern, text)), None)
+
+
 def pieces_in_pack(deal: ProductDeal) -> Optional[int]:
-    """Ile sztuk jest w opakowaniu, także torebek herbaty ("100 x 2 g"); None = nie wiadomo."""
-    m = re.match(r"(\d+) x ", deal.size_label or "") if classify(deal.name) == "kawa_herbata" else None
-    return deal.pack_count or (int(m.group(1)) if m else None)
+    """Ile sztuk jest w opakowaniu, także torebek herbaty ("100 x 2 g") i serków ("4 x 150 g"); None = nie wiadomo."""
+    m = re.match(r"(\d+) x (\d+(?:,\d+)?) (?:g|ml|kg|l)$", deal.size_label or "")
+    tea = classify(deal.name) == "kawa_herbata"
+    return deal.pack_count or (int(m.group(1)) if m and (tea or float(m.group(2).replace(",", ".")) >= 30 or m.group(0).endswith(("kg", "l"))
+                                                          and not m.group(0).endswith("ml")) else None)
 
 
 def wants_pieces(item: BasketItemRequest) -> bool:
@@ -550,7 +562,7 @@ class DealHunterAgent:
                 if len(w) > 3:
                     related += [d for d in self.db.search_deals(w, limit=100) if available_on(d, day)]
             return [], self._closest_first(query, related)
-        kind = classify(query) or wanted.kind
+        kind = wanted.kind or classify(query)
         if kind:
             same = [d for d in deals if classify(d.name) == kind]
             # Rodzaj zapytania znany: inne rodzaje nie są tym produktem, nawet gdy nic innego nie ma
@@ -659,10 +671,9 @@ class DealHunterAgent:
         if item.unit in WEIGHT_UNITS:
             amount = item.quantity / 1000.0 if item.unit in ("g", "ml") else item.quantity
             base = "kg" if item.unit in ("g", "kg") else "l"
-            if unit == base and size:
-                return _whole(amount / size)
-            return 1
-        count = pieces_in_pack(deal) if wants_pieces(item) else deal.pack_count
+            size = size if unit == base else usual_pack(item.query, base) if _size_unknown(deal) else None
+            return _whole(amount / size) if size else 1
+        count = pieces_in_pack(deal)
         if wants_pieces(item):
             return _whole(item.quantity / count) if count else 1          # '10 jajek' z opakowania 10 szt.
         if item.unit is None and item.quantity > 3:
@@ -670,6 +681,9 @@ class DealHunterAgent:
                 return _whole(item.quantity / count)                      # '6 piw' z sześciopaku
             if DealHunterAgent._uncounted_rolls(deal):
                 return 1
+        weight = piece_weight(item.query) if item.unit is None and item.quantity > 1 else None
+        if weight and unit == "kg" and (size or 0) >= 2 * weight:
+            return _whole(item.quantity * weight / size)                  # "2 cytryny" to siatka 500 g, a nie dwie siatki
         return _whole(item.quantity)
 
     @staticmethod
@@ -689,7 +703,8 @@ class DealHunterAgent:
         if packs is None:
             return None
         if unit != base or not size:
-            return "gazetka nie podaje wielkości opakowania"
+            usual = usual_pack(item.query, base) if _size_unknown(deal) else None
+            return "gazetka nie podaje wielkości opakowania" + (f", liczymy {_fmt_amount(usual, base)}" if usual else "")
         want = self.weight_amount(item)
         got = packs * size
         if abs(got - want) <= 0.1 * want:
@@ -707,7 +722,9 @@ class DealHunterAgent:
             return f"licząc ok. {grams * 1000:g} g na sztukę" if grams else f"licząc {_fmt_amount(usual_portion(item.query), 'kg')} na sztukę"
         if not wants_pieces(item) and packs == item.quantity:
             return None
-        count = pieces_in_pack(deal) if wants_pieces(item) else deal.pack_count
+        count = pieces_in_pack(deal)
+        if not count and piece_weight(item.query) and deal_size(deal)[0] == "kg":
+            return f"licząc ok. {piece_weight(item.query) * 1000:g} g na sztukę"
         if not count:
             return "gazetka nie podaje, ile sztuk jest w opakowaniu"
         got = packs * count
@@ -1417,10 +1434,11 @@ class DealHunterAgent:
         if only_app:
             d = min(only_app, key=price_per_unit)
             return "none", f"Promocja {store_locative(d.store)} tylko z aplikacją {apps.app_name(d.store)}."
-        doubtful = [d for d in usable if is_unconfirmed(d) and self.applies(item, d)]
+        doubtful = [d for d in usable if is_unconfirmed(d)]
         if doubtful:
-            d = min(doubtful, key=price_per_unit)
-            return "none", f"{_upper(store_locative(d.store))} odczytaliśmy {apps.money(d.promo_price)}, ale gazetka tego nie potwierdza. Sprawdź przy półce."
+            d = min(doubtful, key=lambda d: (not self.applies(item, d), price_per_unit(d)))
+            many = f" od {pieces(d)}" if not self.applies(item, d) and min_quantity(d) > 1 else ""
+            return "none", f"{_upper(store_locative(d.store))} odczytaliśmy {apps.money(d.promo_price)}{many}, ale gazetka tego nie potwierdza. Sprawdź przy półce."
         return "none", None
 
     def _bulk_tip(self, item: BasketItemRequest, choice: Optional[StoreBasketMatch],

@@ -154,7 +154,7 @@ _SPOKEN = {
     "cukierki": "cukiereczki cukierkow", "ciastka": "ciasteczka ciasteczek ciastek", "herbata": "herbatka herbatki herbatke",
     "kawa": "kawka kawusia kawke kawe", "jajka": "jajeczka", "jogurt": "jogurcik jogurciki", "ogórki": "ogoreczki ogorek ogorka ogurek ogurki",
     "kurczak": "kurczaczek kurczaczki kura", "kiełbasa": "kielbaska kielbaski kielbasek kielbase", "parówki": "paroweczki parowka parowek",
-    "piwo": "piwko piwka", "wino": "winko", "wódka": "wodeczka", "buraki": "buraczkow",
+    "sok": "soku sokow", "piwo": "piwko piwka", "wino": "winko", "wódka": "wodeczka", "buraki": "buraczkow",
     "jabłka": "jabluszka jabluszko jablek", "banany": "bananki", "papryka": "papryczka", "zupa": "zupka",
     "serek": "serki serkow serka", "czekolada": "czekoladka czekolady czekolade", "żelki": "rzelki zelkow", "majonez": "majonezik majones",
     "jarzyny": "jazyny jarzynki", "śledzie": "sledzik sledziki", "tuńczyk": "tunczyka", "sałata": "salate", "cytryny": "cytrynka cytryna cytryne",
@@ -167,7 +167,7 @@ _WORDS: Dict[str, str] = {variant: word for word, variants in _SPOKEN.items() fo
 _PHRASES = [(re.compile(rx), text) for rx, text in (
     (r"\bser(?:ek|a|u)? bial\w*", "twaróg"), (r"\bmlek\w* (sojow|owsian|migdal|ryzow)\w*", r"napój \1"), (r"\bcukr?i?e?r?u? wanilio\w*", "cukier wanilinowy"),
     (r"\bpapier (?:do dupy|wc|toaletowka)", "papier toaletowy"), (r"\bkapust\w* (?:kiszona|kiszonej|kiszone)", "kapusta kiszona"),
-    (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
+    (r"\bsmietan\w* (30|36)\b", r"śmietanka \1"), (r"\bmleczko(?= \d| uht| swiez| w karton|$)", "mleko"), (r"^mielone(?:go)?$", "mięso mielone"), (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
     (r"\blay ?'?s\b|\blays\b", "chipsy lay's"), (r"\bpaper? ?toal\w*", "papier toaletowy"), (r"\bprince ?polo\b", "prince polo"),
     (r"\bpiers\w* z (kurczak|indyk)\w*", r"filet z \1a"), (r"\b(kurczak|indyk)\w* (?:filet|piers)\w*", r"filet z \1a"),
     (r"\bpomidorki(?: koktajlowe| cherry)?\b", "pomidory koktajlowe"))]
@@ -186,7 +186,9 @@ SAME_AS: Dict[str, List[str]] = {
     "mus owocowy": ["mus owocowy", "mus bobovita"], "soczki": ["kubuś", "soczek", "sok jabłkowy"], "soczek": ["kubuś", "soczek", "sok jabłkowy"],
     "woda smakowa": ["woda smakowa", "woda witaminowa", "napój aqua"], "przecier pomidorowy": ["przecier pomidorowy", "passata", "produkty pomidorowe"],
     "passata": ["passata", "przecier pomidorowy", "produkty pomidorowe"], "maszynki do golenia": ["maszynka do golenia", "masz. do golenia"], "maszynki": ["masz. do golenia"],
-    "gulasz": ["gulasz", "wołowina"], "wolowina gulaszowa": ["wołowina gulaszowa", "wołowina bez kości"], "mieso gulaszowe": ["mięso gulaszowe", "wołowina bez kości"],
+    "gulasz": ["gulasz", "wołowina"], "wolowina gulaszowa": ["wołowina"], "mieso gulaszowe": ["mięso gulaszowe", "wołowina"],
+    "filet z kurczaka": ["filet z kurczaka", "polędwiczki z kurczaka"], "jogurt naturalny": ["jogurt naturalny", "jogurt grecki"],
+    "serek homogenizowany": ["serek homogenizowany", "serek danio"], "chleb razowy": ["chleb razowy", "chleb graham"],
     "konserwy": ["konserwa", "szynka konserwowa"], "kompot z suszu": ["owoce suszone", "mieszanka owoców kompotowa"], "przysmaki dla kota": ["dreamies"],
     "bulki kajzerki": ["kajzerki", "bułki"], "kajzerki": ["kajzerki", "bułki"],
     "szampan": ["szampan", "wino musujące", "prosecco"],
@@ -231,10 +233,12 @@ def canonical(query: str) -> str:
         changed = rx.sub(text, norm)
         if changed != norm:
             query = norm = changed
+    # "soku jabłkowego", "wody niegazowanej": przymiotnik do formy z gazetki
     words = query.split()
+    words = [w if len(w) < 7 or norm.startswith("cos ") or i and words[i - 1] in _PREPOSITIONS else re.sub(r"(?<=[^\W\d_]{4})ego$", "y", re.sub(r"(?<=[nwtł])ej$", "a", w)) for i, w in enumerate(words)]
     # Po przyimku jest skład albo przeznaczenie ("sok z marchewki"), a "ciasteczka" po "lody" to smak
     out = [w if i and strip_accents(words[i - 1]) in _PREPOSITIONS else _WORDS.get(strip_accents(w).strip(".,"), w) for i, w in enumerate(words)]
-    return " ".join(out) if out != words else query
+    return " ".join(out)
 
 
 def simpler(query: str) -> List[str]:

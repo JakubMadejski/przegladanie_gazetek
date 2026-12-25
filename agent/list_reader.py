@@ -138,6 +138,8 @@ def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
         qty = _number(num)
         if qty is None:
             qty = 1.0  # 'kilo jabłek', 'litr mleka'
+        if unit is None and num and re.fullmatch(r"\d+[.,]\d+", num) and classify(canonical(rest)) in ("alkohol", "napoje"):
+            unit = "l"                                                    # "wódka 0,7", "woda 1,5"
         if unit == "kitchen":
             qty, unit = 1.0, None
         elif unit == "container":

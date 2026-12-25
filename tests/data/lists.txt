@@ -16,7 +16,7 @@
 @ mleko modyfikowane = bebi|bebilon|\bnan\b|nastepne|hipp.*mleko
 @ mleko zageszczone = mleko zageszcz
 @ mleko owsiane = nap\w+ owsian|mleko owsian
-@ mleko kokosowe = mlec?z?ko kokos|nap\w+ kokos
+@ mleko kokosowe = mlec?z?ko kokos
 @ maslo = \bmaslo\b !! klarowan|orzech|czosn|roslin
 @ maslo orzechowe = maslo orzech|krem orzech
 @ margaryna = margaryn|delma|smakowita|palma|rama\b
@@ -32,9 +32,9 @@
 @ smietanka 30 = smietank.*30 !! bita|czekol
 @ smietanka = smietan.*(18|30|36|kremow) !! mix|bita|czekol
 @ twarog = twarog|ser bialy !! sernik|deser
-@ twarog na sernik = twarog.*(sernik|1 ?kg)|ser.*sernik !! sernik na zimno
+@ twarog na sernik = twarog.*sernik !! sernik na zimno
 @ serek wiejski = serek wiejski|mleko wiejskie
-@ serek homogenizowany = serek (homogen|o smaku wanil)|danio !! serek smietank
+@ serek homogenizowany = serek (homogen|o smaku wanil)|\bdanio !! serek smietank
 @ serek kanapkowy = almette|serek (kanap|kremow|smietank|puszyst|z ziol|sm bieluch)|philadelph|tartare|bieluch
 @ serek = \bserek|almette|danio
 @ ser zolty = \bser(y)?\b.*(gouda|edam|tylz|zolt|krolewsk|radamer|carski|salami|w plastrach|cheddar|maasd|podlask|morsk|rolada|cezar|dziugas) !! topion|plesn|feta|mozzar|camem|brie
@@ -72,7 +72,7 @@
 @ kurczak = kurcza|kurczat !! galarec|z pieca|mielona|pieczony|parow|kabanos|frytki|gotowan|kebab|karma|danie|nugget|burger|drosed|morliny
 @ filet z kurczaka = (filet|poledwiczki).*kurcz !! pieczon|parowk|frytk|kielbas
 @ udka = \bud(o|k|z)|podudz|noga|nogi !! gotowan
-@ skrzydelka = skrzyd
+@ skrzydelka = skrzydel !! lagodne
 @ indyk = indyk !! pieczon|szynk|karma|zurawin|kabanos|pasztet
 @ schab = schab !! galarec|pieczony|od szwagra|szynka lub|paweta
 @ karkowka = karkowk
@@ -92,7 +92,7 @@
 @ zoladki = zoladk
 @ poledwiczka = poledwiczk
 @ tatar = tatar
-@ kotlety mielone = kotlet.*miel|mies\w+ miel
+@ kotlety mielone = kotlety miel
 # --- wędliny
 @ szynka = szynk !! konserw|mielona|focacc|pizza|cukier|parow|ligaw|schab, boczek
 @ wedlina = szynk|poledwic|schab|salami|kielbas|wedlin|baleron|filet.*(piecz)|kabanos !! mintaj|karma|galarec
@@ -107,7 +107,7 @@
 @ poledwica = poledwic !! mintaj|kurcz
 @ konserwa = ^konserw|mielonk|szynka konserw !! ogork|kukuryd
 # --- ryby
-@ losos = \blosos !! paluch|kieszonk|sosie|pasta
+@ losos = \blosos !! wedz|paluch|kieszonk|sosie|pasta
 @ losos wedzony = \blosos.*wedz !! paluch|kieszonk
 @ karp = karp !! karpat
 @ dorsz = dorsz !! papryk
@@ -120,7 +120,7 @@
 @ paluszki rybne = paluszki rybne|fish nugget
 # --- owoce i warzywa
 @ ziemniaki = ziemniak !! chips|ugotow|frytk|skrob
-@ marchew = marchew|marchw !! deser|sok
+@ marchew = marchew|marchw !! deser|sok|snack|puree
 @ marchew z groszkiem = marchew.*grosz
 @ pietruszka = ^pietruszk
 @ natka = natka|natki pietr !! krewet
@@ -168,7 +168,7 @@
 @ imbir = imbir
 @ warzywa na patelnie = warzyw.*(patel|jednor)|mieszanka (warz|jarz)|patelni
 @ warzywa mrozone = warzywa|mieszanka (warz|jarz)|szpinak roz|brokul|kalafior !! potrawce|bulion|przypraw
-@ mieszanka chinska = chinsk|chine style|po azjat
+@ mieszanka chinska = (warz|miesz).*chinsk
 @ owoce = jablk|banan|pomarancz|mandaryn|gruszk|winogron|kiwi|ananas|pomelo|grape|mango|melon|truskaw|malin !! suszon|napoj|sok|mus|dzem|baton|syrop|nektar
 @ warzywa = pomidor|ogor|papryk|salata|ziemniak|marchew|cebul|kapust|burak|wloszcz|warzyw !! sos|koncentr|sok|zupa|makaron|bulion|chips
 @ fasola = fasol !! fasolka po
@@ -208,7 +208,7 @@
 @ lisc laurowy = laurow
 @ majeranek = majerank
 @ ziele angielskie = ziele ang
-@ papryka mielona = papryka.*(miel|slodk[ao] \d|ostra)
+@ papryka mielona = papryka.*miel
 @ cynamon = ^cynamon\b|przypraw.*cynam
 @ proszek do pieczenia = proszek do piecz|soda oczy
 @ soda = soda oczy
@@ -242,11 +242,11 @@
 @ passata = passat|przecier pomid|mutti
 @ sos do spaghetti = sos.*(barill|spagh|bolon|napol|pomid)|pesto
 @ sos sojowy = sos soj
-@ sos czosnkowy = sos.*(czosn|develey|heinz)
+@ sos czosnkowy = sos.*czosn
 @ sos = \bsos
 @ pesto = pesto !! schiacc
 @ dzem = dzem|konfitur|powidl
-@ miod = \bmiod !! pitny
+@ miod = ^miod !! pitny
 @ krem czekoladowy = nutella|krem.*(czekol|orzech|kaka|nugat)
 @ zurek = zurek|barszcz bial
 @ barszcz czerwony = barszcz czerw !! kubek
@@ -259,7 +259,7 @@
 @ pierogi ruskie = pierogi.*rusk
 @ uszka = ^uszka|swiat.*uszka !! pierogown
 @ frytki = frytki !! kurczak|burger
-@ nuggetsy = nugget|tempura|chunks !! fish
+@ nuggetsy = nugget !! fish
 @ krokiety = krokiet
 @ kopytka = kopytk|klusk|pyzy|gnocchi
 @ golabki = golabk
@@ -273,21 +273,21 @@
 @ spod do pizzy = (spod|spody|baza).*pizz
 # --- słodycze i przekąski
 @ czekolada = czekolad !! kawa|lody|jogurt|galaret|ciast|figur|mikol|barylk|napoj|deser|platki|pianka|ptasie|markiz|pieguski|chrupk
-@ czekolada gorzka = czekolad\w+ gorz
+@ czekolada gorzka = ^czekolad\w+ gorz
 @ ciastka = ciastk|herbatnik|markiz|pieguski|pierni|delicj|oreo|cookie !! lody|wykraw|kapust|przypr|babka
 @ herbatniki = herbatnik|ciastk !! kapust|wykraw
 @ cos slodkiego = czekol|ciast|baton|wafel|cukier(k|ki)|praliny|bombon|zelk|ptasie|mleczko|delic|pierni|paczek|donut|princ|kinder|herbatn|markiz|rolada|babka|lody|draz|landryn|krowk|deser !! kawa|napoj|platki|kapust|wykraw|likier|lakier
 @ cukierki = cukierk|krowk|draze|landryn
 @ zelki = zelk
 @ baton = \bbaton(y|\b)
-@ wafelki = \bwafel|\bwafle|grzesk|princess|prince !! lody
+@ wafelki = ^wafel(ek|ki)?\b|^wafle\b|grzesk|princess|prince !! lody
 @ chipsy = chips|chrupki|nacho|doritos|pringles|lay !! filet|panier
 @ paluszki = paluszki !! rybn
 @ popcorn = popcorn
 @ krakersy = kraker|talark
 @ slonecznik = slonecz !! chleb
 @ przekaski = chips|paluszki|kraker|orzesz|nacho|chrupk|popcorn|snack|prazyn|mix !! rybne|papryk|marchew|ogorek
-@ gumy = \bguma?y?\b|orbit
+@ gumy = ^gum[ay]\b|^orbit
 # --- napoje
 @ woda = \bwoda\b !! smak|witamin|toalet|perfum|vitamin
 @ woda gazowana = \bwoda\b !! niegaz|smak|witamin|zywiec zdroj
@@ -305,7 +305,7 @@
 @ oranzada = oranzad
 @ energetyk = energet|monster|red bull|black|vitamin energy|tiger !! wheels|label|friday
 @ sprite = sprite|7up|mirinda
-@ tonik = tonic|kinley|schweppes
+@ tonik = tonic
 @ ice tea = ice tea|fuzetea|nestea|napoj lipton
 @ syrop = syrop !! suplem|aver|excellen
 @ napoj izotoniczny = izoton|oshee|4move
@@ -319,7 +319,7 @@
 @ herbata czarna = herbat !! ziol|owoc|mate|trawien|zielon|malwa|ogrod|herbatn
 @ herbata zielona = herbat.*zielon
 @ herbata owocowa = herbat.*(owoc|malin|malw|ogrod)
-@ herbata mietowa = miet|herbat.*(ziol|ogrod)
+@ herbata mietowa = herbat.*miet
 # --- alkohol
 @ piwo = \bpiwo\b|zywiec|tyskie|lech|harnas !! somers|radler|0[,.]0|bezalk|zdroj|napoj|mojito|0%
 @ piwo bezalkoholowe = (piw|zywiec|heinek).*(0[,.]0|0 ?%|bezalk)
@@ -667,7 +667,7 @@ seler naciowy
 mleko bez laktozy
 = mleko bez laktozy
 chleb bezglutenowy
-= !(chleb|piecz|wrap).*bezglut|bezglut.*(chleb|wrap|bul)
+= !(chleb|piecz).*bezglut|bezglut.*(chleb|bul)
 makaron bezglutenowy
 = !makaron.*bez ?glut
 jogurt bez laktozy
@@ -861,7 +861,7 @@ hleb
 rzelki
 = zelki
 pierogi róskie
-= pierogi
+= pierogi ruskie
 majones
 = majonez
 burak
@@ -1013,7 +1013,7 @@ jajka 6 szt
 cukier 1 szklanka
 = cukier
 budyń waniliowy 2
-= budyn *2
+= !budyn.*wanil
 herbatniki
 = herbatniki
 rodzynki
@@ -1043,7 +1043,7 @@ jaja 4
 cukier
 = cukier
 lody waniliowe
-= lody
+= !lody.*(wanil|smiet)
 
 ## 32. Sałatka jarzynowa
 majonez duży
@@ -1073,7 +1073,7 @@ musztarda
 szampan 2
 = szampan *2
 wódka 0,7
-= wodka
+= wodka *700ml
 sok 3
 = sok *3
 cola 2l x2
@@ -1127,7 +1127,7 @@ mleczko kokosowe
 pierogi ruskie
 = pierogi ruskie
 zupa pomidorowa
-= zupka
+= !^zupa.*pomidor
 frytki mrożone
 = frytki
 nuggetsy
@@ -1291,7 +1291,7 @@ słodycze
 przyprawy
 = przyprawa
 coś na kolację
-= !.
+= !szynk|ser|parow|pizz
 ryba
 = !(ryb|karp|losos|mintaj|dorsz|sledz)
 pieczywo
@@ -1335,7 +1335,7 @@ mus owocowy
 gerber obiadek
 = obiadek
 oliwka dla dzieci
-= !oliwka
+= !^oliwka dla
 sudocrem
 = !sudocrem
 płyn do kąpieli
@@ -1555,11 +1555,11 @@ biszkopty
 kisiel
 = kisiel
 herbata malinowa
-= herbata owocowa
+= !herbat.*malin
 kiełbasa krakowska sucha 20 dag
 = kielbasa krakowska *200g
 rosół z torebki
-= zupka
+= !rosol
 wata
 = !\bwata\b
 
@@ -1651,7 +1651,7 @@ ew. jakiś sok
 bułki do hamburgerów 2 paczki
 = bulki do hamburgerow *2
 hamburgery wołowe
-= hamburger
+= !burger.*wolow
 ser cheddar plastry
 = ser cheddar
 sałata 1 główka
