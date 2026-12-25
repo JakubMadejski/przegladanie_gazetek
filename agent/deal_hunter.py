@@ -578,8 +578,9 @@ class DealHunterAgent:
         else:   # nieznane słowo to zwykle marka: 'surówka' to nie "Kiełbasa surowa"
             whole = [d for d in deals if all(any(same_word(w, t) for t in strip_accents(d.normalized_name or d.name).split())
                                              for w in strip_accents(query).split() if len(w) > 3)]
-            related = [d for d in deals if d not in whole]
-            deals = whole
+            first = [d for d in whole if any(same_word(strip_accents(query).split()[0], t) for t in strip_accents(d.normalized_name or d.name).split()[:3])]
+            deals = first or whole               # "monte" to "Deser Monte", a nie "Ananas w soku Del Monte"
+            related = [d for d in found if available_on(d, day) and d not in deals]
         # "wódka 0,7 l", "2x cola 2 l": klient podał wielkość butelki — inne tylko, gdy takiej nie ma
         deals, other_size = right_size(item, deals)
         related += other_size
@@ -656,7 +657,7 @@ class DealHunterAgent:
         best, best_score = None, None
         for c in candidates:
             comparable = [d for d in candidates if are_comparable(c, d)]
-            score = (any(usable(d) for d in comparable), len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
+            score = (any(usable(d) for d in comparable), len({d.store for d in comparable}), len(comparable), -c.promo_price)
             if best_score is None or score > best_score:
                 best, best_score = c, score
         return best

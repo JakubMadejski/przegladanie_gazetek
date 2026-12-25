@@ -82,7 +82,7 @@ MARKED = {
     r"losos|krewet": r"imitac|imiac|kawior|sawior|paluch|kieszonk",
     "wolowin": r"mielon|tatar|suszon",
     "szynk": r"mielon|konserw|drosed|z kurcz|z indyk|wolow|z (?:daniel|jeleni|dzik)|parmensk|szwarcwald|serrano|iberyjsk",
-    "kielbas": r"bial|surow|dojrzewaj|fuet|chorizo|z ges|z (?:daniel|jeleni|dzik)",
+    "kielbas": r"bial|parowkow|surow|dojrzewaj|fuet|chorizo|z ges|z (?:daniel|jeleni|dzik)",
     "parow": r"roslin|wegan|sojow",
     "pasztet": r"roslin|wegan|sojow",
     # warzywa i owoce

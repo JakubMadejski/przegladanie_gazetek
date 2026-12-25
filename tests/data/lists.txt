@@ -107,7 +107,7 @@
 @ poledwica = poledwic !! mintaj|kurcz
 @ konserwa = ^konserw|mielonk|szynka konserw !! ogork|kukuryd
 # --- ryby
-@ losos = \blosos !! wedz|paluch|kieszonk|sosie|pasta
+@ losos = ^(filet z )?losos !! wedz|paluch|kieszonk|sosie|pasta
 @ losos wedzony = \blosos.*wedz !! paluch|kieszonk
 @ karp = karp !! karpat
 @ dorsz = dorsz !! papryk
@@ -132,7 +132,7 @@
 @ czosnek = czosnek !! granul|niedzw
 @ pomidory = pomidor !! koncentr|sos|suszon|passat|sok|zupa|przecier|daktyl|mini|w puszce|ketch|danie|filet|gerber
 @ pomidorki = pomidor(ki|.*(daktyl|mini|koktajl|cherry))|minipom
-@ pomidory w puszce = pomidor.*(puszc|krojon|konserw)|pelati|polpa|mutti
+@ pomidory w puszce = pomidor.*(puszc|krojon|konserw)|pelati|polpa
 @ ogorek = ogor(ek|ki) !! kisz|konserw|tradycyjny|snack|korn
 @ ogorki kiszone = ogorki kisz
 @ ogorki konserwowe = ogorki konserw|korniszon
@@ -170,7 +170,7 @@
 @ warzywa mrozone = warzywa|mieszanka (warz|jarz)|szpinak roz|brokul|kalafior !! potrawce|bulion|przypraw
 @ mieszanka chinska = (warz|miesz).*chinsk
 @ owoce = jablk|banan|pomarancz|mandaryn|gruszk|winogron|kiwi|ananas|pomelo|grape|mango|melon|truskaw|malin !! suszon|napoj|sok|mus|dzem|baton|syrop|nektar
-@ warzywa = pomidor|ogor|papryk|salata|ziemniak|marchew|cebul|kapust|burak|wloszcz|warzyw !! sos|koncentr|sok|zupa|makaron|bulion|chips
+@ warzywa = pomidor|ogor|papryk|salata|ziemniak|marchew|cebul|kapust|burak|w[lr]oszcz|warzyw !! sos|koncentr|sok|zupa|makaron|bulion|chips
 @ fasola = fasol !! fasolka po
 @ groch = groch
 @ groszek = groszek !! marchew
@@ -222,7 +222,7 @@
 @ sliwki suszone = sliwk.*susz
 @ kakao = kakao !! herbatn|nektar|napoj|croiss|deser|plat
 @ mak = masa makowa|\bmak\b
-@ orzechy = orze(ch|sz)|nerkow|pistac !! czekol|ciast|masl|salami|warkocz|krem|bat|lisn
+@ orzechy = orze(ch|sz)|nerkow|pistac !! czekol|ciast|\bmasl|salami|warkocz|krem|bat|lisn
 @ orzechy wloskie = orzech\w* wlosk
 @ migdaly = ^migdal !! chleb|napoj
 @ wiorki kokosowe = wiork
@@ -281,7 +281,7 @@
 @ zelki = zelk
 @ baton = \bbaton(y|\b)
 @ wafelki = ^wafel(ek|ki)?\b|^wafle\b|grzesk|princess|prince !! lody
-@ chipsy = chips|chrupki|nacho|doritos|pringles|lay !! filet|panier
+@ chipsy = chips|chrupki|nacho|doritos|pringles|\blay !! filet|panier
 @ paluszki = paluszki !! rybn
 @ popcorn = popcorn
 @ krakersy = kraker|talark
@@ -314,7 +314,7 @@
 @ kawa mielona = kawa.*(miel|jacobs kronung:|lavazza) !! tommy
 @ kawa ziarnista = kawa.*ziarn
 @ kawa rozpuszczalna = kawa.*rozp !! mielona
-@ kawa inka = inka|zbozow
+@ kawa inka = \binka|kawa zboz
 @ herbata = \bherbat[ay]\b !! ziol|owoc|mate|trawien|zielon
 @ herbata czarna = herbat !! ziol|owoc|mate|trawien|zielon|malwa|ogrod|herbatn
 @ herbata zielona = herbat.*zielon
@@ -390,6 +390,17 @@
 @ karma dla kota mokra = (karma|gourmet|whiskas|sheba).*(kot|cat|whiskas|sheba) !! psa|such|zwirek|sterile|2 kg
 @ karma dla kota sucha = karma.*(kot|cat|whiskas) !! psa|mokr|85|4 x
 @ zwirek = zwirek
+@ kaszanka = kaszank
+@ wieprzowina = wieprz|schab|karkow|lopat !! galarec|kabanos|pasztet|kielbas|szynk
+@ ryba wedzona = wedz.*|losos|makrel
+@ oscypek = oscyp|golka
+@ syrop malinowy = syrop.*malin
+@ sok malinowy = sok.*malin|syrop.*malin
+@ delicje = delicj
+@ ptasie mleczko = ptasie
+@ zurawina = zurawin
+@ kremowka = krem.*karpat
+@ proszek do bialego = proszek.*(bial|uniw|vizir|e kolor|ariel|koloru)
 
 ## 1. Rodzina, duże zakupy na tydzień
 mleko 2x, chleb, masełko, 10 jajek, ser żółty 30 dag, szynka 20 dag
@@ -619,7 +630,7 @@ karma dla psa sucha 3 kg
 żwirek
 = zwirek
 whiskas saszetki
-= karma dla kota mokra
+= !whiskas(?!.*sterile)
 przysmaki dla psa
 = !(przysmak|dentast)
 
@@ -1043,7 +1054,7 @@ jaja 4
 cukier
 = cukier
 lody waniliowe
-= !lody.*(wanil|smiet)
+= !lody.*wanil
 
 ## 32. Sałatka jarzynowa
 majonez duży
@@ -1694,3 +1705,193 @@ ogórek 2 szt
 = ogorek *2
 chleb żytni
 = chleb zytni
+
+## 63. Tata po pracy
+2x chlebek razowy krojony
+= chleb razowy *2
+piwo heineken 4 puszki
+= !heineken *4
+kabanoski
+= kabanosy
+czipsy lays paprykowe
+= !lay.*papryk
+wędlina 25 dkg
+= wedlina *250g
+ser żółty w plasterkach
+= ser zolty
+kawa mielona 2x250g
+= kawa mielona *2
+
+## 64. Impreza
+paluszki 3 paczki, orzeszki solone, krakersy
+= paluszki *3 | orzechy | krakersy
+soki 4 kartony
+= sok *4
+woda gaz. 6 butelek
+= woda gazowana *6
+winko białe
+= wino biale
+lód w kostkach
+= !lod w kost
+cytryna, limonka, mięta
+= cytryna | limonka | !miet
+
+## 65. Obiady
+pierś z indyka 0,5 kg
+= indyk *500g
+kasza gryczana 2 torebki
+= kasza gryczana *2
+mrożony szpinak
+= szpinak
+ziemniaki worek 5kg
+= ziemniaki *5kg
+ogórki małosolne
+= !ogor.*malosol
+kotlety schabowe 4 szt
+= schab *4
+bułka tarta 1 op
+= bulka tarta
+jajka 15
+= jajka *15szt
+śmietanka do kawy
+= smietanka
+pomidory krojone w puszce x2
+= pomidory w puszce *2
+żeberka 1,2 kg
+= zeberka *1.2kg
+
+## 66. Dla chorego
+herbata z cytryną
+= herbata
+miodek
+= miod
+sok malinowy
+= sok malinowy
+chusteczki 
+= chusteczki higieniczne
+rosołek
+= !rosol
+czosnek 2 główki
+= czosnek *2
+cytryny pół kilo
+= cytryna *500g
+witamina C
+= !witamina c
+suchary
+= !suchar
+
+## 67. Łazienka
+papier toaletowy 8 szt
+= papier toaletowy *8
+szampon przeciwłupieżowy
+= !szampon.*lupie
+żele pod prysznic
+= zel pod prysznic
+pasta colgate
+= !^pasta do zebow colgate
+mydełko
+= mydlo
+wkładki higieniczne
+= podpaski
+kostki do wc 2x
+= kostka do wc *2
+płyn do mycia naczyń 1l
+= plyn do naczyn *1l
+zmywaki
+= gabki
+
+## 68. Dzieciaki
+kinder niespodzianka x2
+= !kinder niesp.* 20g *2
+monte
+= !deser monte
+parówki berlinki
+= parowki
+nesquik
+= !nesq
+mleczna kanapka
+= !mleczna kanap
+soczek jabłkowy
+= sok jablkowy
+lizaki
+= !lizak
+płatki kukurydziane
+= !platki kukur
+mandarynki 1kg
+= mandarynki *1kg
+kisiel truskawkowy
+= !kisiel.*trusk
+
+## 69. Ciasto
+masa krówkowa
+= !(masa|kajmak)
+mąka tortowa 2 kg
+= maka *2kg
+margaryna do pieczenia
+= margaryna
+jajka 8 szt
+= jajka *8szt
+mascarpone 250
+= mascarpone *250g
+śmietanka 36%
+= !smietank.*36
+kakao ciemne
+= kakao
+żelatyna
+= zelatyna
+orzechy laskowe 10dag
+= !orzech\w* lask *100g
+posypka
+= !posypk
+
+## 70. Śniadaniowo
+bułki grahamki 4szt
+= bulki *4
+twarożek ze szczypiorkiem
+= twarog
+pasta jajeczna
+= !past.*jaj
+dżem malinowy
+= !(dzem|konfit).*malin
+serek almette
+= serek kanapkowy
+masło roślinne
+= !maslo.*rosl
+rzodkiewki pęczek
+= rzodkiewka
+szynka konserwowa 200g
+= !szynk.*konserw *200g
+musli z owocami
+= musli
+kawa zbożowa
+= kawa inka
+
+## 71. Alkohole
+wódka 0,5l
+= wodka *500ml
+czerwone wino wytrawne
+= wino czerwone
+piwo bezalkoholowe 0%
+= piwo bezalkoholowe
+gin
+= !\bgin\b
+prosecco
+= !prosecco
+cydr
+= !cydr
+
+## 72. Notatka
+do kupienia: mleko, cukier, kawa
+= mleko | cukier | kawa
+mleko - 3 kartony
+= mleko *3
+masło – 2 szt.
+= maslo *2
+ser (30 dag), szynka (20dag)
+= ser *300g | szynka *200g
+pomidory ok 1kg
+= pomidory *1kg
+kup też banany i gruszki
+= banany | gruszki
+fajny chleb
+= chleb
