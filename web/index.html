@@ -264,11 +264,14 @@
     .it-main { min-width: 0; display: flex; flex-direction: column; }
     .it-t { font-size: 15.5px; font-weight: 650; line-height: 1.3; overflow-wrap: break-word; }
     details:not([open]) > summary .it-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }   /* całą nazwę widać po rozwinięciu */
+    details:not([open]) > summary .it-s { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     .it-s { font-size: 13.5px; line-height: 1.4; color: var(--ink-3); overflow-wrap: break-word; }
     .it-s .sz, .it-t .sz { white-space: nowrap; }
     .it-t .sz { font-weight: 500; color: var(--ink-2); }
     .it-c { font-size: 13.5px; line-height: 1.4; color: var(--ink-3); }
-    .it-c > * + *::before { content: "\00a0· "; color: var(--ink-3); font-weight: 400; }
+    /* kropka zostaje na końcu wiersza, a nie na początku następnego */
+    .it-c > :not(:last-child)::after { content: "\00a0· "; color: var(--ink-3); font-weight: 400; }
+    .it-c > .store:not(:last-child)::after { content: "·"; margin-right: 5px; }
     .it-p { text-align: right; line-height: 1.25; }
     .it-p b { display: block; font-size: 17px; font-weight: 740; letter-spacing: -.015em; white-space: nowrap; }
     .it-p small { display: block; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
@@ -439,7 +442,7 @@
     .lpic { position: relative; display: block; margin: 0 auto; cursor: zoom-in; }
     .lpic.big { cursor: zoom-out; }
     .lpic img { display: block; width: 100%; }
-    .lpic i { position: absolute; border: 3px solid #e30613; border-radius: 6px; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+    .lpic i { position: absolute; border-radius: 4px; box-shadow: 0 0 0 4px #fff, 0 0 0 7px #e30613; pointer-events: none; }
     dialog.leaflet .lfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; font-size: 14px; color: var(--ink-3); border-top: 1px solid var(--line); }
     dialog.leaflet .lfoot .link { min-height: 44px; }
     dialog.leaflet .lfoot .btns { display: flex; gap: 0 18px; }
@@ -538,11 +541,17 @@
       .plan-list { margin-top: 12px; }
       .receipt { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line-2); margin-bottom: 10px; }
       .receipt li { background: var(--surface); }
+      .receipt a { flex-wrap: wrap; }
       .receipt li + li { border: 0; }
       /* kwota razem stoi tuż wyżej, na wybranej karcie */
       .receipt .rc, .receipt.short .tot > :not(.saved), .receipt.short .tot:not(:has(.saved)) { display: none; }
       .receipt li:last-child, .receipt li:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
       .start-grid { grid-template-columns: 1fr; }
+    }
+    @media (min-width: 621px) and (max-width: 820px) {   /* trzy karty obok siebie: kwota pod nazwami sklepów */
+      .opt { grid-template-columns: 18px minmax(0, 1fr); gap: 2px 10px; align-content: center; }
+      .opt .dot { grid-row: 1 / span 2; }
+      .opt .or { text-align: left; white-space: normal; }
     }
     @media (max-width: 620px) {
       .wide { display: none; }
@@ -622,7 +631,8 @@
       .facts > .tile { --pic: 92px; }
       .opt { padding: 8px 10px; gap: 0 8px; }
       .opt .ot { font-size: 17px; }
-      .receipt a { padding: 4px 8px; font-size: 13.5px; flex-wrap: wrap; }
+      .receipt a { padding: 4px 8px; font-size: 13.5px; }
+      .opt .os { font-size: 13px; }
       .seg button { font-size: 13px; padding: 0 4px; }
     }
 
@@ -630,7 +640,7 @@
     @page { margin: 14mm; }
     @media print {
       body { background: #fff; font-size: 11pt; }
-      .topbar, .hero, footer, .toast, .opts-q, .opts-cap, .opts, .plan-side, .plan-tools, .notice, .stores-note, .btns, .toolbar, .shop-progress, .sync, .own-form, #tickReset, .chev, .it .tile, .it-side, .it-more, .list-more, .matrix-fold, .no-print, .icon-btn { display: none !important; }
+      .topbar, .hero, footer, .toast, .opts-q, .opts-cap, .opts, .plan-side, .plan-tools, .notice, .stores-note, .btns, .btn, .hint, .toolbar, .shop-progress, #tickCount, .sync, .own-form, .card:has(> #ownRows:empty), .chev, .it .tile, .it-side, .it-more, .icon-btn { display: none !important; }
       .wrap { max-width: none !important; padding: 0; }
       #results { padding: 0; }
       .plan-title { position: static !important; width: auto !important; height: auto !important; }
@@ -1007,7 +1017,7 @@
     const CHEVRON = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>';
     // Wiersz oferty; `more` jest po dotknięciu. key: ten sam wiersz po przerysowaniu zostaje otwarty
     const itemRow = ({ key, pic = '', title, sub = '', line = '', price = '', small = '', more = '', side = '', cls = '' }) => `
-      <div class="it ${cls}${line.replace(/<[^>]*>/g, '').length > 22 ? ' wc' : ''}">
+      <div class="it ${cls}${line.replace(/<[^>]*>/g, '').length > 20 ? ' wc' : ''}">
         <details data-key="${esc(key)}">
           <summary data-key="${esc(key)}">${pic}
             <span class="it-main"><span class="it-t">${title}</span>${sub ? `<span class="it-s">${sub}</span>` : ''}</span>${line ? `<span class="it-c">${line}</span>` : ''}
@@ -1184,11 +1194,11 @@
 
     // ---------- Tabs ----------
     const drawWorking = () => document.body.classList.toggle('working', state.mode === 'search' ? !!state.searchQ : state.mode === 'basket' ? !!state.basketQ : true);
-    // Plan gotowy: na telefonie zamiast formularza jeden pasek „12 produktów, pon. 28.12, Zmień”
+    // Na telefonie zamiast formularza jeden pasek „12 produktów, pon. 28.12, Zmień”: od razu przy liczeniu, żeby plan potem nie podskoczył
     function drawListBar() {
-      const plan = state.basket?.plan || [], show = state.mode === 'basket' && plan.length > 0 && !state.editList;
+      const n = state.basket?.plan?.length || (state.planning ? splitList(listText()).length : 0), show = state.mode === 'basket' && n > 0 && !state.editList;
       document.body.classList.toggle('planned', show);
-      if (show) $('listBarText').textContent = `${plan.length} ${plural(plan.length, 'produkt', 'produkty', 'produktów')}, ${whenText(state.basket.day)}`;
+      if (show) $('listBarText').textContent = `${n} ${plural(n, 'produkt', 'produkty', 'produktów')}${state.days.length ? `, ${whenText(state.basket?.day || shopDay())}` : ''}`;
     }
     $('listBar').addEventListener('click', () => { state.editList = true; drawListBar(); $('basketInput').focus(); });
 
@@ -1284,15 +1294,26 @@
     function resetBasket() {
       basketSeq++;
       state.basket = state.basketQ = null;
+      state.planning = false;
       state.html.basket = '';
       $('basketBtn').disabled = false;
+    }
+    function putList(text) {
+      if (text !== listText()) state.savedId = null;
+      $('basketInput').value = text;
+      updateListCount();
     }
     async function runFromUrl() {
       const address = location.search;
       const shared = new URLSearchParams(location.search).get('zakupy');
       if (shared) { runShoppingList(shared); return; }
       const p = new URLSearchParams(location.search);
-      if (!state.days.length && (p.get('q') || p.get('lista'))) swap($('resultsInner'), skeleton(3));
+      if (!state.days.length && (p.get('q') || p.get('lista'))) {   // układ od razu taki, jaki będzie z wynikami
+        if (p.get('q')) { input.value = p.get('q'); state.searchQ = p.get('q').trim(); }
+        else { putList(p.get('lista')); state.planning = true; }
+        setMode(p.get('q') ? 'search' : 'basket');
+        swap($('resultsInner'), skeleton(3));
+      }
       else if (!state.days.length && !p.has('lista') && !p.has('obserwowane')) swap($('resultsInner'), startSkeleton());
       await daysReady;   // domyślny dzień zakupów zna serwer
       if (location.search !== address) return;   // klient zdążył już czegoś poszukać
@@ -1302,9 +1323,7 @@
       drawDays();
       if (p.get('lista')) {
         state.maxStores = /^[1-9]$/.test(p.get('sklepy') || '') ? Number(p.get('sklepy')) : null;
-        if (p.get('lista') !== $('basketInput').value.trim()) state.savedId = null;
-        $('basketInput').value = p.get('lista');
-        updateListCount();
+        putList(p.get('lista'));
         setMode('basket');
         if (state.basket && state.basketQ === p.get('lista').trim()) refreshStale();   // Wstecz: plan jest już policzony
         else runBasket({ push: false });
@@ -1426,6 +1445,7 @@
     const startSkeleton = () => `<div class="results-head"><div>${START_TITLE}<p>Szukamy sprawdzonych obniżek…</p></div></div>${skeleton(START_FIRST, 'start-grid')}`;
     async function loadStart() {
       if (document.body.classList.contains('shopping')) return;
+      needPopular();
       const day = shopDay(), seq = ++startSeq, before = state.best;
       if (before?.day === day) drawStart();   // od razu to, co było; nowsze dane za chwilę
       else {
@@ -1496,12 +1516,18 @@
       drawPopular();
       if (state.mode === 'search' && state.search && !state.search.data.deals?.length) drawSearch();   // te same przyciski są przy pustym wyniku
     }
-    // Stan gazetek i popularne produkty zależą od dnia: wczytujemy je raz na dzień
+    // Stan gazetek zależy od dnia: wczytujemy go raz na dzień
     let infoDay = null;
     function loadDayInfo() {
       if (infoDay === shopDay()) return;
       infoDay = shopDay();
       loadStats();
+    }
+    // Popularne widać tylko na stronie startowej i przy pustym wyniku: przy planie nie zajmują serwera
+    let popularDay = null;
+    function needPopular() {
+      if (popularDay === shopDay()) return;
+      popularDay = shopDay();
       loadPopular();
     }
     function drawPopular() {
@@ -1634,6 +1660,7 @@
         return;
       }
       if (!all.length) {
+        needPopular();
         const elsewhere = data.my_stores_only && data.other_stores_count;
         setResults('search', `
           <div class="card empty">
@@ -1815,6 +1842,9 @@
       state.basket = null;   // starego planu nie wolno już przerysować ani wysłać na telefon
       state.basketQ = q;
       state.basketKey = planKey();
+      state.planning = true;
+      state.editList = false;
+      drawListBar();
       drawWorking();
       if (soft && state.mode === 'basket' && state.html.basket) $('resultsInner').classList.add('busy');
       else setResults('basket', skeleton(3), { loading: true });
@@ -1823,7 +1853,7 @@
         const data = await serverJson('/api/basket', withJson('POST', { query: q, exclude_app: state.basketNoApp, day: askDay(), ...(state.maxStores ? { max_stores: state.maxStores } : {}) }), 60);
         if (seq !== basketSeq) return;
         state.basket = data;
-        state.editList = false;
+        state.planning = false;
         drawListBar();
         drawBasket();
         const c = planCounts(data);
@@ -1832,6 +1862,7 @@
         if (scroll) showResults();
       } catch (err) {
         if (seq !== basketSeq) return;
+        state.planning = false;
         drawListBar();
         showError('basket', err.message);
       } finally {
@@ -2276,7 +2307,7 @@
         $('settingsDialog').close();
         state.allStores = false;
         state.rev++;   // wyniki w drugiej zakładce też są już nieaktualne
-        loadPopular();
+        popularDay = null;
         loadStats();
         if (state.mode === 'search' && state.search) runSearch({ push: false });
         else if (state.mode === 'basket' && state.basket) runBasket({ push: false, soft: true });
