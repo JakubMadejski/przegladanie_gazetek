@@ -53,7 +53,7 @@ def regular_version(deal: ProductDeal, label: str = "cena regularna") -> Optiona
     return deal.model_copy(update={
         "promo_price": regular,
         "unit_price": round(deal.unit_price * regular / deal.promo_price, 2) if deal.unit_price else None,
-        "regular_price": None, "discount_percent": None, "valid_from": None, "valid_to": None, "history_note": None,
+        "regular_price": None, "low_30": None, "discount_percent": None, "valid_from": None, "valid_to": None, "history_note": None,
         "conditions": ", ".join(c for c in (label, deposit) if c),
         "is_promo": False, "without_app": True})
 

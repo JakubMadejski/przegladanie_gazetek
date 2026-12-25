@@ -66,6 +66,7 @@ MARKED = {
     "pasztet": r"roslin|wegan|sojow",
     # warzywa i owoce
     "pomidor": r"koktajl|truskawkow|cherry|daktylow",
+    "ziemniak": r"\w*gotowan|smazon|pieczon|cwiart",
     "cebul": r"czerwon|prazon|dymk|szalot",
     "kapust": r"pekinsk|wlosk|czerwon|brukselk",
     "papryk(?!arz)": r"konserw|marynow|jalapen|chili",

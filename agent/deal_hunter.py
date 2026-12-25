@@ -47,7 +47,8 @@ EXTRA_TRIP_MIN_SAVING = DEFAULT_TRIP_VALUE
 MORE_STORES_MIN_SAVING = 1.0
 # Jeden sklep: liczy się przede wszystkim, ile pozycji ma w gazetce. Sklep z jedną pozycją mniej wygrywa dopiero,
 # gdy całe zakupy wychodzą w nim taniej o więcej niż tyle (zł)
-GAP_COST = 5.0
+GAP_COST = 10.0
+PAIR_GAP_COST = 3.0      # to samo przy dwóch sklepach: tu ważniejsza jest już cena
 # Typowa obniżka w gazetkach (mediana ofert z podaną ceną regularną) — gdy tej ceny nie ma, a trzeba wybrać sklep
 TYPICAL_DISCOUNT = 0.2
 # Aplikację sklepu polecamy dopiero, gdy obniżyłaby cały plan o tyle (zł) — dla groszy nie warto jej zakładać
@@ -127,7 +128,7 @@ def min_quantity(deal: ProductDeal) -> int:
 LIMIT_RE = re.compile(r"\blimit (\d+(?:[.,]\d+)?)", re.I)
 # Cena odniesienia przy "3 szt. taniej" to nie zawsze cena jednej sztuki: czasem najniższa cena z 30 dni
 _LOWEST_PRICE_RE = re.compile(r"najni.{0,3}sz", re.I)
-_SINGLE_PRICE_RE = re.compile(r"(?:zakupie|za) .{0,3}[1i] ?(?:szt|opak)|regularn|poza (?:zestaw|promoc)|przed obni", re.I)
+_SINGLE_PRICE_RE = re.compile(r"(?:zakupie|za) .{0,3}[1i] ?(?:szt|opak)|regularn|poza (?:zestaw|promoc)|cena przed obni", re.I)
 
 
 def purchase_limit(deal: ProductDeal) -> Optional[float]:
@@ -168,6 +169,9 @@ def deal_size(deal: ProductDeal) -> Tuple[str, Optional[float]]:
     if deal.unit in ("kg", "l") and deal.unit_price and deal.unit_price > 0:
         return deal.unit, deal.promo_price / deal.unit_price
     unit, qty = extract_unit_and_quantity(deal.name)
+    label = getattr(deal, "size_label", None)      # wielkość bywa tylko w opisie: "MASŁO EKSTRA; 200 g"
+    if unit == "szt." and label and not deal.pack_count:
+        unit, qty = extract_unit_and_quantity(label)
     if unit == "szt.":
         if deal.pack_count:
             qty = float(deal.pack_count)
@@ -308,6 +312,16 @@ def pack_size(item: BasketItemRequest) -> Optional[Tuple[str, float]]:
     else:
         return None
     return ("kg" if unit in ("g", "kg") else "l"), value / 1000 if unit in ("g", "ml") else value
+
+
+def right_size(item: BasketItemRequest, deals: List[ProductDeal]) -> Tuple[List[ProductDeal], List[ProductDeal]]:
+    """(oferty w opakowaniu, o które prosi klient, reszta); gdy takiego nie ma — wszystkie, bo mniejsza butelka to też wódka."""
+    wanted = pack_size(item)
+    if not wanted:
+        return deals, []
+    unit, value = wanted
+    right = {id(d) for d in deals if deal_size(d)[0] == unit and abs((deal_size(d)[1] or 0) - value) <= 0.05 * value}
+    return ([d for d in deals if id(d) in right], [d for d in deals if id(d) not in right]) if right else (deals, [])
 
 
 def wants_pieces(item: BasketItemRequest) -> bool:
@@ -581,12 +595,8 @@ class DealHunterAgent:
         else:
             related = []
         # "wódka 0,7 l", "2x cola 2 l": klient podał wielkość butelki — inne tylko, gdy takiej nie ma
-        size = pack_size(item)
-        if size:
-            right = [d for d in deals if deal_size(d)[0] == size[0] and abs((deal_size(d)[1] or 0) - size[1]) <= 0.05 * size[1]]
-            if right:
-                related += [d for d in deals if d not in right]
-                deals = right
+        deals, other_size = right_size(item, deals)
+        related += other_size
         # '2 l mleka' to nie produkt na wagę ('Mleko zagęszczone 411 g') i odwrotnie
         if item.unit in WEIGHT_UNITS:
             other = "l" if item.unit in ("g", "kg") else "kg"
@@ -1091,7 +1101,7 @@ class DealHunterAgent:
         step = min(trip_value, MORE_STORES_MIN_SAVING)
         best = layout(trip_value)                       # najlepszy plan przy progu klienta
         size = len(shops(best))
-        found = {"one": layout(trip_value, 1, GAP_COST), "two": layout(step, 2),
+        found = {"one": layout(trip_value, 1, GAP_COST), "two": layout(step, 2, PAIR_GAP_COST),
                  "cheapest": layout(step, max_stores) if max_stores and max_stores > 2 else best if size > 2 else layout(step)}
         keep = None
         if not max_stores and (regular or not size):    # sklepy odwiedzane i tak są w planie zawsze, także bez promocji
@@ -1101,6 +1111,8 @@ class DealHunterAgent:
         # Bez powtórek: więcej sklepów to osobna możliwość tylko wtedy, gdy naprawdę coś oszczędza
         layouts: Dict[str, Layout] = {}
         for key, plan in found.items():
+            if key == "cheapest" and len(shops(plan)) == 2 and "two" not in layouts:
+                key = "two"
             previous = [p for k, p in layouts.items() if k != "none"]
             if key == keep or not previous or len(shops(plan)) > len(shops(previous[-1])) and price(previous[-1]) - price(plan) >= max(1, _grosze(step)):
                 layouts[key] = plan

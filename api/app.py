@@ -14,8 +14,8 @@ from api.validation import (BASKET_ITEMS_MAX, BASKET_MAX, ITEM_MAX, LIST_CHANGES
 from db.database import Database
 from extractor.taxonomy import classify, kind_label
 from extractor.variants import read_query, with_preference
-from models import DEFAULT_TRIP_VALUE, CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
-from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores
+from models import DEFAULT_TRIP_VALUE, BasketItemRequest, CustomerBasketComparison, ProductDeal, StoreName, STORE_METADATA, UserSettings, WatchStatus, store_locative
+from agent.deal_hunter import DealHunterAgent, available_on, day_label, open_stores, right_size, without_size
 from agent import apps, day_info
 from agent.shop_days import closed_reason
 
@@ -177,7 +177,8 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
     mine = set(agent.my_stores(settings)) if settings.my_stores and not target_store else None
     if mine == set(agent.my_stores(UserSettings())):
         mine = None   # żaden z "moich" sklepów nie ma gazetki — szukamy wszędzie
-    wanted = read_query(q)   # wariant ("2%", "bez laktozy") sprawdza agent.same_kind, nie baza
+    asked = BasketItemRequest(query=q)
+    wanted = read_query(without_size(asked))   # wielkość ("0,7l") sprawdza right_size, a wariant ("2%", "bez laktozy") sprawdza agent.same_kind, nie baza
     deals, corrected_query = db.search_deals_with_info(wanted.base, store=target_store, limit=120)
     deals = [d for d in deals if available_on(d, day) and d.store in open_now]
     other_stores_count = 0
@@ -194,9 +195,11 @@ def search_deals(q: str = Query(..., min_length=2, max_length=QUERY_MAX), store:
             open_now &= mine
     deals = deals[:60]
     corrected_query = corrected_query and wanted.restore(corrected_query)
-    term = corrected_query or q
+    term = corrected_query or wanted.restore(None)
     # Najpierw produkty tego rodzaju, o który chodzi ('parówki' → wędliny); reszta osobno
     deals, others = agent.same_kind(term, deals)
+    deals, other_size = right_size(asked, deals)
+    others = other_size + others
     kind = classify(term)
     groups = agent.matching_group_offers(term, day, store=target_store)
     groups, app_groups = apps.split([g for g in groups if g.store in open_now], blocked)
