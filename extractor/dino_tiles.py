@@ -37,6 +37,7 @@ class Tile:
     lines: List[OcrLine]
     name: str = ""
     tiers: Dict[int, float] = field(default_factory=dict)    # {1: 2.49, 6: 1.24}
+    lowest: Optional[float] = None                           # "Najniższa cena z 30 dni"
     before: Optional[float] = None                           # "Cena przed obniżką" (nie: najniższa z 30 dni)
     price_line: Optional[OcrLine] = None                     # duża cena kafelka
     badge_count: Optional[int] = None                        # "PRZY ZAKUPIE 3 SZTUK" / "3+3 GRATIS" → 6
@@ -97,6 +98,15 @@ def _price(m: re.Match, tail: str = "", size: Optional[float] = None) -> Optiona
     return round(best, 2) if abs(best - exact) <= max(close, 0.012 * exact) else value
 
 
+def _near_lowest(value: float, lowest: Optional[float]) -> float:
+    """Cena jednej sztuki ponad dwa razy wyższa niż najniższa z 30 dni to zwykle źle odczytana pierwsza cyfra
+    ("6,55" i "2,79" to 3,55). Poprawiamy tylko, gdy pasuje dokładnie jedna cyfra."""
+    if not lowest or value <= 2 * lowest:
+        return value
+    fits = {v for v in _one_digit_off(value) if lowest <= v <= 1.5 * lowest and round(v * 100) % 100 == round(value * 100) % 100}
+    return fits.pop() if len(fits) == 1 else value
+
+
 def _parse(tile: Tile) -> bool:
     """Czyta ceny z kolumny; False, gdy to nie opis produktu."""
     names = []
@@ -115,8 +125,12 @@ def _parse(tile: Tile) -> bool:
             tile.packs = tile.packs or m.group("unit").startswith("opak")
     for m in _BEFORE_RE.finditer(text):
         if re.search(r"\bdni\s*$", text[:m.start()]):
+            tile.lowest = tile.lowest or _price(m)
             continue                       # "Najniższa cena z 30 dni przed obniżką"
         tile.before = tile.before or _price(m)
+    if tile.tiers.get(1):
+        tile.tiers[1] = _near_lowest(tile.tiers[1], tile.lowest)
+    tile.before = tile.before and _near_lowest(tile.before, tile.lowest)
     return bool(names) and (bool(tile.tiers) or bool(tile.before) or "cena" in text)
 
 
