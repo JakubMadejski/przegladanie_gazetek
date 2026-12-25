@@ -211,6 +211,19 @@ def pack_size(name: str, unit_info: str, raw_text: str, promo: float) -> Tuple[s
     return unit, qty, count
 
 
+def _fits_label(label: str, unit: str, qty: float) -> bool:
+    """Czy "150-175 g" zgadza się z wielkością, z której liczymy cenę za kg."""
+    if "+" in label:
+        return abs(sum(extract_unit_and_quantity(part)[1] for part in label.split("+")) / qty - 1) < 0.05
+    for part in label.split("-"):
+        last = label.rsplit(" ", 1)[-1]
+        u, q = extract_unit_and_quantity(part if part.strip()[-1:].isalpha() else f"{part} {last}")
+        if u == unit and abs(q / qty - 1) < 0.05:
+            return True
+    u, q = extract_unit_and_quantity(label)
+    return u == unit and abs(q / qty - 1) < 0.05
+
+
 class DealParser:
     """Parsuje surowe opisy produktów z gazetek do obiektów ProductDeal."""
 
@@ -265,6 +278,8 @@ class DealParser:
         # Towar na wagę nie ma opakowania; przy nazwie z Dino gramaturę podaje także opis w gazetce
         label = None if per_kg is not None else size_label(name, raw_data.get("size_text") or raw_text,
                                                            raw_data.get("unit_info") or "", count, counted=classify(name) == "jaja")
+        if label and unit in ("kg", "l") and not _fits_label(label, unit, qty):
+            label = size_label("", "", f"{qty:g} {unit}")      # w opisie stoi też gramatura sąsiada
         # "Pomidory malinowe na wagę 1,70 zł/100 g" -> cena za 100 g nie jest częścią nazwy
         name = PER_100G_IN_NAME_RE.sub("", name).strip(" ,") or name
 

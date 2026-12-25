@@ -10,8 +10,8 @@ from dataclasses import replace
 from datetime import date
 from typing import Dict, List, Optional
 
-from extractor.dino_tiles import (add_size, find_tiles, match_tile, name_score, price_confirmed, printed_price, same_product, tile_box,
-                                  tile_dates, tile_terms)
+from extractor.dino_tiles import (add_size, find_tiles, lowest_price, match_tile, name_score, price_confirmed, printed_price,
+                                  same_product, tile_box, tile_dates, tile_terms)
 from extractor.leaflet_parser import extract_offers
 from extractor.ocr import OcrPage, OcrUnavailable, ocr_image, ocr_region
 from extractor.price_reread import reread_price
@@ -194,7 +194,7 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
             offer["box"] = tile_box(tile, ocr)
             offer["raw_text"] += f"; w gazetce: {tile.name}"
             offer.update(tile_dates(tile, leaflet))
-            offer["low_30"] = tile.lowest
+            offer["low_30"] = lowest_price(tile, price, lambda line: _read_again(ocr, line))
             offer["size_text"] = tile.name
             confirmed = not disputed and price_confirmed(tile, price, count)
         if count:
@@ -244,6 +244,16 @@ def _reread(ocr: OcrPage, tile) -> Optional[float]:
     if not tile.price_line or ocr.path is None:
         return None
     return reread_price(ocr.path, tile.price_line, None, ocr_region).value
+
+
+def _read_again(ocr: OcrPage, line) -> str:
+    if ocr.path is None:
+        return ""
+    try:
+        box = (max(0, line.x - line.h // 2), max(0, line.y - line.h // 3), line.x2 + line.h // 2, line.y2 + line.h // 3)
+        return " ".join(l.text for l in sorted(ocr_region(ocr.path, box, 3), key=lambda l: l.x))
+    except Exception:                    # to tylko sprawdzenie; bez niego zostaje pierwszy odczyt
+        return ""
 
 
 def _nearby_offer(offers: List[dict], name: str, price: float, point) -> Optional[dict]:

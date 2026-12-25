@@ -894,6 +894,9 @@ def _best_reading(p: Product, t: PriceToken, repair: bool = False) -> Tuple[int,
 _LITRE_RE = re.compile(r"(?:^|(?<=rodzaje, )|(?<=\*, ))1\s?[1|I!](?=\s*$|\s?[-;]\s?(?:\d{1,3}[.,]\d{2}\s?z|r[oóö]))")
 
 
+_DOUBLED_LITRE_RE = re.compile(r"(?<![\d,.])11 l(?=\s?;)")               # "11 l; pomidorowo-warzywny" to 1 l soku
+
+
 def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optional[date] = None,
                    not_before: Optional[date] = None, search: bool = True) -> List[Dict]:
     """Zwraca surowe oferty w formacie DealParser (name, promo_price, regular_price, conditions...).
@@ -903,7 +906,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     search: szukać na obrazie strony cen, których nie ma w OCR.
     """
     for l in page.lines:
-        l.text = _LITRE_RE.sub("1 l", l.text.translate(HOMOGLYPHS))
+        l.text = _DOUBLED_LITRE_RE.sub("1 l", _LITRE_RE.sub("1 l", l.text.translate(HOMOGLYPHS)))
     text_heights = [l.h for l in page.lines if len(l.text) > 3]
     if not text_heights:
         return []
@@ -1208,7 +1211,11 @@ def _regular_for(p: Product, t: PriceToken, page: OcrPage) -> Optional[float]:
         _regular_from_badge(t) if price == t.value else None)
 
 
-def _low_30(p: Product, t: PriceToken, regular: Optional[float]) -> Optional[float]:
+# Aldi: gwiazdka przy przekreślonej cenie i na dole strony "*Najniższa cena sprzed pierwszej obniżki"
+_LOWEST_FOOTNOTE_RE = re.compile(r"\W*\*\W*najni\w+\s*cen")
+
+
+def _low_30(p: Product, t: PriceToken, regular: Optional[float], page: OcrPage, store: str) -> Optional[float]:
     """Wydrukowana "najniższa cena z 30 dni" w tej samej jednostce co cena oferty; None, gdy jej nie ma albo jest nieczytelna."""
     f, price = p.facts, t.value
     # POLOmarket: "-27% OD 10,99 ZŁ - NAJNIŻSZEJ CENY Z OSTATNICH 30 DNI" na metce
@@ -1217,7 +1224,8 @@ def _low_30(p: Product, t: PriceToken, regular: Optional[float]) -> Optional[flo
         low = tag
     else:
         low = f.lowest or p.lowest_price or f.lowest_unit
-    if not low and t.struck and any(re.match(r"\W*najni\w+\s*cen", _norm(l.text)) for l in p.block.lines):
+    notes = page.lines if store == "Aldi" else p.block.lines
+    if not low and t.struck and any(_LOWEST_FOOTNOTE_RE.match(_norm(l.text)) for l in notes):
         low = t.struck                   # Lidl, Aldi: "* najniższa cena z 30 dni przed obniżką" i przekreślone 6,99*
     if low and (f.by_weight or p.size == ("kg", 1.0)):
         # Opis podaje ją za kg, a duża cena jest za 100 g
@@ -1288,7 +1296,7 @@ def _offers_for(p: Product, base: Dict, page: OcrPage, store: str) -> List[Dict]
         # "/ 1 kg" przy cenie: towar na wagę, nie kilogramowa paczka (POLOmarket, Stokrotka, Biedronka)
         loose = p.size in (None, ("kg", 1.0)) and any(re.fullmatch(r"/\s?(?:1\s?)?kg\.?", fold(l.text).strip()) for l in t.tags)
         by_kg = {"unit_price": price, "per_100g": True} if loose else {}
-        return {**base, **by_kg, "low_30": _low_30(p, t, regular), "unconfirmed": _unconfirmed(p, t), "promo_price": price, "regular_price": regular, "conditions": ", ".join(conds) or None}
+        return {**base, **by_kg, "low_30": _low_30(p, t, regular, page, store), "unconfirmed": _unconfirmed(p, t), "promo_price": price, "regular_price": regular, "conditions": ", ".join(conds) or None}
 
     if len(p.prices) > 1:
         plain = [c for c in conditions(main) if c != app_cond]

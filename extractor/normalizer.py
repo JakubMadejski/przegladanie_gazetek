@@ -60,7 +60,7 @@ UNIT_PRICE_FRAGMENT_RE = re.compile(r"\)?\d*[,.]?\d+\s*z[łl1]\s*/\s*(?:\d+\s*)?
 
 
 # "6 x 500 ml", "4x100g", "4 szt. x 85 g", "3*50 g"
-MULTIPACK_RE = re.compile(r"(?<![\d,.])(\d{1,3})\s*(?:szt\.?|torebek|saszetek)?\s*(?:[x×]\s*|\*(?=\d))(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b", re.I)
+MULTIPACK_RE = re.compile(r"(?<![\d,.])(\d{1,3})\s*(?:szt\.?|t\.|tor\w*|sasz\w*)?\s*(?:[x×]\s*|\*(?=\d))(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b", re.I)
 # "4-pak 500 ml", "4-pak PIWO … 500 ml" — przy napojach podana jest pojemność jednej puszki
 N_PACK_RE = re.compile(r"(?<!\d)(\d{1,2})\s*-?\s*pak\b", re.I)
 # "A8x150l" (rolki x listki), "worki 35l", "11-17kg" (waga dziecka) — to nie litry i kilogramy

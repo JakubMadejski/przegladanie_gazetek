@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from difflib import SequenceMatcher
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .normalizer import extract_unit_and_quantity, strip_accents
 from .ocr import OcrLine, OcrPage
@@ -425,6 +425,21 @@ def price_confirmed(tile: Tile, price: float, count: Optional[int]) -> bool:
         return False
     more = (tile.badge_count or 1) > 1 or any(n > 1 for n in tile.tiers) or "za szt" in _norm(" ".join(l.text for l in tile.lines))
     return bool(count) or not more or _code(tile.tiers.get(1, 0)) == _code(price)
+
+
+def lowest_price(tile: Tile, price: float, read: Callable[[OcrLine], str]) -> Optional[float]:
+    """Najniższa cena z 30 dni, przeczytana drugi raz z powiększenia (read): w zielonej ramce OCR myli 5 z 6 i 3 z 5.
+    None, gdy odczyty są różne i nie wiadomo, który jest dobry, albo wychodzi więcej niż cena przed obniżką."""
+    top = tile.tiers.get(1) or tile.before
+    top = top if top and top > price else None          # "2,99" przed obniżką do 7,99 zł to źle przeczytane 12,99
+    options = {tile.lowest} if tile.lowest else set()
+    line = next((l for l in reversed(tile.lines) if _BEFORE_RE.search(_norm(l.text)) or re.search(r"obni\w{0,3}\W+\S*\d", _norm(l.text))), None)
+    if tile.lowest and line:
+        m = _BEFORE_RE.search(_norm(read(line)))
+        again = _price(m) if m else None
+        options |= {again} if again else set()
+    fits = [v for v in options if (not top or v <= top + 0.005) and price / 3 <= v <= 4 * price]
+    return fits[0] if len(fits) == 1 else None
 
 
 def same_product(name: str, tile: Tile) -> bool:
