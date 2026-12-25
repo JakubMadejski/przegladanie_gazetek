@@ -209,6 +209,12 @@ class TestHonestNumbers(PlanCase):
         self.assertEqual((res.trips, res.plan[0].status, res.savings_vs_regular), ([], "none", 0))
         self.assertEqual(res.plan[0].status_note, "W Lidlu odczytaliśmy 1,99 zł, ale gazetka tego nie potwierdza. Sprawdź przy półce.")
 
+    def test_sweets_mean_a_pack_not_a_kilogram(self):
+        loose = [self.flagged(st, "Cukierki czekoladowe Śnieżka kg", 19.65).model_copy(update={"sold_by_weight": True, "unit": "kg", "unit_price": 19.65})
+                 for st in (D, N)]
+        res = self.one(loose + [self.deal(P, "Cukierki Choco Pszczółka 100 g", 3.49)], "cukierki")
+        self.assertEqual((res.plan[0].choice.store, res.plan[0].choice.calculated_price), (P, 3.49))
+
     def test_single_price_of_a_multi_buy_competes_with_big_packs(self):
         """Jeden "twaróg" to kostka 340 g po cenie jednej sztuki, a nie kilogram, który akurat jest w promocji bez warunku."""
         cube = self.flagged(S, "Twaróg półtłusty Krasnystaw 340 g", 5.49, regular=6.19, conditions="przy zakupie 2 szt.")

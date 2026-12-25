@@ -669,7 +669,9 @@ class DealHunterAgent:
         best, best_score = None, None
         for c in candidates:
             comparable = [d for d in candidates if are_comparable(c, d)]
-            score = (any(usable(d) for d in comparable), len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
+            # "Cukierki" to paczka, a nie kilogram luzem (mięso, sery i warzywa na wagę są zwykłym zakupem)
+            loose_sweets = c.sold_by_weight and classify(c.name) == "slodycze"
+            score = (any(usable(d) for d in comparable), not loose_sweets, len({d.store for d in comparable}), len(comparable), -price_per_unit(c))
             if best_score is None or score > best_score:
                 best, best_score = c, score
         return best
