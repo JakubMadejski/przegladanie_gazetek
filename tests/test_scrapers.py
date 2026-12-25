@@ -311,20 +311,21 @@ class TestSyncResult(unittest.TestCase):
         self.assertIn(f"{TOMORROW:%d.%m}", res["notes"][1])
 
     def test_cli_shows_incomplete_store(self):
-        import cli.main as cli
+        import cli.sync_cmd as cli
         results = {STORE: {"leaflets": 1, "deals": 2, "warnings": ["nie pobrano stron 34 z 47"], "notes": [],
                            "skipped": {"home-od-5-12": "przemysłówka", "home-od-12-12": "przemysłówka"}}}
 
         class FakeManager:
-            db = self.db
+            def __init__(self, db):
+                pass
             scrapers = {STORE: None}
 
-            def sync_all(self, stores, on_result):
+            def sync_all(self, stores, on_result, patient):
                 for store, res in results.items():
                     on_result(store, res)
                 return {s.value: r for s, r in results.items()}
         with mock.patch.object(cli, "ScraperManager", FakeManager), cli.console.capture() as out:
-            cli.handle_sync()
+            cli.handle_sync([], self.db)
         text = out.get()
         self.assertIn("możliwe braki: nie pobrano stron 34 z 47", text)
         self.assertIn("pominięte — przemysłówka: home-od-5-12, home-od-12-12", text)

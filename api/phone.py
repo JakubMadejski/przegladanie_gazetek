@@ -33,12 +33,12 @@ def phone_base_url(request_host: str, request_port: Optional[int], bound_host: O
     if bound_host and bound_host not in THIS_COMPUTER:
         return f"http://{bound_host}:{port}"   # serwer słucha na jednym, konkretnym adresie
     ip = lan_ip()
-    if not ip or (not bound_host and not _listens(ip, port)):
+    if not ip or (not bound_host and not listens(ip, port)):
         return None
     return f"http://{ip}:{port}"
 
 
-def _listens(ip: str, port: int) -> bool:
+def listens(ip: str, port: int) -> bool:
     try:
         with socket.create_connection((ip, port), timeout=0.5):
             return True

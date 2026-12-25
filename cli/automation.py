@@ -1,7 +1,8 @@
 """Codzienne pobieranie gazetek w tle (launchd na macOS) i powiadomienia o obserwowanych produktach.
 
-Wszystko darmowe i lokalne: launchd uruchamia `python -m cli.main sync --powiadom` o wybranej godzinie
-(a jeśli Mac spał — zaraz po wybudzeniu), powiadomienie pokazuje `osascript`.
+Wszystko darmowe i lokalne: launchd uruchamia `python -m cli.main sync --powiadom --jesli-trzeba` o wybranej godzinie.
+Gdy Mac wtedy spał, launchd robi to po wybudzeniu; gdy był wyłączony — nie robi nic, dlatego sprawdzamy też po
+zalogowaniu (RunAtLoad) i jeszcze dwa razy w ciągu dnia. Gdy dzisiejsze gazetki już są, takie sprawdzenie nic nie pobiera.
 """
 import os
 import plistlib
@@ -21,12 +22,18 @@ def plist_path() -> Path:
     return Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
 
+RETRY_HOURS = (4, 8)   # tyle godzin po pierwszej próbie zaglądamy jeszcze raz
+
+
 def build_plist(hour: int, minute: int, python: Optional[str] = None) -> dict:
     return {
         "Label": LABEL,
-        "ProgramArguments": [python or sys.executable, "-m", "cli.main", "sync", "--powiadom"],
+        # caffeinate: Mac nie zaśnie w połowie pobierania
+        "ProgramArguments": ["/usr/bin/caffeinate", "-i", python or sys.executable, "-m", "cli.main", "sync", "--powiadom",
+                             "--jesli-trzeba"],
         "WorkingDirectory": str(PROJECT_DIR),
-        "StartCalendarInterval": {"Hour": hour, "Minute": minute},
+        "StartCalendarInterval": [{"Hour": h, "Minute": minute} for h in (hour, *(hour + r for r in RETRY_HOURS)) if h < 24],
+        "RunAtLoad": True,
         "StandardOutPath": str(LOG_PATH),
         "StandardErrorPath": str(LOG_PATH),
         "EnvironmentVariables": {"PYTHONUNBUFFERED": "1", "NO_COLOR": "1"},
@@ -69,9 +76,11 @@ def status() -> Optional[dict]:
         return None
     with open(path, "rb") as f:
         data = plistlib.load(f)
-    when = data.get("StartCalendarInterval", {})
+    when = data.get("StartCalendarInterval") or {}
+    when = when[0] if isinstance(when, list) else when
     loaded = _launchctl("print", f"gui/{os.getuid()}/{LABEL}").returncode == 0
-    return {"hour": when.get("Hour"), "minute": when.get("Minute"), "loaded": loaded, "log": str(LOG_PATH)}
+    return {"hour": when.get("Hour"), "minute": when.get("Minute"), "loaded": loaded, "log": str(LOG_PATH),
+            "outdated": "--jesli-trzeba" not in data.get("ProgramArguments", [])}
 
 
 def trim_log(max_bytes: int = 1_000_000, keep_bytes: int = 200_000) -> None:

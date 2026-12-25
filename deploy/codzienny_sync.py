@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+RETRY_HOURS = (3, 5)
 
 
 def parse_time(text: str) -> tuple:
@@ -29,9 +30,15 @@ def next_run(now: datetime, hour: int, minute: int) -> datetime:
 
 
 def sync() -> None:
-    code = subprocess.run([sys.executable, "-m", "cli.main", "sync"], cwd=PROJECT_DIR).returncode
-    if code:
-        print(f"Pobieranie gazetek zakończone błędem (kod {code}); następna próba jutro.", flush=True)
+    """Pobiera gazetki; gdy któregoś sklepu się nie udało, próbuje jeszcze za RETRY_HOURS godzin (tylko brakujące)."""
+    for wait in (0, *RETRY_HOURS):
+        if wait:
+            print(f"Nie wszystko się pobrało; następna próba za {wait} godz.", flush=True)
+            time.sleep(wait * 3600)
+        code = subprocess.run([sys.executable, "-m", "cli.main", "sync", "--jesli-trzeba"], cwd=PROJECT_DIR).returncode
+        if not code:
+            return
+    print("Nadal czegoś brakuje; następna próba jutro.", flush=True)
 
 
 def database_empty() -> bool:

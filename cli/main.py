@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+from difflib import get_close_matches
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
@@ -9,8 +10,9 @@ from rich.text import Text
 from rich.prompt import Prompt
 from agent import apps
 from agent.deal_hunter import DealHunterAgent
-from db.database import Database
-from scrapers.manager import ScraperManager
+from db.backup import repair_if_damaged
+from db.database import DEFAULT_DB_PATH, Database
+from db.problems import SyncBusy, problem_text
 from models import STORE_METADATA, StoreName
 from extractor.normalizer import strip_accents
 
@@ -28,7 +30,7 @@ def _default_day(agent: DealHunterAgent):
     day, reason = agent.default_day()
     if reason is None:
         return None
-    console.print(f"[yellow]📅 {reason} — pokazuję {day_label(day)}[/yellow] [dim](search, basket i lista: --dzien dziś)[/dim]")
+    console.print(f"[yellow]📅 {reason} — pokazuję {day_label(day)}[/yellow] [dim](dzisiaj mimo to: --dzien dziś)[/dim]")
     return day
 
 
@@ -254,7 +256,6 @@ def handle_settings(args, db: Database):
 
 def handle_preferences(args, db: Database):
     """Twoje warianty: "gdy piszę mleko, chodzi mi o 3,2% bez laktozy"."""
-    from rich.markup import escape
     from extractor.variants import find_preference, with_preference
     settings = db.get_settings()
     if len(args) == 1:
@@ -284,7 +285,6 @@ def handle_preferences(args, db: Database):
 
 def handle_lists(args, agent: DealHunterAgent):
     """Zapisane listy zakupów: pokaż, zapisz, usuń albo policz plan dla listy."""
-    from rich.markup import escape
     usage = ('Użycie:\n'
              '  python -m cli.main lista                                      pokaż zapisane listy\n'
              '  python -m cli.main lista "Co tydzień" --dzien jutro           plan zakupów dla listy\n'
@@ -345,20 +345,31 @@ def handle_lists(args, agent: DealHunterAgent):
         handle_basket(found["text"], agent, exclude_app=exclude_app, day=day)
 
 
-def handle_server(args):
+def handle_server(args) -> int:
     """Strona w przeglądarce, widoczna też z telefonu w tej samej sieci Wi-Fi."""
     import uvicorn
-    from api.phone import lan_ip
-    port = int(args[0]) if args and args[0].isdigit() else 8000
+    from api.phone import lan_ip, listens
+    unknown = [a for a in args if a != "--lokalnie" and not a.isdecimal()]
+    port = next((int(a) for a in args if a.isdecimal()), 8000)
+    if unknown or not 1024 <= port <= 65535:
+        console.print("[red]Użycie: python -m cli.main serwer [port, np. 8000] [--lokalnie][/red]".replace("[port", "\\[port")
+                      .replace("[--lokalnie]", "\\[--lokalnie]"))
+        return 2
+    if listens("127.0.0.1", port):
+        console.print(f"[yellow]Port {port} jest już zajęty.[/yellow] Pewnie strona już działa: http://localhost:{port}\n"
+                      f"Jeśli to inny program, wybierz inny port: python -m cli.main serwer {port + 1 if port < 65535 else 8000}")
+        return 1
     local_only = "--lokalnie" in args
     host = "127.0.0.1" if local_only else "0.0.0.0"
     os.environ["GAZETKI_BIND"] = host   # dla kodu QR na telefon: z samego połączenia tego nie widać
-    console.print(f"[bold green]GazetkoAgent:[/bold green] http://localhost:{port}")
+    console.print(f"[bold green]GazetkoAgent:[/bold green] http://localhost:{port}  [dim](koniec: Ctrl+C)[/dim]")
     ip = None if local_only else lan_ip()
     if ip:
         console.print(f"[bold]Na telefonie[/bold] (ta sama sieć Wi-Fi): http://{ip}:{port}")
-        console.print("[dim]Strona jest dostępna dla urządzeń w Twojej sieci domowej. Tylko ten komputer: --lokalnie[/dim]")
-    uvicorn.run("api.app:app", host=host, port=port, log_level="warning")
+        console.print("[dim]Stronę widzą urządzenia w tej samej sieci. W obcej sieci (kawiarnia, hotel) uruchom z --lokalnie "
+                      "albo ustaw hasło (README, „Bezpieczeństwo”).[/dim]")
+    uvicorn.run("api.app:app", host=host, port=port, log_level="warning", server_header=False)
+    return 0
 
 
 def handle_history(query: str, db: Database):
@@ -367,7 +378,7 @@ def handle_history(query: str, db: Database):
     if not rows:
         console.print(f"[yellow]Brak historii cen dla „{query}”.[/yellow] Historia rośnie z każdym pobraniem gazetek (sync).")
         return
-    table = Table(title=f"📈 Historia cen: {query}", show_header=True, header_style="bold magenta")
+    table = Table(title=f"📈 Historia cen: {escape(query)}", show_header=True, header_style="bold magenta")
     table.add_column("Sklep", style="yellow")
     table.add_column("Produkt")
     table.add_column("Cena", justify="right", style="bold green")
@@ -377,64 +388,6 @@ def handle_history(query: str, db: Database):
         when = "–".join(x[8:10] + "." + x[5:7] for x in (r["valid_from"], r["valid_to"] or "") if x)
         table.add_row(r["store"], r["name"], f"{r['promo_price']:.2f} zł", when, r["conditions"] or "")
     console.print(table)
-
-
-def handle_sync(store_names=None, notify_watch: bool = False):
-    from datetime import datetime
-    if notify_watch:
-        from cli.automation import trim_log
-        trim_log()
-    console.print(f"[bold yellow]🔄 Pobieram aktualne gazetki (strony + OCR, może potrwać kilka minut)...[/bold yellow] [dim]{datetime.now():%Y-%m-%d %H:%M}[/dim]")
-    sm = ScraperManager()
-    stores = None
-    if store_names:
-        by_name = {strip_accents(s.value): s for s in sm.scrapers}
-        stores = [by_name[strip_accents(n)] for n in store_names if strip_accents(n) in by_name]
-        if not stores:
-            console.print(f"[red]Nieznany sklep. Dostępne: {', '.join(s.value for s in sm.scrapers)}[/red]")
-            return
-
-    def report(store, res):
-        if "error" in res:
-            console.print(f"  ❌ [cyan]{store.value}[/cyan]: {escape(res['error'])}")
-        else:
-            mark = "⚠️ " if res.get("warnings") else "✅"
-            console.print(f"  {mark} [cyan]{store.value}[/cyan]: {res['leaflets']} gazetek, {res['deals']} ofert, {res.get('group_offers', 0)} promocji na grupy produktów")
-        by_reason = {}
-        for name, why in res.get("skipped", {}).items():
-            by_reason.setdefault(why, []).append(name)
-        lines = [("yellow", f"możliwe braki: {t}") for t in res.get("warnings", [])]
-        lines += [("dim", t) for t in res.get("notes", [])]
-        lines += [("dim", f"pominięte — {why}: {', '.join(names)}") for why, names in by_reason.items()]
-        for style, text in lines:   # soft_wrap: w logu jedna informacja = jeden wiersz
-            console.print(f"      [{style}]{escape(text)}[/{style}]", soft_wrap=True)
-
-    results = sm.sync_all(stores, on_result=report)
-    stats = sm.db.get_stats()
-    console.print(f"\n[bold green]Gotowe.[/bold green] W bazie: {stats['deals_count']} ofert z {stats['leaflets_count']} gazetek.")
-
-    incomplete = [name for name, res in results.items() if "error" in res or res.get("warnings")]
-    if incomplete:
-        console.print(f"[yellow]⚠️  Dane mogą być niepełne: {', '.join(incomplete)}.[/yellow] "
-                      "Spróbuj później: python -m cli.main sync " + " ".join(incomplete))
-
-    agent = DealHunterAgent(db=sm.db)
-    statuses = agent.refresh_watchlist()
-    if statuses:
-        console.print()
-        print_watchlist(statuses, title="👀 Obserwowane produkty po aktualizacji")
-
-    if notify_watch:
-        from cli.automation import notify, watch_notification
-        message = watch_notification(statuses)
-        failed = [name for name, res in results.items() if "error" in res]
-        if results and len(failed) == len(results):
-            message = "Nie udało się pobrać gazetek — sprawdź połączenie z internetem."
-        if message:
-            notify(message)
-
-    from cli.alerts_cmd import after_sync
-    after_sync(agent)   # telefon/e-mail — tylko gdy klient je włączył
 
 
 def _price_label(d) -> str:
@@ -485,8 +438,8 @@ def print_watchlist(statuses, title="👀 Obserwowane produkty"):
 def handle_automation(args):
     from cli import automation
     if sys.platform != "darwin":
-        console.print("Komenda „automat” działa tylko na macOS. Na serwerze gazetki pobiera co dzień usługa „sync” "
-                      "z docker-compose.yml albo cron (README, „Uruchomienie na serwerze (Linux)”).")
+        console.print("Polecenie „automat” działa tylko na Macu. Na Linuksie gazetki pobiera co dzień usługa „sync” "
+                      "z docker-compose.yml albo cron (DEPLOYMENT.md).")
         return
     action = strip_accents(args[0]) if args else ""
     if action in ("wlacz", "on"):
@@ -502,7 +455,9 @@ def handle_automation(args):
         except RuntimeError as e:
             console.print(f"[red]Nie udało się włączyć: {e}[/red]")
             return
-        console.print(f"[green]✓ Gazetki będą pobierane codziennie o {hour}:{minute:02d}[/green] (jeśli Mac śpi — po wybudzeniu).")
+        console.print(f"[green]✓ Gazetki będą pobierane codziennie o {hour}:{minute:02d}[/green].")
+        console.print("Mac spał albo był wyłączony? Pobierze je po wybudzeniu albo zalogowaniu. Gdy coś się nie uda, spróbuje jeszcze "
+                      "później tego samego dnia. Jeśli dziś nie było jeszcze pobierania, rusza teraz.")
         console.print(f"[dim]Powiadomienie pokaże się, gdy obserwowany produkt wejdzie w nową promocję. Log: {automation.LOG_PATH}\nUstawienie: {path}[/dim]")
     elif action in ("wylacz", "off"):
         console.print("[green]✓ Wyłączono codzienne pobieranie.[/green]" if automation.disable()
@@ -517,6 +472,10 @@ def handle_automation(args):
         else:
             console.print(f"Codzienne pobieranie: [bold green]włączone[/bold green], o {st['hour']}:{st['minute']:02d}"
                           f"{'' if st['loaded'] else ' [yellow](nie załadowane — uruchom: automat wlacz)[/yellow]'}. Log: {st['log']}")
+            if st["outdated"]:
+                console.print("[yellow]To ustawienie ze starszej wersji:[/yellow] nie nadrabia pobierania po wyłączeniu komputera ani po braku "
+                              f"internetu. Odśwież je: python -m cli.main automat wlacz {st['hour']}:{st['minute']:02d}", soft_wrap=True)
+            console.print("Co się ostatnio pobrało: python -m cli.main stan")
             console.print("[dim]Wyłącz: python -m cli.main automat wylacz · test powiadomienia: python -m cli.main automat test[/dim]")
 
 
@@ -526,7 +485,13 @@ def handle_watch(args, agent: DealHunterAgent):
     i = 0
     while i < len(args):
         if args[i] in ("--max", "--do") and i + 1 < len(args):
-            max_price = float(args[i + 1].replace(",", ".").replace("zł", ""))
+            try:
+                max_price = float(args[i + 1].replace(",", ".").replace("zł", ""))
+            except ValueError:
+                max_price = -1
+            if not 0 < max_price < 1_000_000:
+                console.print("[red]Po --max podaj cenę w zł, np. --max 40[/red]")
+                return
             i += 2
             continue
         rest.append(args[i])
@@ -543,7 +508,7 @@ def handle_watch(args, agent: DealHunterAgent):
     try:
         st = agent.add_watch(query, max_price)
     except ValueError as e:
-        console.print(f"[red]{e}[/red]")
+        console.print(f"[red]{escape(str(e))}[/red]")
         return
     console.print(f"[green]✓ Obserwujesz:[/green] [bold]{st.item.query}[/bold]" +
                   (f" do {max_price:.2f} zł" if max_price is not None else "") +
@@ -570,108 +535,197 @@ def interactive_chat(agent: DealHunterAgent):
             break
 
 
-def main():
-    db = Database()
-    agent = DealHunterAgent(db=db)
+# Pomoc: (jak wpisać, co robi). Nazwy poleceń i ich odpowiedniki są w ALIASES
+HELP = [
+    ("Zakupy", [
+        ('szukaj "masło"', "gdzie masło jest w promocji"),
+        ('plan "2x masło, mleko, kawa"', "co i gdzie kupić z całej listy"),
+        ("okazje", "najlepsze sprawdzone obniżki"),
+        ("lista", "zapisane listy zakupów i plan dla nich"),
+        ('historia "masło"', "jak zmieniała się cena"),
+        ("czat", "pytania zwykłymi zdaniami"),
+    ]),
+    ("Gazetki", [
+        ("sync", "pobierz aktualne gazetki (jeden sklep: sync lidl)"),
+        ("stan", "co jest pobrane, czego brakuje i od kiedy"),
+        ("automat", "codzienne pobieranie w tle (Mac)"),
+    ]),
+    ("Strona i telefon", [
+        ("serwer", "strona w przeglądarce i na telefonie w tej samej sieci Wi-Fi"),
+        ("powiadomienia", "wiadomość na telefon albo e-mail o nowych promocjach"),
+    ]),
+    ("Twoje ustawienia", [
+        ('obserwuj "kawa lavazza" --max 40', "powiedz mi, gdy będzie w promocji"),
+        ("obserwowane", "co obserwuję i co jest teraz w promocji"),
+        ('nie-obserwuj "kawa lavazza"', "przestań obserwować"),
+        ("sklepy", "moje sklepy, próg dodatkowego sklepu, aplikacje, których nie mam"),
+        ('woli mleko "3,2% bez laktozy"', "co mam na myśli, pisząc „mleko”"),
+        ("kopie", "kopie zapasowe list, ustawień i historii cen"),
+    ]),
+]
+ALIASES = {
+    "szukaj": ("search",), "plan": ("basket", "koszyk", "compare"), "okazje": (), "lista": ("listy",),
+    "historia": ("history",), "czat": ("chat",), "sync": ("pobierz",), "stan": ("status",), "automat": (),
+    "serwer": ("server", "serve"), "powiadomienia": (), "obserwuj": ("watch",), "obserwowane": ("watchlist",),
+    "nie-obserwuj": ("unwatch",), "sklepy": ("ustawienia", "settings"), "woli": ("wole",), "kopie": ("kopia",),
+    "pomoc": ("help", "--help", "-h", "-?"),
+}
+COMMANDS = {alias: name for name, aliases in ALIASES.items() for alias in (name, *aliases)}
 
-    command = sys.argv[1].lower() if len(sys.argv) > 1 else ""
-    if command == "sync":
-        args = sys.argv[2:]
-        handle_sync([a for a in args if not a.startswith("--")], notify_watch="--powiadom" in args)
-        return
-    if command == "automat":
-        handle_automation(sys.argv[2:])
-        return
-    if command == "powiadomienia":
-        from cli.alerts_cmd import handle_alerts
-        handle_alerts(sys.argv[2:], agent)
-        return
-    if command in ("obserwuj", "watch"):
-        handle_watch(sys.argv[2:], agent)
-        return
-    if command in ("sklepy", "ustawienia", "settings"):
-        handle_settings(sys.argv[2:], db)
-        return
-    if command in ("woli", "wole", "wolę"):
-        handle_preferences(sys.argv[2:], db)
-        return
-    if command in ("lista", "listy"):
-        handle_lists(sys.argv[2:], agent)
-        return
-    if command in ("obserwowane", "watchlist"):
-        print_watchlist(agent.watchlist())
-        return
-    if command in ("nie-obserwuj", "unwatch"):
-        key = " ".join(sys.argv[2:]).strip().lstrip("#")
-        if key and db.remove_watch(key):
-            console.print(f"[green]✓ Usunięto z obserwowanych:[/green] {key}")
-        else:
-            console.print("[red]Nie ma takiego obserwowanego produktu.[/red] Lista: python -m cli.main obserwowane")
-        return
 
-    if db.get_stats()["deals_count"] == 0:
-        console.print("[yellow]Baza jest pusta. Najpierw pobierz gazetki:[/yellow] python -m cli.main sync")
-        return
+def print_help():
+    console.print("[bold green]GazetkoAgent[/bold green] — promocje z gazetek w jednym miejscu.\n"
+                  "Polecenie wpisuje się tak: [bold]python -m cli.main[/bold] [cyan]polecenie[/cyan]\n")
+    width = max(len(how) for _, commands in HELP for how, _ in commands)
+    for title, commands in HELP:
+        console.print(f"[bold]{title}[/bold]")
+        for how, what in commands:
+            console.print(f"  [cyan]{escape(how.ljust(width))}[/cyan]  {what}", highlight=False)
+    console.print("\nPlan na inny dzień: dopisz [cyan]--dzien jutro[/cyan] (albo sobota, 28.12). "
+                  "Możesz też po prostu zapytać: python -m cli.main \"gdzie najtaniej kupię schab?\"", highlight=False)
 
-    if len(sys.argv) < 2:
-        interactive_chat(agent)
-        return
 
-    if command == "search":
-        if len(sys.argv) < 3:
-            console.print("[red]Użycie: python -m cli.main search \"nazwa_produktu\" [--dzien jutro][/red]")
-            return
-        try:
-            rest, day = _take_day(sys.argv[2:])
-        except ValueError as e:
-            console.print(f"[red]{e}[/red]")
-            return
-        handle_search(" ".join(rest), agent, day=day)
-    elif command in ["basket", "koszyk", "compare"]:
-        if len(sys.argv) < 3:
-            console.print("[red]Użycie: python -m cli.main basket \"masło, mleko, kawa\" "
-                          "[--bez-aplikacji] [--sklepy 1] [--dzien jutro|czwartek|24.12][/red]")
-            return
-        try:
-            rest, day = _take_day(sys.argv[2:])
-        except ValueError as e:
-            console.print(f"[red]{e}[/red]")
-            return
-        max_stores = None
-        if "--sklepy" in rest:
-            i = rest.index("--sklepy")
-            value = rest[i + 1] if i + 1 < len(rest) else ""
-            if not value.isdecimal() or not 1 <= int(value) <= 20:
-                console.print("[red]Po --sklepy podaj, do ilu sklepów najwyżej pójdziesz, np. --sklepy 1[/red]")
-                return
-            max_stores = int(value)
-            del rest[i:i + 2]
-        exclude_app = "--bez-aplikacji" in rest
-        query = " ".join(a for a in rest if a != "--bez-aplikacji")
-        handle_basket(query, agent, exclude_app=exclude_app, day=day, max_stores=max_stores)
+def _need(args, how: str) -> bool:
+    if not args:
+        console.print(f"[red]Użycie: python -m cli.main {escape(how)}[/red]")
+    return bool(args)
+
+
+def _unwatch(args, db: Database):
+    key = " ".join(args).strip().lstrip("#")
+    if key and db.remove_watch(key):
+        console.print(f"[green]✓ Usunięto z obserwowanych:[/green] {escape(key)}")
+    else:
+        console.print("[red]Nie ma takiego obserwowanego produktu.[/red] Lista: python -m cli.main obserwowane")
+
+
+def _plan(args, agent: DealHunterAgent):
+    how = 'plan "masło, mleko, kawa" [--bez-aplikacji] [--sklepy 1] [--dzien jutro|czwartek|24.12]'
+    if not _need(args, how):
+        return
+    rest, day = _take_day(args)
+    max_stores = None
+    if "--sklepy" in rest:
+        i = rest.index("--sklepy")
+        value = rest[i + 1] if i + 1 < len(rest) else ""
+        if not value.isdecimal() or not 1 <= int(value) <= 20:
+            raise ValueError("Po --sklepy podaj, do ilu sklepów najwyżej pójdziesz, np. --sklepy 1")
+        max_stores = int(value)
+        del rest[i:i + 2]
+    query = " ".join(a for a in rest if a != "--bez-aplikacji")
+    handle_basket(query, agent, exclude_app="--bez-aplikacji" in rest, day=day, max_stores=max_stores)
+
+
+def _with_offers(command: str, args, agent: DealHunterAgent, db: Database):
+    """Polecenia, które potrzebują pobranych gazetek."""
+    if command == "szukaj":
+        if _need(args, 'szukaj "nazwa produktu" [--dzien jutro]'):
+            rest, day = _take_day(args)
+            handle_search(" ".join(rest), agent, day=day)
+    elif command == "plan":
+        _plan(args, agent)
     elif command == "okazje":
         from cli.best_cmd import handle_best
-        try:
-            _, day = _take_day(sys.argv[2:])
-        except ValueError as e:
-            console.print(f"[red]{escape(str(e))}[/red]")
-            return
+        _, day = _take_day(args)
         handle_best(agent, day or _default_day(agent))
-    elif command in ("serwer", "server", "serve"):
-        handle_server(sys.argv[2:])
-    elif command in ("historia", "history"):
-        if len(sys.argv) < 3:
-            console.print("[red]Użycie: python -m cli.main historia \"masło\"[/red]")
-            return
-        handle_history(" ".join(sys.argv[2:]), db)
-    elif command == "chat":
+    elif command == "historia":
+        if _need(args, 'historia "masło"'):
+            handle_history(" ".join(args), db)
+    elif command == "czat":
         interactive_chat(agent)
-    else:
-        # Traktujemy jako bezpośrednie zapytanie
-        full_query = " ".join(sys.argv[1:])
-        console.print(Panel(agent.answer_customer_prompt(full_query, day=_default_day(agent)), title="GazetkoAgent", border_style="cyan"))
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    word = args[0].lower() if args else "pomoc"
+    command, rest = COMMANDS.get(strip_accents(word)), args[1:]
+    if command == "pomoc":
+        print_help()
+        return 0
+    note = repair_if_damaged()
+    if note:
+        console.print(f"[bold yellow]⚠️  {escape(note)}[/bold yellow]\n", soft_wrap=True)
+    db = Database()
+    agent = DealHunterAgent(db=db)
+    try:
+        if command == "sync":
+            from cli.sync_cmd import handle_sync
+            return handle_sync(rest, db)
+        if command == "stan":
+            from cli.sync_cmd import handle_status
+            return handle_status(db)
+        if command == "kopie":
+            from cli.backup_cmd import handle_backups
+            return handle_backups(rest, db)
+        if command == "automat":
+            handle_automation(rest)
+        elif command == "powiadomienia":
+            from cli.alerts_cmd import handle_alerts
+            handle_alerts(rest, agent)
+        elif command == "obserwuj":
+            handle_watch(rest, agent)
+        elif command == "obserwowane":
+            print_watchlist(agent.watchlist())
+        elif command == "nie-obserwuj":
+            _unwatch(rest, db)
+        elif command == "sklepy":
+            handle_settings(rest, db)
+        elif command == "woli":
+            handle_preferences(rest, db)
+        elif command == "lista":
+            handle_lists(rest, agent)
+        elif command == "serwer":
+            return handle_server(rest)
+        elif word.startswith("-"):
+            console.print(f"[red]Nie znam opcji {escape(word)}.[/red] Wszystkie polecenia: python -m cli.main pomoc")
+            return 2
+        elif not command and len(args) == 1 and (close := get_close_matches(strip_accents(word), COMMANDS, 1, 0.8)):
+            console.print(f"[yellow]Nie ma polecenia „{escape(word)}”.[/yellow] Chodziło o: python -m cli.main {close[0]}?\n"
+                          f'Jeśli to produkt: python -m cli.main szukaj "{escape(word)}"')
+            return 2
+        elif db.get_stats()["deals_count"] == 0:
+            console.print("[yellow]Baza jest pusta. Najpierw pobierz gazetki:[/yellow] python -m cli.main sync")
+        elif command:
+            _with_offers(command, rest, agent, db)
+        else:   # zwykłe pytanie
+            console.print(Panel(agent.answer_customer_prompt(" ".join(args), day=_default_day(agent)), title="GazetkoAgent",
+                                border_style="cyan"))
+    except ValueError as e:   # zła wartość w poleceniu, np. dzień
+        if not str(e):
+            raise
+        console.print(f"[red]{escape(str(e))}[/red]")
+        return 2
+    return 0
+
+
+def run() -> int:
+    """main() bez śladów programisty na ekranie: jedno zdanie po polsku, a szczegóły w pliku."""
+    try:
+        return main() or 0
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Przerwano.[/yellow]")
+        return 130
+    except SyncBusy as e:
+        console.print(f"[yellow]{escape(str(e))}[/yellow]")
+        return 1
+    except Exception as e:
+        if os.environ.get("GAZETKI_DEBUG"):
+            raise
+        text = problem_text(e)
+        if text:
+            console.print(f"[red]{escape(text)}[/red]", soft_wrap=True)
+            return 1
+        import traceback
+        path = DEFAULT_DB_PATH.parent / "ostatni-blad.log"
+        try:
+            path.write_text(traceback.format_exc(), encoding="utf-8")
+            path.chmod(0o600)
+            where = f" Szczegóły dla programisty: {path}"
+        except OSError:
+            where = ""
+        console.print(f"[red]Coś poszło nie tak ({type(e).__name__}).[/red]{escape(where)}", soft_wrap=True)
+        return 1
 
 
 if __name__ == "__main__":
-    main()
-
+    sys.exit(run())

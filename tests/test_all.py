@@ -952,8 +952,9 @@ class TestAutomation(unittest.TestCase):
         from models import WatchItem, WatchStatus, GroupOffer
         plist = build_plist(7, 30, python="/x/python")
         self.assertEqual(plist["Label"], LABEL)
-        self.assertEqual(plist["ProgramArguments"], ["/x/python", "-m", "cli.main", "sync", "--powiadom"])
-        self.assertEqual(plist["StartCalendarInterval"], {"Hour": 7, "Minute": 30})
+        self.assertEqual(plist["ProgramArguments"][-6:], ["/x/python", "-m", "cli.main", "sync", "--powiadom", "--jesli-trzeba"])
+        self.assertEqual(plist["StartCalendarInterval"], [{"Hour": h, "Minute": 30} for h in (7, 11, 15)])
+        self.assertEqual(len(build_plist(19, 0)["StartCalendarInterval"]), 2)   # po północy to już następny dzień
 
         kawa = ProductDeal(id="k1", leaflet_id="l", store=StoreName.LIDL, name="LAVAZZA Oro 250 g", promo_price=28.99)
         karp = ProductDeal(id="c1", leaflet_id="l", store=StoreName.LIDL, name="Karp płat 100 g", promo_price=1.79,

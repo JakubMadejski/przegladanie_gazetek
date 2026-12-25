@@ -1,7 +1,7 @@
 """Kopie zapasowe bazy: jedna przed każdym pobraniem gazetek, spakowane, w data/kopie.
 
 Oferty da się pobrać jeszcze raz, ale list, ustawień, obserwowanych i historii cen już nie. Dlatego uszkodzona
-baza nie zatrzymuje programu: open_database() odkłada ją na bok i wraca do ostatniej dobrej kopii.
+baza nie zatrzymuje programu: repair_if_damaged() odkłada ją na bok i wraca do ostatniej dobrej kopii.
 """
 import gzip
 import os
@@ -12,7 +12,7 @@ import tempfile
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
-from typing import List, NamedTuple, Optional, Tuple
+from typing import List, NamedTuple, Optional
 
 from .database import BUSY_TIMEOUT_S, DEFAULT_DB_PATH, Database
 from .lock import SyncLock
@@ -127,6 +127,16 @@ def _unpack(backup: Path, dest: Path) -> None:
         raise DamagedBackup(f"Kopia {backup.name} jest uszkodzona ({broken}).")
 
 
+def check_backup(backup: Path) -> Optional[str]:
+    """None, gdy kopia jest dobra; inaczej opis uszkodzenia."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            _unpack(backup, Path(tmp) / "kopia.db")
+        except DamagedBackup as e:
+            return str(e)
+    return None
+
+
 def restore(db_path: Path, backup: Path) -> None:
     """Zastępuje bazę kopią. Obecna baza też zostaje: cała jako nowa kopia, uszkodzona odłożona obok."""
     folder = backup_dir(db_path)
@@ -187,14 +197,14 @@ def _salvage(damaged: Path, db_path: Path) -> None:
                 continue   # ta tabela zostaje z kopii
 
 
-def open_database(db_path: Optional[Path] = None) -> Tuple[Database, Optional[str]]:
-    """Baza gotowa do pracy i — gdy trzeba było ją ratować — zdanie, co się stało."""
+def repair_if_damaged(db_path: Optional[Path] = None) -> Optional[str]:
+    """Wołane przed otwarciem bazy. Zwraca zdanie dla klienta, gdy trzeba było ją ratować, a None, gdy jest cała."""
     path = Path(db_path or DEFAULT_DB_PATH)
     if not path.exists() or check(path) is None:
-        return Database(path), None
+        return None
     with SyncLock(path, wait=60):
         if check(path) is None:   # inny program zdążył już naprawić
-            return Database(path), None
+            return None
         damaged = _set_aside(path)
         used = None
         for b in list_backups(path):
@@ -207,10 +217,10 @@ def open_database(db_path: Optional[Path] = None) -> Tuple[Database, Optional[st
             os.replace(tmp, path)
             used = b
             break
-        db = Database(path)
+        Database(path)
         _salvage(damaged, path)
     if used:
         what = f"Baza była uszkodzona, więc wróciła kopia z {used.made:%d.%m.%Y %H:%M}."
     else:
         what = "Baza była uszkodzona, a dobrej kopii nie ma, więc powstała nowa. Zostało w niej to, co dało się odczytać."
-    return db, f"{what} Uszkodzony plik: {damaged}. Pobierz gazetki jeszcze raz: python -m cli.main sync"
+    return f"{what} Uszkodzony plik: {damaged}. Pobierz gazetki jeszcze raz: python -m cli.main sync"

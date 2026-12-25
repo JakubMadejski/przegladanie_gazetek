@@ -91,12 +91,12 @@ class TestBackups(BackupCase):
         self.assertIsNotNone(backup.check(self.path))
         journal = self.path.with_name("gazetki.db-journal")   # dziennik starej bazy nie może wejść do nowej
         journal.write_bytes(b"stary dziennik")
-        db, note = backup.open_database(self.path)
+        note, db = backup.repair_if_damaged(self.path), Database(self.path)
         self.assertIn("wróciła kopia", note)
         self.assertEqual(self.user_data(db), before)
         self.assertFalse(journal.exists())
         self.assertEqual(len(list(self.path.parent.glob("gazetki-uszkodzona-*.db"))), 1)
-        self.assertEqual(backup.open_database(self.path)[1], None)
+        self.assertIsNone(backup.repair_if_damaged(self.path))
 
     def test_damaged_copy_is_skipped(self):
         self.fill()
@@ -106,14 +106,14 @@ class TestBackups(BackupCase):
         with self.assertRaises(backup.DamagedBackup):
             backup.restore(self.path, bad)
         self.damage()
-        db, note = backup.open_database(self.path)
+        note, db = backup.repair_if_damaged(self.path), Database(self.path)
         self.assertIn("wróciła kopia", note)
         self.assertEqual(self.user_data(db)[0], ["mleko, chleb"])
 
     def test_damaged_without_copy_starts_anew(self):
         self.fill()
         self.path.write_bytes(b"to nie jest baza" * 1000)
-        db, note = backup.open_database(self.path)
+        note, db = backup.repair_if_damaged(self.path), Database(self.path)
         self.assertIn("powstała nowa", note)
         self.assertEqual(db.get_stats()["deals_count"], 0)
 

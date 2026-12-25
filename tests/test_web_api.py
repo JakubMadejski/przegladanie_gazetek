@@ -103,7 +103,7 @@ class TestPhoneLink(ApiCase):
             with env(GAZETKI_BIND="127.0.0.1"):
                 self.assertIsNone(self.share().json()["url"])
             for listens in (True, False):   # sam uvicorn, bez GAZETKI_BIND: pytamy, czy serwer widać w sieci
-                with mock.patch("api.phone._listens", return_value=listens):
+                with mock.patch("api.phone.listens", return_value=listens):
                     self.assertEqual(bool(self.share().json()["url"]), listens)
 
     def test_link_never_points_to_foreign_host(self):
