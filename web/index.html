@@ -3,10 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f5f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131619" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="GazetkoAgent">
+  <link rel="icon" id="favicon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%230a7a4a' d='M0 0h48v48H0z'/%3E%3Cg transform='translate(10 10) scale(1.17)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'/%3E%3Ccircle cx='7.5' cy='7.5' r='1' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
   <title>GazetkoAgent — gdzie kupisz najtaniej</title>
   <meta name="description" content="Porównywarka cen i promocji z aktualnych gazetek Biedronki, Lidla, Aldi, Netto, Dino, Stokrotki, POLOmarketu i Żabki.">
   <style>
     :root {
+      color-scheme: light;
       --bg: #f5f5f1;
       --surface: #ffffff;
       --surface-2: #fafaf7;
@@ -16,9 +21,13 @@
       --line: #e2e1da;
       --line-2: #edece6;
       --field: #c9c8c0;       /* ramka pól i przycisków */
-      --brand: #0a7a4a;
+      --icon: #7d838a;        /* strzałki, puste kółka */
+      --brand: #0a7a4a;       /* tekst i ramki */
+      --fill: #0a7a4a;        /* tło pod białym tekstem */
+      --fill-2: #065d37;
       --brand-ink: #065d37;
       --brand-soft: #e6f3ec;
+      --ring: rgba(10, 122, 74, .16);
       --cut: #b32a16;
       --warn: #8a5300;
       --warn-soft: #fdf2dd;
@@ -26,12 +35,59 @@
       --bad-soft: #fdecea;
       --info: #1f4fbf;
       --info-soft: #e9effc;
+      --info-ink: #1b3f92;
+      --sunk: #e9e8e1;        /* tło przełącznika i paska postępu */
+      --raised: #ffffff;      /* wybrana część przełącznika */
+      --off: #8b9097;         /* wyłączony przełącznik */
+      --skel: #ecebe6;
+      --skel-2: #f5f4f0;
+      --top: rgba(245, 245, 241, .94);
+      --edge: transparent;    /* obwódka koloru sklepu */
       --r-card: 12px;         /* karty i okienka */
       --r: 9px;               /* przyciski, pola, chipy */
       --r-s: 6px;             /* plakietki */
       --tap: 40px;            /* wysokość przycisków; na dotyk 44px */
       --shadow: 0 1px 2px rgba(20, 22, 26, .05);
       --shadow-lg: 0 10px 30px rgba(20, 22, 26, .12), 0 2px 6px rgba(20, 22, 26, .06);
+    }
+    @media screen and (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #131619;
+        --surface: #1c2024;
+        --surface-2: #22272c;
+        --ink: #eceef0;
+        --ink-2: #c5cbd1;
+        --ink-3: #a3abb3;
+        --line: #333a41;
+        --line-2: #2b3137;
+        --field: #56606a;
+        --icon: #8f98a1;
+        --brand: #45c98e;
+        --fill: #0b7d4d;
+        --fill-2: #0a6b42;
+        --brand-ink: #7bdcae;
+        --brand-soft: #17332a;
+        --ring: rgba(69, 201, 142, .25);
+        --cut: #ff9482;
+        --warn: #f1bd63;
+        --warn-soft: #38290f;
+        --bad: #ff9c8f;
+        --bad-soft: #43201c;
+        --info: #93b6ff;
+        --info-soft: #1c2947;
+        --info-ink: #c3d5ff;
+        --sunk: #2a3036;
+        --raised: #454e57;
+        --off: #6d767f;
+        --skel: #252a2f;
+        --skel-2: #30363c;
+        --top: rgba(19, 22, 25, .92);
+        --edge: rgba(255, 255, 255, .35);
+        --dim: brightness(.94);   /* białe tło zdjęć mniej razi */
+        --shadow: none;
+        --shadow-lg: 0 10px 30px rgba(0, 0, 0, .5);
+      }
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }   /* także tam, gdzie klasa ustawia display: flex */
@@ -60,10 +116,10 @@
     .wrap { width: 100%; max-width: 980px; margin: 0 auto; padding: 0 20px; }
 
     /* ---------- Górny pasek ---------- */
-    .topbar { border-bottom: 1px solid var(--line); background: rgba(245, 245, 241, .94); backdrop-filter: saturate(1.4) blur(10px); position: sticky; top: 0; z-index: 30; }
+    .topbar { border-bottom: 1px solid var(--line); background: var(--top); backdrop-filter: saturate(1.4) blur(10px); position: sticky; top: 0; z-index: 30; }
     .topbar .wrap { display: flex; align-items: center; justify-content: space-between; height: 56px; gap: 16px; }
     .logo { display: flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; color: var(--ink); font-weight: 750; font-size: 17px; letter-spacing: -.01em; }
-    .logo-mark { width: 30px; height: 30px; border-radius: var(--r); background: var(--brand); display: grid; place-items: center; flex-shrink: 0; }
+    .logo-mark { width: 30px; height: 30px; border-radius: var(--r); background: var(--fill); display: grid; place-items: center; flex-shrink: 0; }
     .logo small { font-weight: 500; color: var(--ink-3); font-size: 13px; margin-left: 2px; }
     .settings-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border: 1px solid transparent; border-radius: var(--r); background: none; font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
     .settings-btn:hover { background: var(--surface); border-color: var(--line); color: var(--ink); }
@@ -89,14 +145,14 @@
     .day { flex: 0 1 auto; border: 1px solid var(--line); background: var(--surface); min-height: 44px; min-width: 58px; padding: 3px 10px; border-radius: var(--r); font-size: 13.5px; font-weight: 650;
            color: var(--ink-2); white-space: nowrap; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
     .day small { font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
-    .day[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .day[aria-pressed="true"] { background: var(--fill); border-color: var(--fill); color: #fff; }
     .day[aria-pressed="true"] small { color: #fff; }
     .day.closed:not([aria-pressed="true"]) { background: var(--surface-2); color: var(--ink-3); }
     .day:not([aria-pressed="true"]):hover { border-color: var(--brand); color: var(--brand-ink); }
     .daysel { display: none; }
     .hint.day-why { margin: -4px 0 8px; }
     .select { appearance: none; -webkit-appearance: none; height: 44px; border: 1px solid var(--field); border-radius: var(--r); padding: 0 34px 0 12px; font-size: 16px; font-weight: 600; text-overflow: ellipsis;
-              background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23464c54' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; }
+              background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237d838a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; }
 
     .field { position: relative; display: flex; gap: 8px; }
     .input-wrap { flex: 1; min-width: 0; }
@@ -105,30 +161,31 @@
     .input { height: 50px; padding: 0 14px; font-size: 17px; }
     .input-wrap .input { padding-left: 44px; }
     .textarea { display: block; field-sizing: content; min-height: 98px; max-height: 260px; resize: vertical; padding: 12px 14px; font-size: 16px; line-height: 1.5; }
-    .input:focus, .textarea:focus, .select:focus-visible { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(10, 122, 74, .16); }
+    .input:focus, .textarea:focus, .select:focus-visible { border-color: var(--brand); box-shadow: 0 0 0 3px var(--ring); }
     .input::placeholder, .textarea::placeholder { color: var(--ink-3); opacity: 1; }
 
-    .btn { min-height: 50px; padding: 0 20px; border: 1px solid transparent; border-radius: var(--r); background: var(--brand); color: #fff; font-weight: 650; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; text-decoration: none; transition: background .15s; }
-    .btn:hover { background: var(--brand-ink); }
+    .btn { min-height: 50px; padding: 0 20px; border: 1px solid transparent; border-radius: var(--r); background: var(--fill); color: #fff; font-weight: 650; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; text-decoration: none; transition: background .15s; }
+    .btn:hover { background: var(--fill-2); }
     .btn[disabled] { opacity: .6; cursor: default; }
     .btn-ghost { min-height: var(--tap); padding: 0 14px; background: var(--surface); color: var(--ink); border-color: var(--field); font-size: 14px; font-weight: 600; }
     .btn-ghost:hover { background: var(--surface-2); border-color: var(--ink-3); }
     .btn-ghost[disabled] { opacity: 1; color: var(--ink-3); border-color: var(--line); }
     .btn-ghost[disabled]:hover { background: var(--surface); }
     .icon-btn { border: 1px solid var(--line); background: var(--surface); width: var(--tap); height: var(--tap); border-radius: var(--r); display: inline-grid; place-items: center; color: var(--ink-2); flex-shrink: 0; }
-    .icon-btn:hover { color: var(--bad); border-color: #e0b1ac; background: var(--bad-soft); }
+    .icon-btn:hover { color: var(--bad); border-color: currentColor; background: var(--bad-soft); }
     .link { border: 0; background: none; color: var(--info); font: inherit; font-weight: 600; cursor: pointer; padding: 0; text-align: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
     .basket-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
     .hint { margin: 0; font-size: 13.5px; color: var(--ink-3); }
     .hint b { color: var(--ink-2); font-weight: 600; }
-    .hint kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: var(--r-s); padding: 0 5px; background: #fff; color: var(--ink-2); }
+    .hint kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: var(--r-s); padding: 0 5px; background: var(--surface); color: var(--ink-2); }
     .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
     .examples .label { font-size: 13.5px; color: var(--ink-3); margin-right: 2px; flex-shrink: 0; }
     .chip { border: 1px solid var(--line); background: var(--surface); min-height: 36px; padding: 0 12px; border-radius: var(--r); font-size: 14px; font-weight: 550; color: var(--ink-2); display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; flex-shrink: 0; transition: border-color .15s, color .15s, background .15s; }
     .chip:hover { border-color: var(--brand); color: var(--brand-ink); background: var(--brand-soft); }
     .chip[aria-pressed="true"] { border-color: var(--brand); color: var(--brand-ink); background: var(--brand-soft); }
     #quick { min-height: 36px; }
+    body.working #quick { display: none; }
     .saved-chip { display: inline-flex; max-width: 100%; }
     .saved-chip .chip:first-child { border-radius: var(--r) 0 0 var(--r); min-width: 0; flex-shrink: 1; }
     .saved-chip .chip:first-child span { overflow: hidden; text-overflow: ellipsis; }
@@ -138,7 +195,7 @@
     .form-error:empty { margin: 0; }
 
     /* podpowiedzi: pod całym wierszem z przyciskiem, żeby go nie zasłaniały */
-    .suggest { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-lg); z-index: 20; overflow: hidden; padding: 4px; }
+    .suggest { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-lg); z-index: 20; overflow: hidden; padding: 4px; }
     .suggest-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 10px; border-radius: var(--r); cursor: pointer; }
     .suggest-item[aria-selected="true"], .suggest-item:hover { background: var(--brand-soft); }
     .suggest-item .name { flex: 1; min-width: 0; font-size: 15px; font-weight: 550; line-height: 1.3; overflow-wrap: break-word; }
@@ -148,7 +205,7 @@
     .notice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: var(--r); font-size: 14px; margin: 0 0 12px; }
     #staleNotice .notice { margin: 14px 0 0; }
     .notice.warn { background: var(--warn-soft); color: var(--warn); }
-    .notice.info { background: var(--info-soft); color: #1b3f92; }
+    .notice.info { background: var(--info-soft); color: var(--info-ink); }
     .stores-note { margin: 0 0 12px; font-size: 13.5px; color: var(--ink-2); }
     .stores-note b { font-weight: 650; }
 
@@ -168,25 +225,26 @@
     .lowest .plain b { font-size: 15px; color: var(--ink); }
 
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
-    .seg { display: inline-flex; background: #e9e8e1; border-radius: var(--r); padding: 3px; }
+    .seg { display: inline-flex; background: var(--sunk); border-radius: var(--r); padding: 3px; }
     .seg button { flex: 1 1 auto; border: 0; background: transparent; min-height: 34px; padding: 0 12px; border-radius: 7px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
-    .seg button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+    .seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
     .store-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .sf[aria-pressed="false"] { background: transparent; border-style: dashed; color: var(--ink-3); }
-    .sf[aria-pressed="false"] .sdot { background: #b8b8b2 !important; }
+    .sf[aria-pressed="false"] .sdot { background: var(--off) !important; }
     .sf[aria-pressed="true"] { border-color: var(--field); color: var(--ink); background: var(--surface); }
     .toggle { display: inline-flex; align-items: center; gap: 9px; min-height: var(--tap); font-size: 14px; color: var(--ink-2); cursor: pointer; user-select: none; }
-    .toggle input { appearance: none; -webkit-appearance: none; width: 36px; height: 22px; background: #8b9097; border-radius: 7px; position: relative; transition: background .15s; cursor: pointer; margin: 0; flex-shrink: 0; }
+    .toggle input { appearance: none; -webkit-appearance: none; width: 36px; height: 22px; background: var(--off); border-radius: 7px; position: relative; transition: background .15s; cursor: pointer; margin: 0; flex-shrink: 0; }
     .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: #fff; border-radius: 5px; transition: transform .15s; }
-    .toggle input:checked { background: var(--brand); }
+    .toggle input:checked { background: var(--fill); }
     .toggle input:checked::after { transform: translateX(14px); }
 
-    .sdot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
+    .sdot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex-shrink: 0; box-shadow: 0 0 0 1px var(--edge); }
     .store { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; color: var(--ink-2); }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); overflow: hidden; }
     .card + .card, .card + .notice { margin-top: 12px; }
-    .tile { position: relative; width: 48px; height: 48px; border-radius: var(--r); display: grid; place-items: center; font-size: 25px; line-height: 1; flex-shrink: 0; background: var(--surface-2); overflow: hidden; }
-    .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; opacity: 0; }
+    /* zdjęcia z gazetek mają białe tło, więc kafelek jest biały także w ciemnym motywie */
+    .tile { position: relative; width: var(--pic, 52px); height: var(--pic, 52px); border-radius: var(--r); display: grid; place-items: center; font-size: calc(var(--pic, 52px) * .46); line-height: 1; flex-shrink: 0; background: var(--surface-2); overflow: hidden; }
+    .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; opacity: 0; filter: var(--dim, none); }
     .tile img.ok { opacity: 1; }
 
     /* ---------- Wiersz oferty: jeden układ w planie, wyszukiwarce, okazjach i obserwowanych.
@@ -194,14 +252,18 @@
     .it { display: flex; align-items: stretch; border-top: 1px solid var(--line-2); }
     .it:first-child { border-top: 0; }
     .it > details { flex: 1; min-width: 0; }
-    .it summary { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto 14px; align-items: center; gap: 0 12px; padding: 10px 12px; min-height: 52px; list-style: none; }
+    .it summary { display: grid; grid-template: 1fr auto auto 1fr / var(--pic, 52px) minmax(0, 1fr) auto 14px; align-items: center; gap: 0 12px; padding: 8px 12px; min-height: 52px; list-style: none; }
+    .it summary > .tile, .it-p, .it .chev { grid-row: 1 / -1; }
+    .it-main { grid-column: 2; grid-row: 2; }
+    .it-c { grid-column: 2; grid-row: 3; }
     .it summary::-webkit-details-marker { display: none; }
     .it summary:hover { background: var(--surface-2); }
     .it summary:focus-visible { outline-offset: -2px; }
-    .it .chev { color: #7d838a; transition: transform .15s; }
+    .it .chev { color: var(--icon); transition: transform .15s; }
     .it details[open] > summary .chev { transform: rotate(180deg); }
     .it-main { min-width: 0; display: flex; flex-direction: column; }
     .it-t { font-size: 15.5px; font-weight: 650; line-height: 1.3; overflow-wrap: break-word; }
+    details:not([open]) > summary .it-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }   /* całą nazwę widać po rozwinięciu */
     .it-s { font-size: 13.5px; line-height: 1.4; color: var(--ink-3); overflow-wrap: break-word; }
     .it-s .sz, .it-t .sz { white-space: nowrap; }
     .it-t .sz { font-weight: 500; color: var(--ink-2); }
@@ -211,28 +273,36 @@
     .it-p b { display: block; font-size: 17px; font-weight: 740; letter-spacing: -.015em; white-space: nowrap; }
     .it-p small { display: block; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
     /* cena pod nazwą: obok zostaje miejsce na długą nazwę i przycisk */
-    .deal .it summary { grid-template-columns: 48px minmax(0, 1fr) 14px; }
-    .deal .it .tile { grid-row: 1 / span 2; }
-    .deal .it-p { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; text-align: left; }
+    .deal .it { position: relative; flex: 1; min-width: 0; }
+    .deal .it summary { --pic: 72px; grid-template: 1fr auto auto auto 1fr / var(--pic) minmax(0, 1fr) 14px; padding-right: 68px; min-height: 90px; }
+    .deal .it-p { grid-column: 2; grid-row: 4; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; text-align: left; }
     .deal .it-p small { font-size: 13px; }
-    .deal .chev { grid-column: 3; grid-row: 1 / span 2; }
-    .it.sub summary { grid-template-columns: minmax(0, 1fr) auto 14px; padding-left: 72px; }
+    .deal .chev { grid-column: 3; }
+    .it.sub summary { grid-template-columns: minmax(0, 1fr) auto 14px; padding-left: 76px; }
+    .it.sub .it-main, .it.sub .it-c { grid-column: 1; }
     .it.sub .it-t { font-size: 14px; }
     .it.sub .it-p b { font-size: 15.5px; }
-    .rows .it.sub summary, .no-tile .it.sub summary { padding-left: 14px; }
-    .it-more { padding: 2px 14px 14px 72px; font-size: 14px; color: var(--ink-2); }
-    .it.sub .it-more { padding-left: 72px; }
-    .rows .it.sub .it-more { padding-left: 14px; }
+    .rows .it.sub summary { padding-left: 14px; }
+    /* rozwinięte: większe zdjęcie, obok niego najważniejsze fakty */
+    .it-more { padding: 2px 14px 14px; font-size: 14px; color: var(--ink-2); }
+    .facts { display: flex; gap: 14px; align-items: flex-start; }
+    .facts > .tile { --pic: 128px; border: 1px solid var(--line-2); }
+    .facts > div { flex: 1; min-width: 0; }
     .it-more ul { margin: 0; padding: 0; list-style: none; }
     .it-more li { margin: 3px 0; }
-    .it-more h4 { margin: 12px 0 2px; font-size: 13.5px; font-weight: 650; color: var(--ink); }
-    .it-more .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .it-side { display: flex; align-items: center; padding-right: 12px; }
-    .it:has(details[open]) > .it-side { align-items: flex-start; padding-top: 18px; }
+    .it-more h4 { margin: 10px 0 2px; font-size: 13.5px; font-weight: 650; color: var(--ink); }
+    .it-more .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 10px; }
+    .it-more .acts .link { min-height: var(--tap); font-size: 14px; color: var(--ink-2); }
+    .it-more details.fold { margin-top: 4px; }
+    .it-more details.fold > summary { display: flex; padding: 0; min-height: var(--tap); font-size: 14px; }
+    .it-more details.fold > summary:hover { background: none; }
+    .it-side { position: absolute; top: 0; right: 12px; height: 90px; display: flex; align-items: center; }
     .cond { color: var(--ink-2); font-weight: 600; }
     .cond.app { color: var(--info); }
+    .it-p .cut { font-size: 13px; }
     .cond.multi { color: var(--warn); }
     .st { font-weight: 600; }
+    .nw { white-space: nowrap; }
     .st.bad { color: var(--bad); }
     .st.warn { color: var(--warn); }
     .st.want { color: var(--brand-ink); }
@@ -251,6 +321,7 @@
     .groups-card > .rows { margin: 10px -14px -14px; border-top: 1px solid var(--line-2); }
     .list-more { display: block; width: 100%; min-height: 48px; border: 0; border-top: 1px solid var(--line-2); background: var(--surface-2); color: var(--brand-ink); font-weight: 650; font-size: 14.5px; }
     .list-more:hover { background: var(--brand-soft); }
+    .stores-note.low { margin: 16px 0 0; }
 
     /* zwijane bloki: „Dlaczego tak?”, tabela, inne produkty */
     details.fold { margin-top: 12px; }
@@ -267,40 +338,44 @@
     @media (max-width: 820px) {
       body.planned .list-bar { display: flex; }
       body.planned #basketForm, body.planned #view-basket .examples, body.planned #dayRow, body.planned #dayBar, body.planned #dayWhy { display: none !important; }
+      /* pasek mówi już, na kiedy jest plan */
+      body.planned .plan-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     }
+    .opts-q { margin: 0; font-size: 17px; font-weight: 720; letter-spacing: -.01em; }
+    .opts-cap { margin: 2px 0 10px; font-size: 13.5px; color: var(--ink-3); }
     .opts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-    .opt { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-content: center; gap: 1px 10px; text-align: left; border: 1px solid var(--field); border-radius: var(--r-card); background: var(--surface); padding: 11px 14px; min-height: 62px; }
+    .opt { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; text-align: left; border: 1px solid var(--field); border-radius: var(--r-card); background: var(--surface); padding: 10px 14px; min-height: 64px; }
     .opt:hover { border-color: var(--brand); }
     .opt[aria-pressed="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); background: var(--brand-soft); }
-    .opt .dot { grid-row: span 2; align-self: center; width: 18px; height: 18px; border: 2px solid #7d838a; border-radius: 50%; }
-    .opt[aria-pressed="true"] .dot { border: 5px solid var(--brand); background: #fff; }
-    .opt .ol { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    .opt .on { font-size: 15px; font-weight: 700; line-height: 1.3; }
-    .opt .on span { font-weight: 500; color: var(--ink-2); }
-    .opt .ot { font-size: 18px; font-weight: 760; letter-spacing: -.015em; line-height: 1.2; white-space: nowrap; }
+    .opt .dot { width: 18px; height: 18px; border: 2px solid var(--icon); border-radius: 50%; }
+    .opt[aria-pressed="true"] .dot { border: 5px solid var(--brand); background: var(--surface); }
+    .opt .on { font-size: 16px; font-weight: 720; line-height: 1.3; display: block; }
+    .opt .os { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; display: block; }
+    .opt .or { text-align: right; white-space: nowrap; }
+    .opt .ot { font-size: 18px; font-weight: 760; letter-spacing: -.015em; line-height: 1.3; display: block; }
     .opt .ot small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
-    .opts-cap { margin: 0 0 8px; font-size: 14px; color: var(--ink-2); }
-    .opt .os { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
-    .opt .ox { font-size: 13.5px; color: var(--ink-2); text-align: right; line-height: 1.35; white-space: nowrap; }
-    .opt .os b { font-weight: 650; color: var(--ink); }
-    .plan-sum { margin: 14px 0 0; font-size: 14.5px; color: var(--ink-2); }
-    .plan-sum b { color: var(--ink); }
-    .plan-sum .tot { font-size: 21px; font-weight: 760; letter-spacing: -.015em; }
-    .plan-sum .saved { color: var(--brand-ink); font-weight: 650; }
+    /* rozbicie wybranego wariantu: sklepy + reszta = kwota z karty */
+    .receipt { margin: 0 0 12px; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+    .receipt li + li { border-top: 1px solid var(--line-2); }
+    .receipt a { display: flex; align-items: center; gap: 0 8px; min-height: 44px; padding: 4px 12px; color: var(--ink); text-decoration: none; font-size: 14px; }
+    .receipt a:hover { background: var(--surface-2); }
+    .receipt a:focus-visible { outline-offset: -2px; }
+    .receipt .rn { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; min-width: 0; }
+    .receipt .rc { color: var(--ink-3); font-size: 13px; white-space: nowrap; }
+    .receipt .rv { margin-left: auto; font-weight: 600; white-space: nowrap; }
+    .receipt .tot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 9px 12px; background: var(--surface-2); font-size: 14px; }
+    .receipt .tot b { font-size: 19px; font-weight: 760; letter-spacing: -.015em; }
+    .saved { margin: 0; font-size: 13.5px; color: var(--brand-ink); font-weight: 600; }
+    .receipt .saved { flex-basis: 100%; }
+    .plan-side > .saved { margin-bottom: 10px; font-size: 14.5px; }
     .plan-grid { display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 0 22px; align-items: start; margin-top: 16px; }
     .plan-side { grid-column: 2; grid-row: 1; position: sticky; top: 72px; }
     .plan-list { grid-column: 1; grid-row: 1; min-width: 0; }
-    .route { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-    .route a { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 44px; padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); text-decoration: none; font-size: 14px; }
-    .route a:hover { border-color: var(--brand); }
-    .route .rn { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; }
-    .route .rv { margin-left: auto; color: var(--ink-2); }
-    .plan-act { display: grid; margin-top: 12px; }
-    .plan-act:first-child { margin-top: 0; }
-    .plan-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-top: 4px; }
-    .plan-tools .why { margin: 0; }
-    .plan-tools .why[open] { flex-basis: 100%; }
-    .why p { margin: 0 0 8px; font-size: 14px; color: var(--ink-2); }
+    .plan-act { display: grid; gap: 4px; }
+    .plan-act .link { min-height: 44px; text-align: center; font-size: 14px; color: var(--ink-2); }
+    .plan-tools { margin-top: 12px; }
+    .plan-tools > .fold { margin-top: 0; }
+    .why p { margin: 0 0 8px; max-width: 70ch; font-size: 14px; color: var(--ink-2); }
     .trip { margin: 0 0 12px; scroll-margin-top: 68px; }
     .trip + .trip { margin-top: 12px; }
     .trip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 11px 14px; border-bottom: 1px solid var(--line-2); background: var(--surface-2); }
@@ -308,7 +383,6 @@
     .trip-head .cnt { font-size: 13.5px; color: var(--ink-3); }
     .trip-head .sum { margin-left: auto; font-weight: 740; font-size: 17px; }
     .trip-head .th-note { flex-basis: 100%; font-size: 13.5px; }
-    .trip-foot { margin: 0; padding: 10px 14px; border-top: 1px solid var(--line-2); font-size: 13.5px; color: var(--ink-3); }
     .bulk-tip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
     .bulk-tip span { flex: 1 1 220px; }
 
@@ -326,10 +400,11 @@
     .matrix .q { color: var(--ink-3); font-weight: 600; margin-right: 4px; }
     .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 14px; font-size: 13px; color: var(--ink-3); }
     .legend span { display: inline-flex; align-items: center; gap: 6px; }
-    .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--brand-soft); border: 1px solid #8cc4a6; }
+    .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--brand-soft); border: 1px solid var(--brand); }
 
     /* ---------- Strona startowa ---------- */
-    .start-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+    .start-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .start-grid:has(details[open]) { align-items: start; }
     .start-grid .card { margin: 0; }
     .deal { display: flex; }
     .deal:focus { outline: none; }
@@ -353,41 +428,42 @@
     .hid > span { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: break-word; }
 
     /* ---------- Okienka ---------- */
-    dialog.leaflet { border: 0; border-radius: var(--r-card); padding: 0; width: min(760px, 94vw); max-height: 92vh; color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+    dialog.leaflet { border: 0; border-radius: var(--r-card); padding: 0; width: min(760px, 94vw); max-height: 92vh; color: var(--ink); background: var(--surface); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
     dialog.leaflet::backdrop { background: rgba(20,20,18,.55); }
     dialog.leaflet .lhead { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
-    dialog.leaflet .lhead b { flex: 1; font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dialog.leaflet .lhead b { flex: 1; font-size: 16px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     dialog.leaflet .lhead button { border: 0; background: none; border-radius: var(--r); width: 44px; height: 44px; font-size: 17px; cursor: pointer; color: var(--ink-2); }
     dialog.leaflet .lhead button:hover { background: var(--bg); }
     dialog.leaflet .lhead button:focus-visible { outline-offset: -3px; }
     dialog.leaflet .lbody { overflow: auto; max-height: calc(92vh - 122px); background: var(--bg); text-align: center; }
-    dialog.leaflet img { display: block; max-width: 100%; margin: 0 auto; }
+    .lpic { position: relative; display: block; margin: 0 auto; cursor: zoom-in; }
+    .lpic.big { cursor: zoom-out; }
+    .lpic img { display: block; width: 100%; }
+    .lpic i { position: absolute; border: 3px solid #e30613; border-radius: 6px; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
     dialog.leaflet .lfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; font-size: 14px; color: var(--ink-3); border-top: 1px solid var(--line); }
-    dialog.leaflet .lfoot a { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; }
+    dialog.leaflet .lfoot .link { min-height: 44px; }
+    dialog.leaflet .lfoot .btns { display: flex; gap: 0 18px; }
     .leaflet-missing { margin: 0; padding: 36px 24px; font-size: 14px; color: var(--ink-2); }
     dialog.phone { width: min(400px, 94vw); }
     dialog.phone .pbody { padding: 18px 20px 20px; font-size: 14.5px; color: var(--ink-2); }
     dialog.phone .pbody p { margin: 10px 0 0; }
     dialog.phone .pbody .btn { width: 100%; }
     dialog.phone h3 { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 15.5px; color: var(--ink); }
-    dialog.phone .qr { text-align: center; }
-    dialog.phone .qr svg { width: 200px; height: 200px; }
+    dialog.phone .qr { width: 212px; margin: 12px auto 0; padding: 6px; background: #fff; border-radius: var(--r); }
+    dialog.phone .qr svg { display: block; width: 200px; height: 200px; }
     dialog.phone .purl { display: flex; gap: 8px; margin-top: 12px; }
     dialog.phone .purl .input { flex: 1; min-width: 0; font-size: 14px; height: 44px; }
     dialog.phone .purl .btn { width: auto; min-height: 44px; }
     dialog.settings { width: min(540px, 94vw); }
     dialog.settings .sbody { padding: 16px 20px 8px; font-size: 14.5px; color: var(--ink-2); overflow: auto; max-height: calc(92vh - 132px); }
     dialog.settings h4 { margin: 18px 0 2px; font-size: 16px; color: var(--ink); }
-    dialog.settings h4:first-child { margin-top: 0; }
+    dialog.settings .sbody > h4:first-child { margin-top: 0; }
     dialog.settings .shint { font-size: 13.5px; color: var(--ink-3); margin: 0 0 8px; }
     dialog.settings .lfoot .btn { min-height: 44px; }
-    .srow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; border-bottom: 1px solid var(--line-2); }
-    .srow .pick { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; color: var(--ink); cursor: pointer; }
-    .srow.off .pick { font-weight: 500; color: var(--ink-2); }
-    .srow .pick input { accent-color: var(--brand); width: 20px; height: 20px; margin: 0; }
-    .srow .stoggles { display: flex; flex-wrap: wrap; gap: 0 16px; }
-    .srow.off .stoggles { display: none; }
-    .srow .toggle { font-size: 13.5px; gap: 7px; white-space: nowrap; }
+    .picks { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pick { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px 0 10px; border: 1px solid var(--field); border-radius: var(--r); font-weight: 600; font-size: 14.5px; color: var(--ink-2); cursor: pointer; }
+    .pick:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); color: var(--ink); }
+    .pick input { accent-color: var(--fill); width: 18px; height: 18px; margin: 0; }
     .trip-input { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .trip-input input { width: 84px; height: 44px; font-size: 16px; text-align: right; }
     .pref-row { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 8px; margin: 6px 0; }
@@ -402,16 +478,17 @@
     /* ---------- Lista zakupów na telefonie: duże pola do odhaczania, sklep po sklepie ---------- */
     body.shopping .hero, body.shopping .settings-btn { display: none; }
     body.shopping #results .wrap { max-width: 640px; }
-    .shop-progress { height: 8px; background: #e2e1da; border-radius: 4px; overflow: hidden; margin: 0 0 12px; }
-    .shop-progress span { display: block; height: 100%; background: var(--brand); transition: width .2s; }
+    .shop-progress { height: 8px; background: var(--sunk); border-radius: 4px; overflow: hidden; margin: 0 0 12px; }
+    .shop-progress span { display: block; height: 100%; background: var(--fill); transition: width .2s; }
     .tick { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 1px 10px; align-items: center; min-height: 52px; padding: 10px 14px; border-top: 1px solid var(--line-2); cursor: pointer; }
     .trip-head + .tick { border-top: 0; }
-    .tick input { width: 24px; height: 24px; accent-color: var(--brand); margin: 0; grid-row: span 2; }
+    .tick input { width: 24px; height: 24px; accent-color: var(--fill); margin: 0; grid-row: span 2; }
     .tick .tl { font-weight: 650; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
     .tick .tp { grid-column: 2; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
     .tick .tp:empty { display: none; }
     .tick .tr { grid-row: 1 / span 2; grid-column: 3; font-weight: 700; font-size: 16px; text-align: right; }
-    .tick.done .tl, .tick.done .tp, .tick.done .tr { text-decoration: line-through; color: var(--ink-3); }
+    .tick.done span { color: var(--ink-3); font-weight: 500; }
+    .tick.done .tl { text-decoration: line-through; }
     .tick .tn { color: var(--bad); font-weight: 600; }
     .own-row { display: flex; align-items: center; border-top: 1px solid var(--line-2); padding-right: 12px; }
     .own-row .tick { flex: 1; min-width: 0; border-top: 0; }
@@ -420,12 +497,12 @@
     .own-form .input { flex: 1; min-width: 0; font-size: 16px; }
     .sync { position: relative; margin: 0 0 14px; padding-left: 16px; font-size: 13.5px; color: var(--ink-2); }
     .sync::before { content: ""; position: absolute; left: 0; top: .5em; width: 8px; height: 8px; border-radius: 3px; background: var(--ink-3); }
-    .sync.on::before { background: var(--brand); }
+    .sync.on::before { background: var(--fill); }
     .sync.off::before { background: #c77700; }
 
     /* ---------- Komunikat na dole ekranu ---------- */
     .toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; width: max-content; max-width: min(560px, calc(100vw - 24px));
-             display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 16px; min-height: 52px; border-radius: var(--r-card); background: #22262b; color: #fff; font-size: 14.5px; line-height: 1.35; box-shadow: var(--shadow-lg); }
+             display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 16px; min-height: 52px; border-radius: var(--r-card); background: #22262b; color: #fff; border: 1px solid var(--edge); font-size: 14.5px; line-height: 1.35; box-shadow: var(--shadow-lg); }
     .toast span { overflow-wrap: anywhere; padding: 6px 8px 6px 0; }
     .toast button { border: 0; background: none; color: #9be3bf; font-weight: 700; min-height: 44px; padding: 0 10px; white-space: nowrap; }
     .toast button:focus-visible { outline-color: #fff; }
@@ -437,7 +514,7 @@
     .empty p { margin: 0 0 14px; color: var(--ink-2); }
     .empty .examples { justify-content: center; }
     .error { background: var(--bad-soft); color: var(--bad); border-radius: var(--r); padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .skel { background: linear-gradient(90deg, #ecebe6 0%, #f5f4f0 50%, #ecebe6 100%); background-size: 200% 100%; animation: sh 1.2s infinite linear; border-radius: var(--r-s); }
+    .skel { background: linear-gradient(90deg, var(--skel) 0%, var(--skel-2) 50%, var(--skel) 100%); background-size: 200% 100%; animation: sh 1.2s infinite linear; border-radius: var(--r-s); }
     @keyframes sh { from { background-position: 200% 0; } to { background-position: -200% 0; } }
     .skel-card { padding: 10px 12px; display: flex; gap: 12px; align-items: center; min-height: 72px; }
     @media (prefers-reduced-motion: reduce) { .skel { animation: none; } * { transition: none !important; } }
@@ -458,8 +535,13 @@
     @media (max-width: 820px) {
       .plan-grid { grid-template-columns: minmax(0, 1fr); }
       .plan-side, .plan-list { grid-column: 1; grid-row: auto; position: static; }
-      .plan-list { margin-top: 8px; }
-      .route { grid-template-columns: 1fr 1fr; }
+      .plan-list { margin-top: 12px; }
+      .receipt { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line-2); margin-bottom: 10px; }
+      .receipt li { background: var(--surface); }
+      .receipt li + li { border: 0; }
+      /* kwota razem stoi tuż wyżej, na wybranej karcie */
+      .receipt .rc, .receipt.short .tot > :not(.saved), .receipt.short .tot:not(:has(.saved)) { display: none; }
+      .receipt li:last-child, .receipt li:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
       .start-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 620px) {
@@ -498,25 +580,29 @@
       #results { padding: 18px 0 32px; }
       .results-head { margin-bottom: 10px; }
       .results-head h2 { font-size: 20px; }
-      .results-head .btns { width: 100%; }
-      .results-head .btns .btn { flex: 1 1 auto; }
+      .results-head { flex-wrap: nowrap; align-items: flex-start; }
+      /* same ikony obok nazwy; pełny tekst czyta czytnik ekranu */
+      .results-head .btns { flex-wrap: nowrap; flex-shrink: 0; }
+      .head-btn { width: 44px; padding: 0; }
+      .head-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
       .lowest { margin-bottom: 10px; }
       .toolbar { gap: 8px; margin-bottom: 10px; }
       .seg { width: 100%; }
       .seg button { padding: 0 6px; }
       .store-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; width: calc(100% + 28px); }
       .store-filter .toggle { flex-shrink: 0; margin-right: 6px; }
-      .it-more, .it.sub .it-more { padding: 2px 12px 14px; }
-      .it-more .acts .btn { flex: 1 1 auto; }
-      .it.sub summary { padding-left: 72px; }
+      .it-more { padding: 2px 12px 12px; }
+      .facts > .tile { --pic: 112px; }
+      /* długi warunek idzie pod cenę, na całą szerokość */
+      .it.wc .it-p, .it.wc .chev { grid-row: 2; }
+      .it.wc .it-c { grid-column: 2 / -1; }
+      .it.sub.wc .it-c { grid-column: 1 / -1; }
+      /* tytuł i warunek na całą szerokość, strzałka obok ceny */
+      .deal .it-main, .deal .it-c, .deal .it.wc .it-c { grid-column: 2 / -1; }
+      .deal .chev, .deal .it.wc .chev, .deal .it.wc .it-p { grid-row: 4; }
       .opts { grid-auto-flow: row; gap: 8px; }
       .opt { padding: 8px 12px; min-height: 58px; }
-      .plan-sum { margin-top: 10px; font-size: 14px; }
       .plan-grid { margin-top: 10px; }
-      .route a { padding: 5px 10px; min-height: 48px; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.3; }
-      .route .rv { margin-left: 16px; font-size: 13.5px; }
-      .plan-act { margin-top: 10px; }
-      .srow .stoggles { width: 100%; margin-top: -6px; }
       dialog.settings .sbody { padding: 14px 16px 8px; }
       footer { padding: 14px 0 18px; }
     }
@@ -525,12 +611,43 @@
       .store-filter { margin: 0 -10px; padding: 0 10px; width: calc(100% + 20px); }
       .tab { padding: 0 3px; gap: 4px; font-size: 14px; }
       .tab .count { min-width: 18px; padding: 0 4px; }
-      .it summary { grid-template-columns: 40px minmax(0, 1fr) auto 12px; gap: 0 9px; padding: 9px 10px; }
-      .it.sub summary { padding-left: 59px; }
-      .it .tile { width: 40px; height: 40px; font-size: 22px; }
-      .it-side { padding-right: 10px; }
+      .it summary { --pic: 44px; gap: 0 9px; padding: 8px 10px; }
+      .it.sub summary { padding-left: 63px; }
+      .deal .it summary { --pic: 60px; padding-right: 62px; }
+      .it-side { right: 9px; }
+      .facts { gap: 10px; }
+      .it-more .acts { gap: 0 10px; }
+      .it-more .acts .btn { padding: 0 10px; font-size: 13.5px; }
+      .it-more .acts .link { font-size: 13.5px; }
+      .facts > .tile { --pic: 92px; }
+      .opt { padding: 8px 10px; gap: 0 8px; }
+      .opt .ot { font-size: 17px; }
+      .receipt a { padding: 4px 8px; font-size: 13.5px; flex-wrap: wrap; }
       .seg button { font-size: 13px; padding: 0 4px; }
-      .deal .it summary { grid-template-columns: 40px minmax(0, 1fr) 12px; }
+    }
+
+    /* ---------- Wydruk: sama lista, sklep po sklepie, z kratkami do odhaczania ---------- */
+    @page { margin: 14mm; }
+    @media print {
+      body { background: #fff; font-size: 11pt; }
+      .topbar, .hero, footer, .toast, .opts-q, .opts-cap, .opts, .plan-side, .plan-tools, .notice, .stores-note, .btns, .toolbar, .shop-progress, .sync, .own-form, #tickReset, .chev, .it .tile, .it-side, .it-more, .list-more, .matrix-fold, .no-print, .icon-btn { display: none !important; }
+      .wrap { max-width: none !important; padding: 0; }
+      #results { padding: 0; }
+      .plan-title { position: static !important; width: auto !important; height: auto !important; }
+      .plan-grid, .start-grid { display: block; margin: 0; }
+      .plan-list, body.shopping #resultsInner { columns: 2; column-gap: 9mm; }
+      .results-head { column-span: all; margin-bottom: 8px; }
+      .card, .trip-head { border: 0; box-shadow: none; background: none; border-radius: 0; overflow: visible; }
+      .trip { margin: 0 0 14px !important; }
+      .trip-head { padding: 3px 0; border-bottom: 1.5pt solid #000; break-after: avoid; }
+      .it, .tick { break-inside: avoid; border-color: #ccc; }
+      .it summary { grid-template-columns: 14px minmax(0, 1fr) auto; min-height: 0; padding: 4px 0; gap: 0 8px; }
+      .it summary::before { content: ""; width: 12px; height: 12px; border: 1pt solid #000; grid-row: 1 / -1; }
+      .it-t { font-size: 11pt; }
+      .it-p b, .tick .tr { font-size: 11pt; }
+      .it-s, .it-c, .it-p small, .tick .tp { font-size: 9.5pt; }
+      .tick { padding: 4px 0; min-height: 0; grid-template-columns: 16px minmax(0, 1fr) auto; }
+      .tick input { width: 13px; height: 13px; }
     }
   </style>
 </head>
@@ -621,8 +738,8 @@
               <button class="btn" type="submit">Obserwuj</button>
             </form>
             <p class="form-error" id="watchError" role="alert"></p>
-            <div class="examples">
-              <p class="hint">Nowe promocje oznaczymy tutaj po każdej aktualizacji gazetek. Powiadomienie na telefon przyjdzie tylko wtedy, gdy masz je ustawione. Limit ceny jest opcjonalny (dla towaru na wagę: za kg).</p>
+            <div class="examples" id="watchHint">
+              <p class="hint">Nowe promocje oznaczymy tutaj po każdej aktualizacji gazetek. Limit ceny jest opcjonalny (na wagę: za kg).</p>
             </div>
           </div>
         </div>
@@ -641,8 +758,8 @@
 
   <dialog class="leaflet" id="leafletDialog" aria-labelledby="leafletTitle">
     <div class="lhead"><b id="leafletTitle"></b><button type="button" id="leafletClose" aria-label="Zamknij">✕</button></div>
-    <div class="lbody"><img id="leafletImg" alt="Fragment gazetki z ofertą"><p class="leaflet-missing" id="leafletMissing" hidden>Nie udało się pokazać tej strony gazetki. Mogła zniknąć po aktualizacji gazetek — cenę sprawdź w sklepie albo w aplikacji sieci.</p></div>
-    <div class="lfoot"><span id="leafletInfo"></span><a id="leafletFull" target="_blank" rel="noopener">Cała strona gazetki ↗</a></div>
+    <div class="lbody" id="leafletBody" tabindex="0" role="group" aria-label="Obraz gazetki"><div class="lpic" id="leafletPic"><img id="leafletImg" alt="Fragment gazetki z ofertą"><i id="leafletMark" hidden></i></div><p class="leaflet-missing" id="leafletMissing" hidden>Nie udało się pokazać tej strony gazetki. Mogła zniknąć po aktualizacji gazetek — cenę sprawdź w sklepie albo w aplikacji sieci.</p></div>
+    <div class="lfoot"><span id="leafletInfo"></span><span class="btns"><button type="button" class="link" id="leafletZoom">Powiększ</button><button type="button" class="link" id="leafletFull">Cała strona</button></span></div>
   </dialog>
 
   <dialog class="leaflet settings" id="settingsDialog" aria-labelledby="settingsTitle">
@@ -753,11 +870,15 @@
         + [...a.attributes].filter(x => x.name.startsWith('data-')).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('');
       return { sel, i: [...root.querySelectorAll(sel)].indexOf(a) };
     }
+    const drawn = new WeakMap(), seenPics = new Set();
     function swap(root, html) {
+      if (drawn.get(root) === html) return;   // nic nowego: zdjęcia nie mrugają, a fokus zostaje
+      drawn.set(root, html);
       const a = document.activeElement;
       const key = focusKey(root) || (!a || a === document.body || a === root ? lostFocus.get(root) : null);
       const open = new Set([...root.querySelectorAll('details[open][data-key]')].map(d => d.dataset.key));   // rozwinięte zostają rozwinięte
       root.innerHTML = html;
+      for (const img of root.querySelectorAll('img[data-pic]')) if (seenPics.has(img.src)) img.classList.add('ok');
       if (open.size) for (const d of root.querySelectorAll('details[data-key]')) d.open = open.has(d.dataset.key);
       lostFocus.delete(root);
       if (!key) return;
@@ -819,18 +940,18 @@
     // Zdjęcie produktu leży na ikonie i pokazuje się dopiero po wczytaniu, więc nic nie skacze, a brak zdjęcia to po prostu ikona
     const thumbUrl = (id) => `${API_BASE}/api/deals/${encodeURIComponent(id)}/thumb`;
     const noThumb = new Set();   // serwer nie ma zdjęcia tej oferty: nie pytamy drugi raz
-    const tile = (d) => {
-      const thumb = d.thumb_box && !noThumb.has(d.id) ? thumbUrl(d.id) : '';
-      const src = d.image_url || thumb;
-      return `<span class="tile" aria-hidden="true">${iconFor(d.name, d.category)}${src ? `<img src="${esc(src)}" alt="" width="48" height="48" loading="lazy" data-pic="${esc(d.id)}"${d.image_url && thumb ? ` data-next="${esc(thumb)}"` : ''}>` : ''}</span>`;
+    const picOf = (d) => {
+      const thumb = d.thumb_box && !noThumb.has(d.id) ? thumbUrl(d.id) : '', src = d.image_url || thumb;
+      return src ? `<img src="${esc(src)}" alt="" loading="lazy" data-pic="${esc(d.id)}"${d.image_url && thumb ? ` data-next="${esc(thumb)}"` : ''}>` : '';
     };
-    document.addEventListener('load', (e) => { if (e.target.dataset?.pic) e.target.classList.add('ok'); }, true);
+    const tile = (d) => `<span class="tile" aria-hidden="true">${iconFor(d.name, d.category)}${picOf(d)}</span>`;
+    document.addEventListener('load', (e) => { if (e.target.dataset?.pic) { e.target.classList.add('ok'); seenPics.add(e.target.src); } }, true);
     document.addEventListener('error', (e) => {
       const img = e.target;
       if (!img.dataset?.pic) return;
       if (img.dataset.next) { img.src = img.dataset.next; delete img.dataset.next; return; }
       noThumb.add(img.dataset.pic);
-      img.remove();
+      (img.closest('.facts > .tile') || img).remove();   // w wierszu zostaje ikona, duże zdjęcie znika całe
     }, true);
 
     // ---------- Nazwy, warunki i stany oferty ----------
@@ -843,10 +964,13 @@
     // Ilość z pola size_label, o ile nie ma jej już w nazwie
     const extraSize = (d) => d.size_label && !flat(d.name).includes(flat(d.size_label)) ? d.size_label : '';
     const plainName = (d) => calmName(d.name) + (extraSize(d) ? `, ${extraSize(d)}` : '');
-    const nameHtml = (d) => esc(calmName(d.name)) + (extraSize(d) ? ` <span class="sz">${esc(extraSize(d))}</span>` : '');
+    // „500 g” nie rozpada się na dwa wiersze
+    const showName = (name) => esc(calmName(name)).replace(/(\d) (?=(?:g|kg|ml|l|szt)(?![\p{L}\d]))/gu, '$1\u00a0');
+    const nameHtml = (d) => showName(d.name) + (extraSize(d) ? ` <span class="sz">${esc(extraSize(d))}</span>` : '');
 
     // Prawdziwe warunki promocji osobno od haseł marketingowych („supercena”) i kaucji.
     // Czy cena wymaga aplikacji lub karty, rozstrzyga serwer (pole needs_app oferty, models/conditions.py).
+    const shortCond = (s) => s.replace(/przy zakupie (?=\d)/g, 'przy ');
     function conditionsOf(o) {
       let text = o.conditions || '', deposit = '';
       text = text.replace(/(?:, )?(\+ kaucja(?: [\d,]+ zł)?)$/, (_, k) => { deposit = k; return ''; });
@@ -854,14 +978,15 @@
       const s = parts.join(', ').toLowerCase();
       const multi = /przy zakupie|\d\s*\+\s*\d|wielosztuk|drugi|drugie|kup \d|pak|zgrzewk|karton|w cenie \d/.test(s);
       const real = o.needs_app || multi || /limit/.test(s);
-      const short = parts.join(', ').replace(/przy zakupie (?=\d)/g, 'przy ');
-      return { app: !!o.needs_app, points: !!o.needs_points, multi, real, deposit, text: real ? short : '', slogan: real ? '' : parts.join(', ') };
+      // W wierszu krótko: nazwa sklepu stoi obok, więc nazwę jego aplikacji podajemy dopiero w szczegółach
+      const full = parts.join(', '), short = shortCond(full).replace(/(z (?:aplikacją|kartą)) [^,]+/, '$1');
+      return { app: !!o.needs_app, multi, deposit, text: real ? short : '', full: real ? full : '', slogan: real ? '' : full };
     }
     // „z aplikacją Żappka, przy 2 szt. + kaucja”: jedna linijka w wierszu
     function condHtml(o) {
       const c = conditionsOf(o);
       return (c.text ? `<span class="cond ${c.app ? 'app' : c.multi ? 'multi' : ''}">${esc(c.text)}</span>` : '')
-        + (c.deposit ? `<span title="Kaucja za opakowanie, doliczana przy kasie">${esc(c.deposit)}</span>` : '');
+        + (c.deposit ? `<span class="nw" title="Kaucja za opakowanie, doliczana przy kasie">${esc(c.deposit)}</span>` : '');
     }
     // To samo w zdaniu z najniższą ceną; limit sztuk tam pomijamy, bo nie podnosi ceny
     const condText = (o) => conditionsOf(o).text.split(', ').filter(p => p && !/^limit/i.test(p)).join(', ');
@@ -872,7 +997,7 @@
     function statusHtml(d, { regular = isRegular(d), ends = endsOn(d) } = {}) {
       const out = [];
       if (d.unconfirmed) out.push('<span class="st warn" title="Ceny z tej oferty nie udało się potwierdzić w gazetce">sprawdź w sklepie</span>');
-      if (ends) out.push('<span class="st bad">ostatni dzień</span>');
+      if (ends) out.push('<span class="st bad nw">ostatni dzień</span>');
       if (out.length) return out.join('');
       if (regular) return '<span class="st calm">zwykła cena</span>';
       if (/^(od |było)/.test(d.history_note || '')) return `<span class="st warn">${esc(d.history_note)}</span>`;
@@ -882,31 +1007,35 @@
     const CHEVRON = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>';
     // Wiersz oferty; `more` jest po dotknięciu. key: ten sam wiersz po przerysowaniu zostaje otwarty
     const itemRow = ({ key, pic = '', title, sub = '', line = '', price = '', small = '', more = '', side = '', cls = '' }) => `
-      <div class="it ${cls}">
+      <div class="it ${cls}${line.replace(/<[^>]*>/g, '').length > 22 ? ' wc' : ''}">
         <details data-key="${esc(key)}">
           <summary data-key="${esc(key)}">${pic}
-            <span class="it-main"><span class="it-t">${title}</span>${sub ? `<span class="it-s">${sub}</span>` : ''}${line ? `<span class="it-c">${line}</span>` : ''}</span>
+            <span class="it-main"><span class="it-t">${title}</span>${sub ? `<span class="it-s">${sub}</span>` : ''}</span>${line ? `<span class="it-c">${line}</span>` : ''}
             <span class="it-p num">${price ? `<b>${price}</b>` : ''}${small ? `<small>${small}</small>` : ''}</span>${CHEVRON}
           </summary>
           <div class="it-more">${more}</div>
         </details>${side}
       </div>`;
 
-    // Szczegóły oferty: cena zwykła, historia, ważność, cena z aplikacją i przyciski
-    function dealFacts(d, { times = 1, unit = true, skipApp = false } = {}) {
-      const c = conditionsOf(d), out = [], was = d.regular_price && d.regular_price > d.promo_price;
+    // Szczegóły oferty: większe zdjęcie, a obok cena zwykła, historia, ważność i cena z aplikacją
+    const percent = (d) => Math.floor(d.discount_percent + 0.05);   // w dół, jak w gazetkach
+    function dealFacts(d, { times = 1, unit = true, skipApp = false, notes = [] } = {}) {
+      const c = conditionsOf(d), out = notes.map(x => esc(x[0].toUpperCase() + x.slice(1))), was = d.regular_price && d.regular_price > d.promo_price;
       // Na wagę: gazetka podaje cenę za 100 g albo za kg, a my zawsze za kg, żeby pasowała do ceny w planie
       const perKg = d.sold_by_weight && d.unit_price ? d.unit_price / d.promo_price : 0;
       const price = (v) => perKg ? `${money(v * perKg)}/kg` : money(v * times);
-      if (was) out.push(`Zwykle <s>${price(d.regular_price)}</s>${d.discount_percent ? ` <span class="cut">−${Math.round(d.discount_percent)}%</span>` : ''}`);
-      if (d.low_30) out.push(`Najniższa cena z 30 dni: <span class="num">${price(d.low_30)}</span>`);
-      if (unit && unitPrice(d)) out.push(`<span class="num">${unitPrice(d)}</span>`);
+      const same = was && d.low_30 && Math.abs(d.low_30 - d.regular_price) < 0.005;
+      if (was) out.push(`Zwykle${same ? ' i przez ostatnie 30 dni' : ''} <s>${price(d.regular_price)}</s>${d.discount_percent ? ` <span class="cut">−${percent(d)}%</span>` : ''}`);
+      if (d.low_30 && !same) out.push(`Najniższa cena z 30 dni: <span class="num">${price(d.low_30)}</span>`);
+      if (c.full) out.push(esc(c.full[0].toUpperCase() + c.full.slice(1)));
       if (d.history_note) out.push(esc(d.history_note[0].toUpperCase() + d.history_note.slice(1)));
       if (d.unconfirmed) out.push('Nie udało się potwierdzić tej ceny w gazetce. Sprawdź ją na półce.');
       if (c.slogan) out.push(esc(c.slogan[0].toUpperCase() + c.slogan.slice(1)));
       if (d.size_label === null && !d.sold_by_weight && !(d.unit_price && d.unit !== 'szt.')) out.push('Gazetka nie podaje wielkości opakowania');
-      if (d.valid_to) out.push(`Ważne ${d.valid_from ? `${fmtDate(d.valid_from)}–` : 'do '}${fmtDate(d.valid_to)}`);
-      return `<ul>${out.map(x => `<li>${x}</li>`).join('')}</ul>${skipApp ? '' : appHints(d)}`;
+      const last = [unit && !d.sold_by_weight && unitPrice(d) ? `<span class="num">${unitPrice(d)}</span>` : '', d.valid_to ? `ważne ${d.valid_from ? `${fmtDate(d.valid_from)}–` : 'do '}${fmtDate(d.valid_to)}` : ''].filter(Boolean).join(', ');
+      if (last) out.push(last[0].toUpperCase() + last.slice(1));
+      const pic = picOf(d);
+      return `<div class="facts">${pic ? `<span class="tile" aria-hidden="true">${pic}</span>` : ''}<div><ul>${out.map(x => `<li>${x}</li>`).join('')}</ul>${skipApp ? '' : appHints(d)}</div></div>`;
     }
     // „Z aplikacją Moja Biedronka: 1,99 zł zamiast 3,49 zł”: cena z aplikacją, której klient nie ma, albo za punkty
     const appHints = (x) => (x.app_offers || []).map(a => `<p class="app-hint">${esc(a.text)}</p>`).join('');
@@ -915,12 +1044,12 @@
 
     // Które sklepy nie mają gazetki na ten dzień: „Biedronka: nowej gazetki spożywczej jeszcze nie ma”
     const lowerFirst = (s) => s ? s[0].toLowerCase() + s.slice(1) : '';
-    function storesNote(list = state.storeStatus) {
+    function storesNote(list = state.storeStatus, cls = '') {
       const mine = state.settings.my_stores, short = (list || []).filter(s => s.status !== 'ok' && s.note && !/^zamkni/i.test(s.note) && (!mine.length || mine.includes(s.store)));
       if (!short.length) return '';
       const byNote = new Map();   // ten sam powód raz, z kilkoma sklepami
       for (const s of short) { const n = lowerFirst(s.note).replace(/\.$/, ''); byNote.set(n, [...(byNote.get(n) || []), s.store]); }
-      return `<p class="stores-note">${[...byNote].map(([n, stores]) => `<b>${stores.map(esc).join(', ')}</b>: ${esc(n)}.`).join(' ')}</p>`;
+      return `<p class="stores-note ${cls}">${[...byNote].map(([n, stores]) => `<b>${stores.map(esc).join(', ')}</b>: ${esc(n)}.`).join(' ')}</p>`;
     }
     // Zapas, gdy serwer nie zna /api/popular
     const POPULAR = [['Masło', 'masło', '🧈'], ['Kawa', 'kawa ziarnista', '☕'], ['Kurczak', 'kurczak', '🍗'], ['Jajka', 'jaja', '🥚'], ['Piwo', 'piwo', '🍺'], ['Energetyki', 'energetyki', '⚡']]
@@ -1316,16 +1445,16 @@
     function startCard(o, onList) {
       const d = o.deal;
       const wanted = o.reasons.includes('z Twojej listy') ? '<span class="st want" title="Obserwujesz albo masz na zapisanej liście">z Twojej listy</span>' : '';
-      const good = o.reasons.filter(x => x !== 'z Twojej listy' && x !== 'ostatni dzień' && !x.startsWith('−'));
-      const more = `${good.length ? `<ul>${good.map(x => `<li>${esc(x[0].toUpperCase() + x.slice(1))}</li>`).join('')}</ul>` : ''}${dealFacts(d)}
+      const good = o.reasons.filter(x => x !== 'z Twojej listy' && x !== 'ostatni dzień' && !x.startsWith('−') && !(d.low_30 && /30 dni/.test(x)));
+      const more = `${dealFacts(d, { notes: good })}
         ${o.also.length ? `<h4>Podobne</h4><ul>${o.also.map(a => `<li>${esc(a.store)}: ${esc(calmName(a.name))}, <b class="num">${esc(a.price_label)}</b></li>`).join('')}</ul>` : ''}${acts(d)}`;
       return `<article class="card deal" tabindex="-1">${itemRow({
         key: `start:${d.id}`, pic: tile(d),
-        title: esc(calmName(o.name)) + (extraSize({ name: o.name, size_label: d.size_label }) ? ` <span class="sz">${esc(d.size_label)}</span>` : ''),
+        title: showName(o.name) + (extraSize({ name: o.name, size_label: d.size_label }) ? ` <span class="sz">${esc(d.size_label)}</span>` : ''),
         line: storeTag(d.store) + wanted + condHtml(d) + statusHtml(d),
         price: esc(o.price_label), small: `<s>${esc(o.regular_label.replace(/\/.*$/, ''))}</s> <span class="cut">−${o.discount}%</span>`,
         more, side: `<div class="it-side">${addBtn(o.list_text, o.name, onList.has(o.list_text.toLowerCase()))}</div>`,
-      }).replace('class="it "', 'class="it" style="flex:1;min-width:0"')}</article>`;
+      })}</article>`;
     }
     function drawStart() {
       if (state.searchQ || document.body.classList.contains('shopping')) return;
@@ -1338,7 +1467,7 @@
           <p>Sprawdzone obniżki ważne ${esc(whenText(day))}${closed ? ` (${esc(closed)}, większość sklepów zamknięta)` : ''}${mine ? ' w Twoich sklepach' : ''}. ${state.settingsLoaded ? `<button class="link" type="button" data-settings="1">${mine ? 'Zmień sklepy' : 'Wybierz swoje sklepy'}</button>` : ''}</p></div></div>
         <div class="start-grid">${offers.slice(0, startShown).map(o => startCard(o, onList)).join('')}</div>
         ${left > 0 ? `<div class="start-more"><button class="btn btn-ghost" type="button" data-more="1">Pokaż więcej (${left})</button></div>` : ''}
-        ${storesNote().replace('class="stores-note"', 'class="stores-note" style="margin-top:16px"')}`);
+        ${storesNote(undefined, 'low')}`);
     }
     function moreStart() {
       const from = startShown;
@@ -1351,7 +1480,10 @@
     $('searchForm').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
     $('quick').addEventListener('click', (e) => {
       const b = e.target.closest('[data-q]');
-      if (b) { input.value = b.dataset.q; runSearch(); }
+      if (!b) return;
+      input.value = b.dataset.q;
+      runSearch();
+      if (e.detail === 0) $('resultsInner').focus({ preventScroll: true });   // klawiatura: przyciski właśnie zniknęły
     });
     // Tylko produkty, które tego dnia naprawdę są w promocji
     let popularSeq = 0;
@@ -1436,7 +1568,7 @@
     };
 
     const SEARCH_FIRST = 12;   // tyle pozycji od razu, reszta po „Pokaż wszystkie”
-    const discountText = (d) => d.discount_percent ? `<span class="cut">−${Math.round(d.discount_percent)}%</span>` : '';
+    const discountText = (d) => d.discount_percent ? `<span class="cut">−${percent(d)}%</span>` : '';
     // Wiersz oferty ze sklepem: w wyszukiwarce, obserwowanych i „tylko z aplikacją”
     const dealRow = (d, { key = 'szukaj', sub = false, title = '', extra = '' } = {}) => itemRow({
       key: `${key}:${d.id}`, pic: sub ? '' : tile(d), cls: sub ? 'sub' : '',
@@ -1445,6 +1577,15 @@
       small: [unitPrice(d), state.sort === 'discount' || !unitPrice(d) ? discountText(d) : ''].filter(Boolean).join(' '),
       more: dealFacts(d, { unit: false }) + acts(d),
     });
+    const ICON = (path) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+    const PLUS = ICON('<path d="M12 5v14M5 12h14"/>'), CHECK = ICON('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), BELL = ICON('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>');
+    // Przyciski przy nazwie wyniku; na telefonie widać z nich same ikony
+    function headBtns(term) {
+      const listed = splitList(listText()).some(x => x.toLowerCase() === term.toLowerCase()), seen = isWatched(term);
+      return `<div class="btns"><button class="btn btn-ghost head-btn" type="button" ${seen ? 'disabled' : `data-watch="${esc(term)}"`} title="${seen ? 'Obserwujesz' : 'Obserwuj ten produkt'}">${seen ? CHECK : BELL}<span>${seen ? 'Obserwujesz' : 'Obserwuj'}</span></button><button
+        class="btn btn-ghost head-btn" type="button" ${listed ? 'disabled' : `data-add="${esc(term)}"`} title="${listed ? 'Już na liście' : 'Dodaj do listy zakupów'}">${listed ? CHECK : PLUS}<span>${listed ? 'Na liście' : 'Do listy zakupów'}</span></button></div>`;
+    }
+    const doneBtn = (btn, text) => { btn.disabled = true; if (btn.classList.contains('head-btn')) btn.innerHTML = `${CHECK}<span>${text}</span>`; else btn.textContent = `✓ ${text}`; };
 
     function drawSearch() {
       const { data, query } = state.search;
@@ -1476,20 +1617,20 @@
         ? notice(`Tylko Twoje sklepy. W pozostałych jest jeszcze ${othersCount}. <button class="link" type="button" data-allstores="1">Pokaż wszystkie sklepy</button>`)
         : state.allStores && state.settings.my_stores.length
           ? notice('Pokazujemy wszystkie sklepy. <button class="link" type="button" data-allstores="0">Tylko moje sklepy</button>') : '';
-      const status = storesNote(data.store_status || state.storeStatus);
+      // Przy wynikach tylko wtedy, gdy klient wybrał sklep, którego gazetki brakuje; gdy nic nie ma, zawsze
+      const status = !all.length || state.settings.my_stores.length ? storesNote(data.store_status || state.storeStatus, 'low') : '';
       if (!all.length && (data.other_deals || []).length) {
         // Nic tego rodzaju — pokazujemy to, co jest (np. tylko 'Bułka z serem' dla 'ser')
         state.search.data = Object.assign({}, data, { deals: data.other_deals, other_deals: [] });
         state.search.onlyOthers = true;
         return drawSearch();
       }
-      const headBtns = `<div class="btns">${watchButton(term, 'btn btn-ghost')}<button class="btn btn-ghost" type="button" data-add="${esc(term)}">+ Do listy zakupów</button></div>`;
       if (!all.length && groupList.length) {
-        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Bez konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div>${headBtns}</div><div class="toolbar">${appToggle}</div>` + groupsCard + appCard + status);
+        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Bez konkretnych cen w gazetkach, ale są promocje na grupę produktów.</p></div>${headBtns(term)}</div><div class="toolbar">${appToggle}</div>` + groupsCard + appCard + status);
         return;
       }
       if (!all.length && appCard) {
-        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Promocje ${esc(whenText())} są tylko z aplikacją lub za punkty.</p></div>${headBtns}</div><div class="toolbar">${appToggle}</div>` + appCard + status);
+        setResults('search', myNote + `<div class="results-head"><div><h2>„${esc(term)}”</h2><p>Promocje ${esc(whenText())} są tylko z aplikacją lub za punkty.</p></div>${headBtns(term)}</div><div class="toolbar">${appToggle}</div>` + appCard + status);
         return;
       }
       if (!all.length) {
@@ -1502,12 +1643,12 @@
               : `<p>Żadna gazetka nie ma ${esc(whenText())} tego produktu w promocji. Spróbuj ogólniejszej nazwy${data.closed || shopDay() !== isoToday() ? ' albo innego dnia' : ''}.</p>`}
             <p>${watchButton(term, 'btn btn-ghost')}</p>
             <p class="hint">${state.popularSure ? 'W promocji są:' : 'Popularne:'}</p>${popularChips()}
-          </div><div style="margin-top:14px">${status}</div>`);
+          </div>${status}`);
         return;
       }
 
       const storesInResults = [...new Set(all.map(d => d.store))];
-      const m = metric[state.sort];
+      const many = all.length > 3, m = metric[many ? state.sort : 'price'];   // trzy oferty widać naraz: bez sortowania i filtrów
       const deals = visibleDeals();
 
       // Grupowanie tej samej oferty z różnych sklepów: oferta trafia do grupy, jeśli zawiera
@@ -1535,19 +1676,19 @@
         ${myNote}
         <div class="results-head">
           <div><h2>„${esc(term)}” ${esc(whenText())}</h2><p>${deals.length ? esc(countText(deals)) : 'Brak ofert w wybranych sklepach'}</p></div>
-          ${headBtns}
+          ${headBtns(term)}
         </div>
-        ${best ? `<p class="lowest">Najtaniej ${lowest(best)}${lowestCond ? `, <span class="cond ${best.needs_app ? 'app' : 'multi'}">${esc(lowestCond)}</span>` : ''}
+        ${best && deals.length > 1 ? `<p class="lowest">Najtaniej ${lowest(best)}${lowestCond ? `, <span class="cond ${best.needs_app ? 'app' : 'multi'}">${esc(lowestCond)}</span>` : ''}
           ${plain ? `<span class="plain">Bez żadnych warunków: ${lowest(plain)}</span>` : ''}</p>` : ''}
-        <div class="toolbar">
-          <div class="seg" role="group" aria-label="Sortowanie">
+        ${many || state.noApp ? `<div class="toolbar">
+          ${many ? `<div class="seg" role="group" aria-label="Sortowanie">
             <button type="button" data-sort="price" aria-pressed="${state.sort === 'price'}">Najtańsze</button>
             <button type="button" data-sort="unit" aria-pressed="${state.sort === 'unit'}">Cena za kg / l</button>
             <button type="button" data-sort="discount" aria-pressed="${state.sort === 'discount'}"><span class="wide">Największy rabat</span><span class="narrow">Rabat</span></button>
-          </div>
-          <div class="store-filter" role="group" aria-label="Filtry">${appToggle}${storesInResults.length > 1 ? storesInResults.map(s =>
+          </div>` : ''}
+          <div class="store-filter" role="group" aria-label="Filtry">${state.noApp || appDeals.length || all.some(d => d.needs_app) ? appToggle : ''}${many && storesInResults.length > 1 ? storesInResults.map(s =>
             `<button type="button" class="chip sf" data-store="${esc(s)}" aria-pressed="${!state.onlyStores || state.onlyStores.has(s)}">${storeDot(s)}${esc(s)}</button>`).join('') : ''}</div>
-        </div>`;
+        </div>` : ''}`;
 
       // Limit liczymy w ofertach, a nie w grupach
       let shown = 0, cutAt = list.length;
@@ -1564,8 +1705,7 @@
           <summary>Inne produkty ze słowem „${esc(term)}” (${others.length})</summary>
           <div class="card">${others.map(d => dealRow(d)).join('')}</div>
         </details>` : '';
-      setResults('search', head + (state.search.onlyOthers ? [groupsCard, appCard, body] : [body, groupsCard, appCard]).filter(Boolean).join('') + othersBlock
-        + (status ? `<div style="margin-top:14px">${status}</div>` : ''));
+      setResults('search', head + (state.search.onlyOthers ? [groupsCard, appCard, body] : [body, groupsCard, appCard]).filter(Boolean).join('') + othersBlock + status);
     }
     function showAllResults() {
       const from = document.querySelectorAll('#offers > .it').length;
@@ -1601,8 +1741,8 @@
       swap($('savedRow'), `<span class="label">Moje listy:</span>` + state.saved.map(l => `
         <span class="saved-chip"><button class="chip" type="button" data-saved="${l.id}" aria-pressed="${l === cur}" title="${esc(l.text)}"><span>${esc(l.name)}</span></button><button
           class="chip" type="button" data-saved-edit="${l.id}" aria-pressed="${l === cur}" aria-label="Zmień listę ${esc(l.name)}" title="Zmień nazwę, produkty albo usuń">✎</button></span>`).join('')
-        + (changed ? `<button class="chip" type="button" data-saved-update="${cur.id}">💾 Zaktualizuj „${esc(cur.name)}”</button>` : '')
-        + (text && (!cur || changed) ? `<button class="chip" type="button" data-saved-new="1">${changed ? '＋ Zapisz jako nową' : '💾 Zapisz tę listę'}</button>` : ''));
+        + (changed ? `<button class="chip" type="button" data-saved-update="${cur.id}">Zapisz zmiany w „${esc(cur.name)}”</button>` : '')
+        + (text && (!cur || changed) ? `<button class="chip" type="button" data-saved-new="1">${changed ? 'Zapisz jako nową' : 'Zapisz tę listę'}</button>` : ''));
     }
     let savedEditing = null;   // lista otwarta w okienku (null = nowa)
     function openSaved(list) {
@@ -1736,16 +1876,15 @@
     // ---------- Wariant planu: jeden sklep, dwa albo najtaniej ----------
     function optionHtml(o, i, all) {
       const names = o.stores.map(s => s.store), n = names.length;
-      const title = `${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')}`, where = n > 2 ? '' : names.join(' + ');
       // Kwota na karcie to te same zakupy w każdym wariancie: produkty z planu i reszta kupiona przy okazji bez promocji
       const whole = o.basket_total || o.total, least = Math.min(...all.map(x => x.basket_total || x.total)), more = whole - least;
-      const extra = all.length === 1 ? '' : more < 0.005 ? '<span class="st want">najtaniej</span>'
-        : `o ${o.estimated || all.some(x => x.estimated) ? 'ok. ' : ''}${money(more)} drożej`;
+      const extra = more < 0.005 ? '<span class="st want">najtaniej</span>'
+        : more >= 1 && (o.estimated || all.some(x => x.estimated)) ? `o ok. ${Math.round(more)} zł drożej` : `o ${money(more)} drożej`;
       return `
         <button class="opt" type="button" data-opt="${esc(o.key)}" data-n="${n}" aria-pressed="${!!o.selected}">
           <span class="dot" aria-hidden="true"></span>
-          <span class="ol"><span class="on">${title}${where ? ` <span>· ${esc(where)}</span>` : ''}</span><span class="ot num">${o.estimated ? '<small>ok.</small> ' : ''}${money(whole)}</span></span>
-          <span class="ol"><span class="os">w planie <b>${o.covered} z ${o.items_total}</b></span><span class="ox num">${extra}</span></span>
+          <span><span class="on">${n} ${plural(n, 'sklep', 'sklepy', 'sklepów')}</span><span class="os">${esc(names.join(', '))}</span><span class="os">${o.covered} z ${o.items_total} ${n > 1 ? 'w gazetkach' : 'w gazetce'}</span></span>
+          <span class="or"><span class="ot num">${o.estimated ? '<small>ok.</small> ' : ''}${money(whole)}</span><span class="os num">${extra}</span></span>
         </button>`;
     }
     function pickOption(btn) {
@@ -1768,8 +1907,8 @@
       if (said) return `<div class="acts">${btn}</div>`;
       return `<div class="bulk-tip"><span>${esc(inStore(t.store)[0].toUpperCase() + inStore(t.store).slice(1))} ${t.quantity} ${each} po <b class="num">${money(t.each)}</b>, razem ${money(t.total)}${t.deal.conditions ? ` (${esc(t.deal.conditions)})` : ''}.</span>${btn}</div>`;
     };
-    const othersHtml = (p) => (p.other_products || []).length
-      ? `<h4>${p.choice ? 'Inne pasujące oferty' : 'Podobne w promocji'}</h4><ul>${p.other_products.map(x => `<li>${esc(calmName(x))}</li>`).join('')}</ul>` : '';
+    const othersHtml = (p, idx) => (p.other_products || []).length
+      ? `<details class="fold" data-key="podobne:${idx}"><summary>${p.choice ? 'Inne pasujące oferty' : 'Podobne w promocji'} (${p.other_products.length})</summary><ul>${p.other_products.map(x => `<li>${esc(calmName(x))}</li>`).join('')}</ul></details>` : '';
     const prefLink = (it) => it.preference ? '<p><button class="link" type="button" data-settings="1">Zmień swoje warianty produktów</button></p>' : '';
 
     // Kupowane w sklepie z planu: nazwa z listy, produkt, cena, jeden warunek i jeden stan
@@ -1787,10 +1926,10 @@
         key: `plan:${idx}:${d.id}`, pic: tile(d), title: itemName(it),
         sub: nameHtml(d) + (m.amount_note ? ` <span class="st warn">(${esc(m.amount_note)})</span>` : ''),
         line: condHtml(d) + more + statusHtml(d, { regular: false, ends: endsOn(d) && !sameEnd }) + fixedNote(p),
-        price: money(m.calculated_price), small: [packs, regular ? 'zwykła cena' : ''].filter(Boolean).join('<br>'),
-        more: `${acts(d)}${p.status_note && !p.bulk_tip ? `<p>${esc(p.status_note)}</p>` : ''}${dealFacts(d, { times: weighed ? 1 : packsFor(m), skipApp: true })}${appHints(p)}
+        price: money(m.calculated_price), small: [packs, regular ? 'zwykła cena' : packs ? '' : discountText(d)].filter(Boolean).join('<br>'),
+        more: `${dealFacts(d, { times: weighed ? 1 : packsFor(m), skipApp: true, notes: p.status_note && !p.bulk_tip ? [p.status_note] : [] })}${appHints(p)}
           ${alts ? `<h4>Gdzie indziej</h4><ul>${alts}</ul>` : ''}
-          ${p.bulk_tip ? `<h4>Taniej przy większej liczbie</h4>${bulkTipHtml(p, idx)}` : ''}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(it)}`,
+          ${p.bulk_tip ? `<h4>Taniej przy większej liczbie</h4>${bulkTipHtml(p, idx)}` : ''}${groupOffersHtml(p.group_offers)}${othersHtml(p, idx)}${prefLink(it)}${acts(d)}`,
       });
     }
     // Dlaczego pozycji nie ma w planie. Serwer mówi to w status_note; starszy serwer: z tego, co wiadomo o pozycji
@@ -1809,14 +1948,15 @@
         key: `brak:${idx}`, pic: tile({ id: '', name: p.item.query }), title: itemName(p.item),
         line: `<span class="${hot ? 'cond multi' : 'st calm'}">${esc(known || lowerFirst(note).replace(/\.$/, ''))}</span>` + (p.group_offers.length && status === 'none' ? `<span class="cond multi">promocja na grupę: ${esc(p.group_offers[0].mechanic)} ${esc(inStore(p.group_offers[0].store))}</span>` : '') + fixedNote(p),
         price: p.outside_cost != null ? `${p.outside_known ? '' : '<small>ok.</small> '}${money(p.outside_cost)}` : '', small: p.outside_cost != null ? 'zwykła cena' : '',
-        more: `${appHints(p)}${bulkTipHtml(p, idx, status === 'multi')}${groupOffersHtml(p.group_offers)}${othersHtml(p)}${prefLink(p.item)}
-          <div class="acts">${watchButton(p.item.wanted || p.item.query, 'btn btn-ghost')}</div><p class="hint" style="margin-top:6px">Promocję oznaczymy w zakładce „Obserwowane”. Na telefon damy znać tylko, gdy masz ustawione powiadomienia.</p>`,
+        more: `${appHints(p)}${bulkTipHtml(p, idx, status === 'multi')}${groupOffersHtml(p.group_offers)}${othersHtml(p, idx)}${prefLink(p.item)}
+          <div class="acts">${watchButton(p.item.wanted || p.item.query, 'btn btn-ghost')}</div>`,
       });
     }
 
     // Wszystko, co tłumaczy plan, ale nie jest potrzebne do zakupów
     function whyHtml(data) {
-      const out = [tripNote(data)];
+      const c = planCounts(data), out = [tripNote(data)];
+      if (c.promo && c.regular) out.push(`<p>${c.promo} ${plural(c.promo, 'produkt', 'produkty', 'produktów')} z planu ${plural(c.promo, 'jest', 'są', 'jest')} w promocji, ${c.regular} w zwykłej cenie.</p>`);
       for (const sk of data.skipped_stores || []) {
         const what = `<b>${esc(sk.store)}</b> (${sk.items.map(esc).join(', ')})`, cost = `<b class="num">${money(sk.extra_cost)}</b>`;
         if (sk.known === false) out.push(`<p>Pomijamy ${what}: gazetka nie podaje zwykłej ceny, więc nie wiadomo, ile dałaby ta wizyta.</p>`);
@@ -1847,7 +1987,7 @@
           return `<td class="${cls}" title="${esc(plainName(m.matched_deal))}${m.matched_deal.conditions ? `, ${esc(m.matched_deal.conditions)}` : ''}">${money(m.calculated_price)}${condText(m.matched_deal) ? '<span class="m" aria-label="z warunkiem">●</span>' : ''}</td>`;
         }).join('')}</tr>`).join('');
       return `
-        <details class="fold" data-key="tabela">
+        <details class="fold matrix-fold" data-key="tabela">
           <summary>Porównaj wszystkie sklepy w tabeli</summary>
           <div class="card"><div class="table-wrap"><table class="matrix num">
             <thead><tr><th scope="col">Produkt</th>${sums.map(s => `<th scope="col">${storeDot(s.store)}${esc(s.store)}</th>`).join('')}</tr></thead>
@@ -1862,14 +2002,14 @@
       viewDay = data.day;
       const plan = data.plan || [], trips = data.trips || [], c = planCounts(data), opts = data.options || [];
       const appToggle = `<label class="toggle"><input type="checkbox" id="basketNoApp" ${state.basketNoApp ? 'checked' : ''}> Bez aplikacji i kart</label>`;
-      const title = `<div class="results-head"><div><h2>Plan zakupów ${esc(whenText())}</h2></div></div>`;
+      const title = `<div class="results-head plan-title"><h2>Plan zakupów ${esc(whenText())}</h2></div>`;
       const note = data.day_note ? notice(esc(data.day_note), 'warn') : '';
-      const status = storesNote(data.store_status || state.storeStatus);
+      const status = !trips.length || state.settings.my_stores.length ? storesNote(data.store_status || state.storeStatus) : '';
 
       const missing = plan.map((p, i) => p.choice ? -1 : i).filter(i => i >= 0);
       const reg = data.regular_stores || [];
       const missingCard = missing.length ? `
-        <section class="card trip">
+        <section class="card trip" id="trip-rest" tabindex="-1">
           <div class="trip-head"><h3 class="name">${trips.length ? 'Dokup przy okazji' : 'Twoja lista'}</h3><span class="cnt">${reg.length ? esc(reg.join(', ')) : trips.length ? `${missing.length} ${plural(missing.length, 'produkt', 'produkty', 'produktów')}` : 'kup tam, gdzie zwykle'}</span>${trips.length && missing.some(i => plan[i].outside_cost != null) ? `<span class="sum num">${missing.some(i => plan[i].outside_cost != null && !plan[i].outside_known) ? 'ok. ' : ''}${money(missing.reduce((a, i) => a + (plan[i].outside_cost || 0), 0))}</span><span class="th-note st calm">${state.maxStores ? 'Wybrane sklepy nie mają ich w gazetce.' : 'Nie warto jechać po nie osobno.'} Kwoty to zwykłe ceny, bez promocji.</span>` : ''}</div>
           ${missing.map(i => missingRow(plan[i], i)).join('')}
         </section>` : '';
@@ -1877,8 +2017,8 @@
       if (!trips.length) {
         const mine = data.my_stores_applied, skipped = (data.skipped_stores || []).length;
         setResults('basket', note + title + `<div class="card empty"><h3>${skipped ? 'Żadna promocja nie jest warta osobnej wizyty' : `${esc(whenText()[0].toUpperCase() + whenText().slice(1))} nic z listy nie jest w promocji${mine ? ' w Twoich sklepach' : ''}`}</h3>
-          <p>Te produkty kupisz tam, gdzie zwykle.${mine ? ' Możesz też <button class="link" type="button" data-settings="1">dodać sklepy</button>.' : skipped ? '' : ' Spróbuj prostszych nazw, np. „masło”, „kurczak”.'}</p>${appToggle}</div>`
-          + missingCard.replace('card trip"', 'card trip" style="margin-top:12px"') + status + whyHtml(data) + matrixHtml(data));
+          <p>Te produkty kupisz tam, gdzie zwykle.${mine ? ' Możesz też <button class="link" type="button" data-settings="1">dodać sklepy</button>.' : skipped ? '' : ' Spróbuj prostszych nazw, np. „masło”, „kurczak”.'}</p>${state.basketNoApp ? appToggle : ''}</div>`
+          + missingCard + status + `<div class="plan-tools">${whyHtml(data)}${matrixHtml(data)}</div>`);
         return;
       }
 
@@ -1894,52 +2034,87 @@
         </section>`;
       }).join('');
 
-      const parts = [`<b>${c.promo} w promocji</b>`];
-      if (c.regular) parts.push(`${c.regular} w zwykłej cenie`);
       const partly = (data.regular_known || 0) < c.promo;
-      const saved = data.savings_vs_regular >= 0.5 ? ` <span class="saved">Taniej o ${partly ? 'co najmniej ' : ''}<span class="num">${money(data.savings_vs_regular)}</span> niż zwykle.</span>` : '';
+      const saved = data.savings_vs_regular >= 0.5 ? `<p class="saved">Taniej niż zwykle o ${partly ? 'co najmniej ' : ''}<span class="num">${money(data.savings_vs_regular)}</span></p>` : '';
       const left = missing.filter(i => plan[i].outside_cost != null), rest = left.reduce((a, i) => a + plan[i].outside_cost, 0);
-      const around = left.some(i => !plan[i].outside_known) ? 'ok. ' : '';
-      const things = (n) => `${n} ${plural(n, 'produkt', 'produkty', 'produktów')}`;
-      const sum = `<p class="plan-sum"><b class="tot num">${money(data.promo_total)}</b> za ${things(c.bought)} z planu${rest ? ` i ${around}<span class="num">${money(rest)}</span> za ${things(left.length)} przy okazji` : ''}. ${parts.join(', ')}.${saved}</p>`;
-      // Czego nie ma w kwotach na kartach: cen tych produktów nie podaje żadna gazetka
+      const around = left.some(i => !plan[i].outside_known) ? '<small>ok.</small> ' : '';
+      // Czego nie ma w kwotach: cen tych produktów nie podaje żadna gazetka
       const blank = missing.filter(i => plan[i].outside_cost == null).map(i => plan[i].item.query);
-      const caption = opts.length > 1 && opts[0].basket_total ? `<p class="opts-cap">Koszt tych samych zakupów${blank.length ? `, bez: ${blank.length > 3 ? `${things(blank.length)} bez ceny w gazetkach` : `${blank.map(esc).join(', ')} (nie ma ceny w gazetkach)`}` : ''}</p>` : '';
-      const route = trips.length < 2 ? '' : `
-        <ol class="route" aria-label="Trasa">${trips.map((t, i) => `
-          <li><a href="#trip-${i}" data-jump="trip-${i}"><span class="rn">${storeDot(t.store)}${esc(t.store)}</span><span class="rv num">${t.item_indexes.length} · ${money(t.total)}</span></a></li>`).join('')}</ol>`;
-      setResults('basket', `${note}${title}
-        ${caption}${opts.length > 1 ? `<div class="opts" role="group" aria-label="Ile sklepów chcesz odwiedzić">${opts.map(optionHtml).join('')}</div>` : ''}
-        ${sum}
+      const things = (n) => `${n} ${plural(n, 'produkt', 'produkty', 'produktów')}`;
+      const without = !blank.length ? '' : blank.length > 3 ? `, poza ${blank.length} produktami bez znanej ceny` : `, poza: ${blank.map(esc).join(', ')} (nie znamy ceny)`;
+      const choice = opts.length < 2 ? '' : `
+        <h3 class="opts-q">Do ilu sklepów pójdziesz?</h3>
+        <p class="opts-cap">${opts[0].basket_total ? `Kwota za całą listę${without}. Spoza gazetek liczymy zwykłe ceny.` : 'Kwota za produkty, które mają te sklepy.'}</p>
+        <div class="opts" role="group" aria-label="Ile sklepów chcesz odwiedzić">${opts.map(optionHtml).join('')}</div>`;
+      // Jeden sklep i nic poza nim: kwota jest już przy nazwie sklepu
+      const line = (to, name, n, sum) => `<li><a href="#${to}" data-jump="${to}"><span class="rn">${name}</span><span class="rc">${things(n)}</span><span class="rv num">${sum}</span></a></li>`;
+      const receipt = trips.length < 2 && !rest ? saved : `
+        <ol class="receipt ${choice ? 'short' : ''}" aria-label="Z czego składa się kwota">${trips.map((t, i) => line(`trip-${i}`, storeDot(t.store) + esc(t.store), t.item_indexes.length, money(t.total))).join('')}
+          ${rest ? line('trip-rest', 'Przy okazji', left.length, around + money(rest)) : ''}
+          <li class="tot"><span>Razem</span><b class="num">${around}${money(data.promo_total + rest)}</b>${saved}</li></ol>`;
+      const apps = plan.some(p => p.choice?.matched_deal.needs_app);
+      setResults('basket', `${note}${title}${choice}
         <div class="plan-grid">
-          <div class="plan-side">${route}
-            <div class="plan-act"><button class="btn" type="button" data-phone="1">Lista do sklepu</button></div>
-            <div class="plan-tools">${appToggle}${whyHtml(data)}</div></div>
-          <div class="plan-list">${data.my_stores_applied ? status : ''}${cards}${missingCard}${data.my_stores_applied ? '' : status}</div>
-        </div>${matrixHtml(data)}`);
+          <div class="plan-side">${receipt}
+            <div class="plan-act"><button class="btn" type="button" data-phone="1">Lista do sklepu</button><button class="link wide" type="button" data-print="1">Wydrukuj</button></div></div>
+          <div class="plan-list">${status}${cards}${missingCard}</div>
+        </div>
+        <div class="plan-tools">${apps || state.basketNoApp ? appToggle : ''}${whyHtml(data)}${matrixHtml(data)}</div>`);
     }
 
     // ---------- Ukrywanie źle odczytanych ofert ----------
     // „Zobacz w gazetce”: wycinek strony z ofertą, żeby samemu sprawdzić cenę (tylko oferty z OCR)
-    const acts = (d) => `<div class="acts">${d.source_box ? `<button class="btn btn-ghost" type="button" data-leaflet="${esc(d.id)}" data-lname="${esc(plainName(d))}" data-linfo="${esc(d.store)}, strona ${d.page_number}">Zobacz w gazetce</button>` : ''}<button class="btn btn-ghost" type="button" data-hide="${esc(d.id)}" data-hname="${esc(calmName(d.name))}" title="Zła cena albo nie ten produkt? Ukryj tę ofertę">Zła oferta? Ukryj</button></div>`;
+    const acts = (d) => `<div class="acts">${d.source_box ? `<button class="btn btn-ghost" type="button" data-leaflet="${esc(d.id)}" data-lname="${esc(plainName(d))}" data-linfo="${esc(d.store)}, strona ${d.page_number}" data-box="${esc(d.source_box)}">Zobacz w gazetce</button>` : ''}<button class="link" type="button" data-hide="${esc(d.id)}" data-hname="${esc(calmName(d.name))}" title="Zła cena albo nie ten produkt? Ukryj tę ofertę">Zła oferta? Ukryj</button></div>`;
+    let leaf = null;   // { id, box, full, big }
+    const leafImg = $('leafletImg'), leafPic = $('leafletPic'), leafBody = $('leafletBody');
     function openLeaflet(btn) {
-      const id = encodeURIComponent(btn.dataset.leaflet);
+      leaf = { id: encodeURIComponent(btn.dataset.leaflet), box: (btn.dataset.box || '').split(',').map(Number), full: false };
       $('leafletTitle').textContent = btn.dataset.lname;
       $('leafletInfo').textContent = btn.dataset.linfo;
-      $('leafletMissing').hidden = true;
-      $('leafletImg').hidden = $('leafletFull').hidden = false;
-      $('leafletImg').src = `${API_BASE}/api/deals/${id}/leaflet`;
-      $('leafletFull').href = `${API_BASE}/api/deals/${id}/leaflet?full=1`;
+      showLeaf();
       $('leafletDialog').showModal();
     }
-    $('leafletImg').addEventListener('error', () => {
-      $('leafletMissing').hidden = false;
-      $('leafletImg').hidden = $('leafletFull').hidden = true;
+    function showLeaf() {
+      $('leafletMissing').hidden = true;
+      leafPic.hidden = $('leafletFull').hidden = $('leafletZoom').hidden = false;
+      $('leafletFull').textContent = leaf.full ? 'Tylko oferta' : 'Cała strona';
+      $('leafletMark').hidden = true;
+      zoomLeaf(false);
+      leafImg.src = `${API_BASE}/api/deals/${leaf.id}/leaflet${leaf.full ? '?full=1' : ''}`;
+    }
+    // at: miejsce (ułamek szerokości i wysokości), które po powiększeniu ma być na środku
+    function zoomLeaf(big, at = [0.5, 0.5]) {
+      leaf.big = big;
+      leafPic.style.width = big ? `${Math.round(leafBody.clientWidth * 2.4)}px` : '';
+      leafPic.style.maxWidth = big || leaf.full ? 'none' : '640px';
+      leafPic.classList.toggle('big', big);
+      $('leafletZoom').textContent = big ? 'Pomniejsz' : 'Powiększ';
+      leafBody.scrollLeft = at[0] * leafPic.offsetWidth - leafBody.clientWidth / 2;
+      leafBody.scrollTop = at[1] * leafPic.offsetHeight - leafBody.clientHeight / 2;
+    }
+    const leafSpot = () => leaf.full && leaf.box.length === 4 ? [leaf.box[0] + leaf.box[2] / 2, leaf.box[1] + leaf.box[3] / 2] : [0.5, 0.5];
+    leafImg.addEventListener('load', () => {
+      if (!leaf?.full || leaf.box.length !== 4) return;
+      const mark = $('leafletMark'), [x, y, w, h] = leaf.box.map(v => `${v * 100}%`);   // ramka wokół tej oferty na całej stronie
+      Object.assign(mark.style, { left: x, top: y, width: w, height: h });
+      mark.hidden = false;
+      zoomLeaf(leaf.big, leafSpot());
     });
+    leafImg.addEventListener('error', () => {
+      if (!leafImg.getAttribute('src')) return;
+      $('leafletMissing').hidden = false;
+      leafPic.hidden = $('leafletFull').hidden = $('leafletZoom').hidden = true;
+    });
+    leafPic.addEventListener('click', (e) => {
+      const r = leafPic.getBoundingClientRect();
+      zoomLeaf(!leaf.big, [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]);
+    });
+    $('leafletZoom').addEventListener('click', () => zoomLeaf(!leaf.big, leafSpot()));
+    $('leafletFull').addEventListener('click', () => { leaf.full = !leaf.full; showLeaf(); });
     $('leafletClose').addEventListener('click', () => $('leafletDialog').close());
     $('leafletDialog').addEventListener('click', (e) => { if (e.target === $('leafletDialog')) $('leafletDialog').close(); });
     // Zdarzenie close przychodzi z opóźnieniem: okienko mogło się już otworzyć z następną ofertą
-    $('leafletDialog').addEventListener('close', () => { if (!$('leafletDialog').open) $('leafletImg').removeAttribute('src'); });
+    $('leafletDialog').addEventListener('close', () => { if (!$('leafletDialog').open) leafImg.removeAttribute('src'); });
 
     // ---------- Lista na telefon ----------
     function phonePayload() {
@@ -1950,8 +2125,8 @@
         items: t.item_indexes.map(i => {
           const p = plan[i], m = p.choice, d = m.matched_deal, name = plainName(d);
           const amount = m.amount && !(flat(name).includes(flat(m.amount)) && !(m.packs > 1)) ? m.amount : null;
-          return { label: label(p.item), product: name, price: m.calculated_price, amount, conditions: isRegular(d) ? 'zwykła cena' : d.conditions || null,
-                   note: [d.unconfirmed ? 'sprawdź w sklepie' : '', endsOn(d, day) ? 'ostatni dzień promocji' : ''].filter(Boolean).join(', ') || null };
+          return { label: label(p.item), product: name, price: m.calculated_price, amount, conditions: isRegular(d) ? null : d.conditions || null,
+                   note: [d.unconfirmed ? 'sprawdź w sklepie' : '', endsOn(d, day) ? 'ostatni dzień' : ''].filter(Boolean).join(', ') || null };
         }),
       }));
       return { title: `Zakupy ${whenText(day)}`, day, stores, anywhere: plan.filter(p => !p.choice).map(p => label(p.item)) };
@@ -2024,6 +2199,16 @@
         <input class="input" data-pref-variant maxlength="80" aria-label="chodzi mi o" placeholder="3,2% bez laktozy" value="${esc(variant)}">
         <button class="icon-btn" type="button" data-pref-del aria-label="Usuń wariant" title="Usuń">✕</button>
       </div>`;
+    const pickBox = (kind, store, on, label, hidden = false, title = '') => `<label class="pick" ${hidden ? 'hidden' : ''}${title ? ` title="${esc(title)}"` : ''}><input type="checkbox" data-${kind}="${esc(store)}" ${on ? 'checked' : ''}>${label}</label>`;
+    // Pytania o aplikację i „chodzę i tak” dotyczą tylko zaznaczonych sklepów
+    function drawPicks() {
+      const mine = new Set([...document.querySelectorAll('#settingsBody [data-mine]:checked')].map(i => i.dataset.mine));
+      for (const i of document.querySelectorAll('#settingsBody [data-reg], #settingsBody [data-app]')) {
+        i.closest('.pick').hidden = !mine.has(i.dataset.reg ?? i.dataset.app);
+        if (i.dataset.reg && !mine.has(i.dataset.reg)) i.checked = false;
+      }
+      $('appPicks').hidden = !document.querySelector('#appPicks .pick:not([hidden])');
+    }
     function openSettings() {
       const st = state.settings;
       const noApp = new Set(st.no_app_stores || []);
@@ -2033,15 +2218,14 @@
       const reg = new Set(st.regular_stores);
       $('settingsBody').innerHTML = `
         <h4>W których sklepach robisz zakupy?</h4>
-        <p class="shint">Wyszukiwarka i plan pokażą tylko zaznaczone sklepy. Bez aplikacji albo karty sklepu liczymy jego zwykłe ceny.</p>
-        ${names.map(n => `
-          <div class="srow ${mine.has(n) ? '' : 'off'}" data-srow="${esc(n)}">
-            <label class="pick"><input type="checkbox" data-mine="${esc(n)}" ${mine.has(n) ? 'checked' : ''}>${storeDot(n)}${esc(n)}</label>
-            <div class="stoggles">
-              ${appOf(n) ? `<label class="toggle" title="Aplikacja albo karta: ${esc(appOf(n))}"><input type="checkbox" data-app="${esc(n)}" aria-label="${esc(n)}: mam aplikację lub kartę ${esc(appOf(n))}" ${noApp.has(n) ? '' : 'checked'}> mam aplikację</label>` : ''}
-              <label class="toggle" title="Ten sklep masz po drodze — plan nie liczy go jako dodatkowej wizyty"><input type="checkbox" data-reg="${esc(n)}" aria-label="${esc(n)}: chodzę tam i tak" ${reg.has(n) ? 'checked' : ''}> chodzę tam i tak</label>
-            </div>
-          </div>`).join('')}
+        <p class="shint">Wyszukiwarka i plan pokażą tylko zaznaczone sklepy.</p>
+        <div class="picks">${names.map(n => pickBox('mine', n, mine.has(n), storeDot(n) + esc(n))).join('')}</div>
+        <h4>Do których chodzisz i tak?</h4>
+        <p class="shint">Masz je po drodze, więc plan nie liczy ich jako dodatkowej wizyty.</p>
+        <div class="picks">${names.map(n => pickBox('reg', n, reg.has(n), esc(n), !mine.has(n))).join('')}</div>
+        <div id="appPicks"><h4>Masz ich aplikację lub kartę?</h4>
+        <p class="shint">Bez niej liczymy zwykłe ceny tego sklepu.</p>
+        <div class="picks">${names.filter(appOf).map(n => pickBox('app', n, !noApp.has(n), esc(n), !mine.has(n), appOf(n))).join('')}</div></div>
         <h4>Kiedy warto iść do dodatkowego sklepu?</h4>
         <p class="shint">Gdy sklep oszczędza mniej, jego produkty kupisz tam, gdzie i tak idziesz. 0 zł — zawsze tam, gdzie najtaniej.</p>
         <div class="trip-input"><span>Gdy oszczędza co najmniej</span><input class="input num" id="tripValue" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${st.trip_value}"><span>zł</span></div>
@@ -2049,6 +2233,7 @@
         <p class="shint">Gdy na liście jest samo „mleko”, szukamy Twojego wariantu. „Mleko 2%” albo „mleko zwykłe” zostaje bez zmian.</p>
         <div id="prefRows">${Object.entries(st.preferences || {}).map(([w, v]) => prefRow(w, v)).join('') || prefRow()}</div>
         <button class="link" type="button" id="prefAdd">+ Dodaj wariant</button>`;
+      drawPicks();
       $('settingsInfo').textContent = '';
       $('settingsDialog').showModal();
     }
@@ -2060,18 +2245,13 @@
       }
     });
     $('settingsBody').addEventListener('change', (e) => {
-      const m = e.target.dataset.mine;
-      if (m !== undefined) {
-        const row = e.target.closest('.srow');
-        row.classList.toggle('off', !e.target.checked);
-        if (!e.target.checked) row.querySelector('[data-reg]').checked = false;
-      }
+      if (e.target.dataset.mine !== undefined) drawPicks();
     });
     $('settingsSave').addEventListener('click', async () => {
       const all = [...document.querySelectorAll('#settingsBody [data-mine]')];
       const mine = all.filter(i => i.checked).map(i => i.dataset.mine);
       const reg = [...document.querySelectorAll('#settingsBody [data-reg]')].filter(i => i.checked).map(i => i.dataset.reg);
-      // Sklepy bez przełącznika (brak aplikacji) nie trafiają na listę wyjątków
+      // Sklepy, które nie mają aplikacji, nie trafiają na listę wyjątków
       const noApp = [...document.querySelectorAll('#settingsBody [data-app]')].filter(i => !i.checked).map(i => i.dataset.app);
       const trip = Number(String($('tripValue').value).replace(',', '.'));
       if (!mine.length) { $('settingsInfo').textContent = 'Zaznacz co najmniej jeden sklep.'; return; }
@@ -2297,7 +2477,7 @@
           <div class="trip-head"><span class="name">${storeDot(st.store)}${esc(st.store)}</span>
             <span class="cnt">${items.length} ${plural(items.length, 'produkt', 'produkty', 'produktów')}</span><span class="sum num">${money(st.total)}</span></div>
           ${items.map((it, ii) => row(it.key || `${si}:${ii}`, it.label, it.product, it.price,   // starsza kopia listy nie ma kluczy
-            (it.amount ? ` · ${esc(it.amount)}` : '') + (it.conditions ? ` · ${esc(it.conditions.replace(/przy zakupie (?=\d)/g, 'przy '))}` : '') + (it.note ? ` · <span class="tn">${esc(it.note)}</span>` : ''))).join('')}
+            (it.amount ? ` · ${esc(it.amount)}` : '') + (it.conditions ? ` · ${esc(shortCond(it.conditions))}` : '') + (it.note ? ` · <span class="tn">${esc(it.note)}</span>` : ''))).join('')}
         </section>`;
       }).join('');
       const anywhere = (data.anywhere || []).length ? `
@@ -2354,11 +2534,12 @@
     // Odznaczamy tylko to, co widać: czego ten telefon jeszcze nie zna, zostaje w koszyku
     function resetTicks() {
       const keys = [...document.querySelectorAll('#resultsInner [data-tick]:checked')].map(x => x.dataset.tick), n = keys.length;
-      if (!n) { toast('Nic nie jest odhaczone.'); return; }
+      if (!n) return;
       const later = phone.online === false ? '\nTeraz nie ma połączenia: inni zobaczą to, gdy ten telefon znów połączy się z serwerem.' : '';
       if (!confirm(`Odznaczyć wszystko (${n} ${plural(n, 'pozycję', 'pozycje', 'pozycji')})?\n\nOdhaczenia znikną na wszystkich telefonach z tą listą.${later}`)) return;
       keys.forEach(key => queueChange(key, { done: false }));
       phoneChanged();
+      $('resultsInner').focus({ preventScroll: true });   // przycisk właśnie zniknął
       announce('Odznaczono wszystko.');
     }
 
@@ -2374,6 +2555,7 @@
       }
       const n = ticks.filter(x => x.checked).length;
       $('tickCount').textContent = `${n} z ${ticks.length} w koszyku`;
+      $('tickReset').style.visibility = n ? '' : 'hidden';
       $('tickBar').style.width = `${ticks.length ? Math.round(100 * n / ticks.length) : 0}%`;
       $('phoneKept').textContent = phone.memoryOnly || !storedPhoneList(phone.id)
         ? 'Ta przeglądarka nie pozwala zapamiętać listy, więc nie zamykaj strony przed wyjściem do sklepu.'
@@ -2449,6 +2631,7 @@
     function updateWatchCount() {
       const n = state.watches.length;
       const fresh = state.watches.filter(w => w.new_ids.length).length;
+      $('watchHint').hidden = n > 0;
       $('watchCount').innerHTML = fresh ? `${fresh}<span class="long">&nbsp;${plural(fresh, 'nowy', 'nowe', 'nowych')}</span>` : (n || '');
       $('watchCount').classList.toggle('fresh', fresh > 0);
       $('watchCount').title = fresh ? `${fresh} ${plural(fresh, 'produkt ma', 'produkty mają', 'produktów ma')} nowe promocje` : '';
@@ -2469,20 +2652,19 @@
     }
 
     async function addWatch(query, maxPrice, btn) {
-      const label = btn?.textContent;
-      if (btn) { btn.disabled = true; btn.textContent = '…'; }
+      if (btn) btn.disabled = true;
       try {
         const data = await serverJson('/api/watchlist', withJson('POST', { query, max_price: maxPrice }));
         state.watches = state.watches.filter(w => w.item.id !== data.item.id).concat([data]);
         updateWatchCount();
-        if (btn) btn.textContent = '✓ Obserwujesz';
+        if (btn) doneBtn(btn, 'Obserwujesz');
         // Mówimy, co naprawdę się stanie: strona nie wie, czy powiadomienia na telefon są ustawione
         if (state.mode === 'watch') announce(`Obserwujesz: ${data.item.query}.`);
         else toast(`Obserwujesz „${data.item.query}”. Nowe promocje oznaczymy w „Obserwowane”.`);
         if (state.mode === 'watch') drawWatch();
         return true;
       } catch (err) {
-        if (btn) { btn.disabled = false; btn.textContent = label; }
+        if (btn) btn.disabled = false;
         toast(`Nie udało się dodać „${query.slice(0, 60)}”. ${err.message}`);
         return false;
       }
@@ -2522,8 +2704,6 @@
     });
 
     const watchPrice = (d) => d.sold_by_weight && d.unit_price ? `${money(d.unit_price)}/kg` : money(d.promo_price);
-    // Cena regularna w tej samej jednostce: gazetka podaje ją np. za 100 g, a tu pokazujemy cenę za kg
-    const watchRegular = (d) => d.sold_by_weight && d.unit_price && d.promo_price ? `${money(d.regular_price * d.unit_price / d.promo_price)}/kg` : money(d.regular_price);
 
     function drawWatch() {
       if (state.watchError && !state.watches.length) {
@@ -2558,14 +2738,14 @@
             sub = 'Brak promocji w tym tygodniu';
           }
           const rows = deals.slice(0, 5).map(d => itemRow({
-            key: `obs:${it.id}:${d.id}`, cls: 'sub', title: storeTag(d.store), sub: nameHtml(d),
-            line: (fresh.has(d.id) ? '<span class="pill new">nowe</span>' : '') + condHtml(d) + statusHtml(d),
+            key: `obs:${it.id}:${d.id}`, pic: tile(d), title: nameHtml(d),
+            line: storeTag(d.store) + (fresh.has(d.id) ? '<span class="pill new">nowe</span>' : '') + condHtml(d) + statusHtml(d),
             price: watchPrice(d),
-            small: d.regular_price && d.regular_price > d.promo_price ? `<s>${watchRegular(d)}</s> ${discountText(d)}` : !d.sold_by_weight ? unitPrice(d) : '',
+            small: d.regular_price > d.promo_price && discountText(d) || (d.sold_by_weight ? '' : unitPrice(d)),
             more: dealFacts(d) + acts(d),
           })).join('');
           const more = deals.length > 5 ? `<button class="list-more" type="button" data-q2="${esc(it.query)}">Pokaż wszystkie (jeszcze ${deals.length - 5})</button>` : '';
-          const above = !deals.length && w.above_max ? `<p class="w-empty">Są ${w.above_max} ${plural(w.above_max, 'promocja', 'promocje', 'promocji')}, ale drożej niż Twój limit.</p>` : '';
+          const above = !deals.length && w.above_max ? `<p class="w-empty">${plural(w.above_max, 'Jest', 'Są', 'Jest')} ${w.above_max} ${plural(w.above_max, 'promocja', 'promocje', 'promocji')}, ale drożej niż Twój limit.</p>` : '';
           const empty = w.error ? `<p class="w-error">${esc(w.error)}</p>` : !deals.length && !w.group_offers.length && !above ? `<p class="w-empty">Sprawdzimy znowu po następnej aktualizacji gazetek.</p>` : '';
           // Tylko z aplikacją, której klient nie ma
           const appOnly = (w.app_offers || []).length ? `<div class="w-empty">${w.app_offers.slice(0, 3).map(a => `<p class="app-hint">${esc(a.text)}${a.price == null ? '' : ` (${esc(calmName(a.name))})`}</p>`).join('')}</div>` : '';
@@ -2615,6 +2795,7 @@
       if (t.dataset.showall) { showAllResults(); return; }
       if (t.dataset.leaflet) { openLeaflet(t); return; }
       if (t.dataset.phone) { sendToPhone(t); return; }
+      if (t.dataset.print) { print(); return; }
       if (t.dataset.sort) { state.sort = t.dataset.sort; drawSearch(); announceSearch(); }
       else if (t.dataset.store) {
         const all = [...new Set(state.search.data.deals.map(d => d.store))];
@@ -2634,8 +2815,7 @@
         if (!items.some(x => x.toLowerCase() === t.dataset.add.toLowerCase())) items.push(t.dataset.add);
         ta.value = items.join(', ');
         updateListCount();
-        t.textContent = t.classList.contains('add-sq') ? '✓' : '✓ Na liście';
-        t.disabled = true;
+        if (t.classList.contains('add-sq')) { t.textContent = '✓'; t.disabled = true; } else doneBtn(t, 'Na liście');
         announce(`Dodano do listy: ${t.dataset.add}.`);
       }
       else if (t.dataset.q2) { input.value = t.dataset.q2; setMode('search'); runSearch(); }
@@ -2658,6 +2838,30 @@
       if (e.target.id === 'noApp') { state.noApp = e.target.checked; runSearch({ push: false, q: state.searchQ, keepStores: true }); }
       if (e.target.id === 'basketNoApp') { state.basketNoApp = e.target.checked; runBasket({ push: false, q: state.basketQ, soft: true }); }
     });
+
+    // „Dodaj do ekranu głównego”: ikony rysujemy z ikony karty, więc nie trzeba osobnych plików.
+    // minimal-ui: skrót otwiera przeglądarkę z tą samą pamięcią, więc lista do sklepu działa też bez zasięgu.
+    function addAppIcons() {
+      const img = new Image();
+      img.onload = () => {
+        const png = (size) => {
+          const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
+          c.getContext('2d').drawImage(img, 0, 0, size, size);
+          return c.toDataURL('image/png');
+        };
+        const link = (rel, href) => document.head.append(Object.assign(document.createElement('link'), { rel, href }));
+        const list = new URLSearchParams(location.search).get('zakupy');   // skrót do listy otwiera tę listę
+        link('apple-touch-icon', png(180));
+        link('manifest', `data:application/manifest+json,${encodeURIComponent(JSON.stringify({
+          name: list ? 'Lista zakupów' : 'GazetkoAgent', short_name: list ? 'Zakupy' : 'GazetkoAgent', lang: 'pl', display: 'minimal-ui',
+          id: `${location.origin}/${list ? `?zakupy=${encodeURIComponent(list)}` : ''}`, start_url: list ? location.href : `${location.origin}/`, scope: `${location.origin}/`,
+          background_color: '#f5f5f1', theme_color: '#0a7a4a',
+          icons: [192, 512].map(n => ({ src: png(n), sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' })),
+        }))}`);
+      };
+      img.src = $('favicon').href;
+    }
+    if (location.protocol !== 'file:') addEventListener('load', () => setTimeout(addAppIcons, 1500));
 
     $('cmdKey').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
     drawPopular();
