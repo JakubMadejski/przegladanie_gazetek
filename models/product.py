@@ -37,6 +37,10 @@ class ProductDeal(BaseModel):
     is_promo: bool = Field(default=True, description="True = promocja z gazetki, False = stała cena bazowa z półki")
     sold_by_weight: bool = Field(default=False, description="Towar na wagę: unit_price to cena za kg")
     pack_count: Optional[int] = Field(default=None, description="Ile sztuk jest w opakowaniu (jajka, rolki, 6-pak); None = nie wiadomo")
+    unconfirmed: bool = Field(default=False, description="Ceny albo warunku nie potwierdza druk gazetki, lub dane się nie zgadzają")
+    low_30: Optional[float] = Field(default=None, description="Wydrukowana najniższa cena z 30 dni, w tej samej jednostce co promo_price")
+    size_label: Optional[str] = Field(default=None, description="Wielkość opakowania z gazetki: '6 szt.', '300 g', '6 x 500 ml'; "
+                                                                "None = nie wiadomo")
     source_box: Optional[str] = Field(default=None, description="Miejsce oferty na stronie gazetki: 'x,y,w,h' (ułamki)")
     history_note: Optional[str] = Field(default=None, description="Z historii cen: 'od 24.12 taniej: 1,99 zł' (nie zapisywane)")
     app_offers: List[AppOffer] = Field(default_factory=list, description="Niższa cena z aplikacją, której klient nie ma, "
