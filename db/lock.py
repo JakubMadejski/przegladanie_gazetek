@@ -20,18 +20,20 @@ def lock_path(db_path: Path) -> Path:
     return Path(db_path).with_suffix(".lock")
 
 
-def _started(path: Path) -> str:
+def busy_text(db_path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8").strip()
+        since = lock_path(db_path).read_text(encoding="utf-8").strip()
     except OSError:
-        return ""
+        since = ""
+    return ("Gazetki są właśnie pobierane" + (f" (od {since[11:16]})" if len(since) > 15 else "")
+            + ". Poczekaj, aż tamto pobieranie się skończy.")
 
 
 class SyncLock:
     """`with SyncLock(ścieżka bazy): ...` — SyncBusy, gdy ktoś inny ją trzyma."""
 
     def __init__(self, db_path: Path, wait: float = 1.0):
-        self.path, self.wait = lock_path(db_path), wait
+        self.db_path, self.path, self.wait = db_path, lock_path(db_path), wait
         self._fd: Optional[int] = None
 
     def __enter__(self) -> "SyncLock":
@@ -44,9 +46,7 @@ class SyncLock:
             except OSError:
                 if time.monotonic() >= deadline:
                     os.close(fd)
-                    since = _started(self.path)
-                    raise SyncBusy("Gazetki są właśnie pobierane" + (f" (od {since[11:16]})" if len(since) > 15 else "")
-                                   + ". Poczekaj, aż tamto pobieranie się skończy.") from None
+                    raise SyncBusy(busy_text(self.db_path)) from None
                 time.sleep(0.05)
         os.ftruncate(fd, 0)
         os.write(fd, datetime.now().isoformat(timespec="seconds").encode())

@@ -98,7 +98,7 @@ Zapis pobierania jest w `data/sync.log` (razem z powodami pominięcia gazetek), 
 
 ## Kopie zapasowe
 
-Przed każdym pobraniem gazetek program zapisuje kopię bazy w `data/kopie/`: po jednej z ostatnich 7 dni i 3 najnowsze, każda ok. 1,5 MB.
+Przed każdym pobraniem gazetek program zapisuje kopię bazy w `data/kopie/`: po jednej z ostatnich 7 dni i 3 najnowsze, każda ok. 1,4 MB.
 Są w niej listy, ustawienia, obserwowane, ukryte oferty i historia cen.
 
 ```bash

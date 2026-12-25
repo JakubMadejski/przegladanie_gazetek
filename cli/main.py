@@ -706,7 +706,7 @@ def run() -> int:
         console.print("\n[yellow]Przerwano.[/yellow]")
         return 130
     except SyncBusy as e:
-        console.print(f"[yellow]{escape(str(e))}[/yellow]")
+        console.print(f"[yellow]{escape(str(e))}[/yellow]", soft_wrap=True)
         return 1
     except Exception as e:
         if os.environ.get("GAZETKI_DEBUG"):

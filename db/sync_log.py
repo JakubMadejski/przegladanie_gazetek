@@ -59,7 +59,8 @@ def record(db: Database, store: StoreName, *, ok: bool, problem: Optional[str] =
         recent = ([r for r in recent if r[0] != at[:10]] + [[at[:10], offers]])[-RECENT_MAX:]
     since = (old.get("problem_since") or at) if problem else None
     with db._connection() as conn:
-        conn.execute("INSERT OR REPLACE INTO sync_status VALUES (?, ?, ?, ?, ?, ?, ?)",
+        conn.execute("INSERT OR REPLACE INTO sync_status (store, tried_at, ok, ok_at, problem, problem_since, recent) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?)",
                      (store.value, at, int(ok), at if ok else old.get("ok_at"), problem, since, json.dumps(recent)))
 
 
@@ -110,7 +111,7 @@ def health(db: Database, now: Optional[datetime] = None) -> dict:
         else:
             state = "partial" if problem else "ok"
         stores.append({"name": store.value, "state": state, "last_ok": last_ok, "last_try": tried, "problem": problem,
-                       "since": (last_ok if state in ("failed", "stale") else row.get("problem_since")) or None,
+                       "since": (last_ok if state in ("failed", "stale") else None) or row.get("problem_since"),
                        "old": not last_ok or last_ok < limit})
     started, finished = get_meta(db, "started_at"), get_meta(db, "finished_at")
     running = sync_running(db.db_path)

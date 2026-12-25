@@ -10,6 +10,8 @@ from agent.deal_hunter import DealHunterAgent
 from db import sync_log
 from db.backup import list_backups
 from db.database import Database
+from db.lock import busy_text, sync_running
+from db.problems import SyncBusy
 from extractor.normalizer import strip_accents
 from models import StoreName
 from scrapers.manager import ScraperManager
@@ -72,6 +74,8 @@ def handle_sync(args: List[str], db: Database) -> int:
             return 0
         stores = left if len(left) < len(sm.scrapers) else None
 
+    if sync_running(db.db_path):   # zanim ogłosimy, że pobieramy; naprawdę pilnuje tego blokada w sync_all
+        raise SyncBusy(busy_text(db.db_path))
     console.print("[bold yellow]🔄 Pobieram aktualne gazetki (strony + OCR, może potrwać kilka minut)...[/bold yellow] "
                   f"[dim]{datetime.now():%Y-%m-%d %H:%M}[/dim]")
     results = sm.sync_all(stores, on_result=print_result, patient=background)
