@@ -148,7 +148,7 @@ def page_policy(html: str) -> str:
     # manifest (ikona na ekranie głównym) strona składa sama, dlatego data:
     return ("default-src 'none'; "
             f"script-src {_script_hashes(html) or chr(39) + 'none' + chr(39)}; style-src 'unsafe-inline'; "
-            "img-src 'self' data: https://*.tjek.com; connect-src 'self'; font-src 'self'; manifest-src 'self' data:; "
+            "img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self' data:; "
             "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
