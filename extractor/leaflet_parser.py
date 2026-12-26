@@ -1618,7 +1618,7 @@ def _offers_for(p: Product, base: Dict, page: OcrPage, store: str) -> List[Dict]
     app_cond = STORE_APP.get(store, "z aplikacją lub kartą")
 
     def conditions(t: PriceToken) -> List[str]:
-        own = [l for l in p.block.lines if l.y >= p.name_top - 2 or _norm(l.text).startswith("limit")] or p.block.lines
+        own = [l for l in p.block.lines if l.y >= p.name_top - 2 or _norm(l.text).startswith(("limit", "i zwroc"))] or p.block.lines
         conds = detect_offer_conditions(" ".join(l.text for l in own) + " | " + t.tag_text, store)
         if p.extra_conditions:
             conds = p.extra_conditions + [c for c in conds if not c.startswith(("przy zakupie", "drugi produkt"))]
