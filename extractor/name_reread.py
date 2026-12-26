@@ -44,7 +44,7 @@ def _letter(chars: Sequence[str], caps: bool) -> str:
 
 def _drops_a(short: str, long: str) -> bool:
     """"Lctourea", "nturalny": krój Biedronki gubi literę "a"."""
-    return len(long) == len(short) + 1 and any(long[i] == "a" and long[i - 1:i] != "a" and long[:i] + long[i + 1:] == short for i in range(len(long)))
+    return len(long) == len(short) + 1 and any(long[i] == "a" and "a" not in (long[i - 1:i], long[i + 1:i + 2]) and long[:i] + long[i + 1:] == short for i in range(len(long)))
 
 
 def pick_word(page: str, big: Sequence[str]) -> str:

@@ -419,7 +419,7 @@ def _clean_name(parts: List[str]) -> str:
     name = PER_100G_RE.sub("", name)
     # "Heineken 6 x 500 ml 1 L = 7,38", "Herbata 25 torebek 1 torebka = 0,28", "Truskawki klasa I; opak. 250 g"
     name = re.sub(r"\s\d+ ?[^\W\d]+\.? ?= ?\d.*$", "", name)
-    name = re.sub(r"\s*\bklasa [Il1]\b;?", "", name)
+    name = re.sub(r"\s*\bklasa [Il1]\b;?|[;,]? masa netto.*$", "", name)
     # "Napój Coca-Cola Coca-Cola, Sprite"
     name = re.sub(r"\b([^\W\d]{4,}(?:[- ][^\W\d]{4,})?) \1\b", r"\1", name)
     name = re.sub(r"\s+", " ", name).strip(" ,.;:")
@@ -434,6 +434,10 @@ _VARIANTS_LINE_RE = re.compile(r"-? ?(?:rozne|wybrane|wszystkie) (?:rodzaje|smak
 def _font_size(l: OcrLine) -> float:
     """Wielkość pisma z wysokości i szerokości znaku (sama wysokość linii w OCR skacze o 20%)."""
     return math.sqrt(l.h * l.w / max(1, len(l.text)))
+
+
+def _logo_key(text: str) -> str:
+    return re.sub(r"[^a-z]", "", _norm(text))
 
 
 def _is_description(l: OcrLine, name: List[str], sizes: List[float]) -> bool:
@@ -458,6 +462,8 @@ def block_to_product(block: Block, median_h: float, caps_names: bool = False,
                   and not re.match(r"[/\W]*\d+ ?(?:opa\w|szt|g|ml|kg|l)\b", _norm(l.text))), None)
     if first is None:
         return None
+    if caps_names and not first.text.isupper():          # "Frito Lay" obok "CHIPSY LAY'S MAX" to logo z opakowania
+        first = next((l for l in block.lines if l.text.isupper() and _is_name_line(l.text)), first)
     # "KOC / ŚWIĄTECZNY", "Ser / pleśniowy": pierwsza linia nazwy bywa jednym krótkim słowem
     short = next((l for l in block.lines if re.fullmatch(r"[^\W\d_]{3}", l.text.strip()) and _norm(l.text) not in BADGES and 0.7 < l.h / first.h < 1.4
                   and (l.text == "BIO" or l.text.isupper() <= first.text.isupper()) and not first.text.startswith(l.text)
@@ -482,6 +488,8 @@ def block_to_product(block: Block, median_h: float, caps_names: bool = False,
                     break                # nazwa jest WIELKIMI LITERAMI, opis pod nią zwykłymi
                 if upper and not was and _is_name_line(l.text):
                     name_parts, sizes = [], []           # "Lorenz" nad "ORZESZKI NIC NAC'S" to napis z opakowania
+            elif len(name_parts) == 1 and name_parts[0][-1] not in ",/+" and _logo_key(name_parts[0]) == _logo_key(l.text):
+                name_parts, sizes = [], []               # logo "Tefal®" nad marką "TEFAL"
             elif name_parts and _is_description(l, name_parts, sizes):
                 break
             name_parts.append(l.text)
