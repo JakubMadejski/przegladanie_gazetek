@@ -468,6 +468,10 @@ def block_to_product(block: Block, median_h: float, cut_description: bool = Fals
     if len(name) < 4 or len(name) == 4 and not classify(name) or len(name) > 120:
         return None
 
+    # "1 opak. - 500" i pod spodem "100 g - 2,00 zł": OCR zgubił literę g
+    if any(re.match(r"100 ?g ?- ?\d", t) for t in texts):
+        texts = [re.sub(r"(opak\.? ?- ?\d{2,4})\s*$", r"\1 g", t) for t in texts]
+        name = re.sub(r"(opak\.? ?- ?\d{2,4})$", r"\1 g", name)
     # "0,80 zł/100 g" to cena, a "Limit dzienny 5 kg na kartę" — limit, nie gramatura
     described_all = " ".join(texts)
     described = " ".join(re.sub(r"przy zakupie \d+ ?szt", " ", t, flags=re.I) for t in texts if not re.search(r"\blimit|na kart|na konto|na kupon|na paragon", _norm(t)))
@@ -1208,6 +1212,10 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     if store in STRUCK_IN_CORNER and page.path is not None:
         for p in priced:
             _check_struck(p, p.prices[0], page)
+    if page.path is not None:
+        for p in priced:
+            if not p.size and not p.facts.unit_prices and not p.beside_tile and classify(p.name) not in (None, "dom"):
+                p.size = _search_size(p, page, median_h)
     dates = PageDates(page, banners=banners)
     tiles: Dict[int, List[Tuple[int, int, int, int]]] = {
         -1 - j: [(t.line.x, t.line.y, t.line.x2, t.line.y2)] for j, t in enumerate(tokens) if not t.used}
@@ -1400,6 +1408,21 @@ def _check_struck(p: Product, t: PriceToken, page: OcrPage) -> None:
         t.struck = t.struck_raw = best
     elif len(reads) > 3 and any(reads[1:]):
         t.struck = t.struck_raw = None            # każdy odczyt inny: lepiej bez ceny regularnej
+
+
+_SIZE_LINE_RE = re.compile(r"(?:1 ?opak\.? ?- ?)?\d+(?:[,.]\d+)?(?: ?[x×-] ?\d+(?:[,.]\d+)?)? ?(?:kg|g|ml|l)\b(?! ?[-=/])", re.I)
+
+
+def _search_size(p: Product, page: OcrPage, median_h: float) -> Optional[Tuple[str, float]]:
+    """Gramatura z opisu powiększonego 3 razy: samotne "1 l" pod nazwą OCR strony często pomija."""
+    b, pad = p.block, int(median_h)
+    zone = (max(0, b.x - pad), max(0, p.name_top - pad // 2), min(page.width, b.x2 + 2 * pad), min(page.height, b.y2 + 2 * pad))
+    for l in sorted(_region_lines(page, zone, 3), key=lambda l: l.y):
+        m = _SIZE_LINE_RE.match(_LITRE_RE.sub("1 l", l.text.strip()))
+        size = parse_size(m.group(0), measured=True) if m and l.h < 1.8 * median_h and l.x < b.x2 else None
+        if size and p.facts.check(p.prices[0].value) >= 0 and 0.005 <= size[1] <= 10:
+            return size
+    return None
 
 
 def _regular_for(p: Product, t: PriceToken, page: OcrPage) -> Optional[float]:
