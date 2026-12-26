@@ -1012,6 +1012,17 @@ class TestTaxonomy(unittest.TestCase):
             "Karma dla kota mokra z królikiem": "zwierzeta",
             "Masło klarowane Mleczna Dolina": "tluszcze",
             "Żywiec Jasne Pełne, 12 x 500 ml": "alkohol",
+            # słowo z innej kategorii ukryte w środku: parboiLED, kLINEK, BALONowa
+            "Ryż parboiled Kupiec 4x100g": "sypkie",
+            "Twaróg półtłusty klinek": "nabial",
+            "Napój bezalkoholowy Hellena guma balonowa": "napoje",
+            "KITKAT Figurka Mikołaja, mała 17 g": "slodycze",
+            "Łopatka do ciasta": "dom",
+            "Łopatka wieprzowa bez kości": "mieso",
+            "Tatar z łososia": "ryby_przetw",
+            "Zimny ogień w kształcie serca w blistrze": "dom",
+            "Mini pralinki, karmelki baileys, guinness 102 g": "slodycze",
+            "Kalendarz biurkowy 2027": "dom",
         }
         for name, kind in cases.items():
             self.assertEqual(classify(name), kind, name)
