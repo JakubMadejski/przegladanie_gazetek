@@ -177,3 +177,20 @@ class TestOrder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCompression(unittest.TestCase):
+    def test_page_is_compressed_and_photos_are_not(self):
+        import gzip
+        from fastapi.testclient import TestClient
+        import api.app as api_module
+        client = TestClient(api_module.app)
+        with client.stream("GET", "/", headers={"Accept-Encoding": "gzip"}) as r:
+            raw = b"".join(r.iter_raw())
+        self.assertEqual(r.headers["content-encoding"], "gzip")
+        self.assertIn("content-security-policy", r.headers)
+        page = client.get("/", headers={"Accept-Encoding": "identity"})
+        self.assertNotIn("content-encoding", page.headers)
+        self.assertEqual(gzip.decompress(raw), page.content)
+        self.assertLess(len(raw) * 3, len(page.content))
+

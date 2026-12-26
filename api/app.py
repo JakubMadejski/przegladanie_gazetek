@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Query, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import Field, field_validator
 from typing import Annotated, Dict, List, Optional
@@ -34,6 +35,8 @@ app = FastAPI(
 )
 
 # Dodane pierwsze jest "w środku". Od zewnątrz: nagłówki, obcy adres i CORS, wielkość danych, hasło, liczba żądań
+# Najgłębiej: spakowana strona waży 57 KB zamiast 197 (na telefonie przez Wi-Fi to różnica)
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
 app.add_middleware(RateLimit)
 app.add_middleware(PasswordMiddleware)
 app.add_middleware(BodyLimit)
