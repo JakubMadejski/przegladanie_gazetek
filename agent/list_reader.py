@@ -184,6 +184,10 @@ _OPENING_RE = re.compile(
     r"cze[śs][ćc]|no to|no|i|oraz|jeszcze|te[żz]|mo[żz]e(?: by[ćc])?|jaki[śs]|jakie[śs]|jak[aą][śs]|troch[eę]|kilka|par[eę]|aha|ew\.?|ewentualnie|we[źz]|"
     r"dodatkowo|koniecznie|plus|do tego|zakupy|oko[łl]o|ok\.?|z(?= (?:\d|dw|trzy|kilo))|ze(?= (?:\d|dw|trzy)))(?![\w-])[\s:,.]*", re.I)
 _ENDING_RE = re.compile(r"[\s,]+(?:te[żz]|prosz[eę]|jeszcze|pls|plis|koniecznie|itp\.?|itd\.?|ok\.?|oko[łl]o)$", re.I)
+# "jedzenie dla psa i kota" to dwie rzeczy; "schabowe na obiad 4 osoby", "papier duża paka", "ciasto jakieś": dopisek nic nie zmienia
+_FOR_BOTH_RE = re.compile(r"\b((?:such|mokr)?\w* ?\w+) dla (psa|kota) i (?:dla )?(psa|kota)\b")
+_ASIDE_RE = re.compile(r"(?<!\bco[śs])\s+(?:na (?:obiad|kolacj\w+|[śs]niadani\w+|jutro|sobot\w+|niedziel\w+|[śs]wi[ęe]ta)(?:\s+(?:dla )?\d+ os\w+)?|(?:dla )?\d+ os[óo]b\w*|"
+                       r"(?:du[żz]\w+|ma[łl]\w+) (?:pak\w+|paczk\w+|opakowani\w+)|jaki[śs]|jakie[śs]|jak[aą][śs])$", re.I)
 _CHATTER = {"dzieki", "dziekuje", "hej", "czesc", "aha", "itp", "itd", "pozdrawiam", "buziaki", "ok", "prosze", "zakupy", "lista", "to wszystko", "pa"}
 # Nagłówki działów: "Nabiał:", "chemia - płyn do naczyń"
 _HEADINGS = {"nabial", "warzywa", "owoce", "warzywa i owoce", "owoce i warzywa", "mieso", "miesa", "wedliny", "mieso i wedliny", "pieczywo", "chemia",
@@ -325,6 +329,7 @@ def read_list(text: str, together: Together = lambda a, b: False) -> List[Tuple[
         for rx, full in _ABBREVIATIONS:
             line = rx.sub(full, line)
         line = re.sub(r"\bok\.?(?= \d)|\boko[łl]o(?= \d)", "", line)
+        line = _FOR_BOTH_RE.sub(r"\1 dla \2, \1 dla \3", line)
         line = re.sub(r"(?<=[^\W\d_]{3})\.\s+(?=[^\W\d_])", lambda m: ", " if classify(line[:m.start()].split(",")[-1]) else " ", line)
         # Przecinek w nawiasie nie dzieli listy
         line = _NOTE_RE.sub(lambda m: m.group(0).replace(",", "\x00") if not re.search(r"\d,\d", m.group(0)) else m.group(0), line)
@@ -333,7 +338,7 @@ def read_list(text: str, together: Together = lambda a, b: False) -> List[Tuple[
             part = part.replace("\x00", ",").strip(" :-–\t?!.*•")
             while _OPENING_RE.match(part) and _OPENING_RE.sub("", part):
                 part = _OPENING_RE.sub("", part, count=1)
-            part = _ENDING_RE.sub("", part)
+            part = _ASIDE_RE.sub("", _ENDING_RE.sub("", part))
             pieces = [part] if "(" in part or _ALTERNATIVE_RE.search(part) else split_run(part, together)
             entries += [e for e in (_entry(p, together) for p in pieces) if e]
         out.append((raw.strip(), entries))

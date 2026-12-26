@@ -155,6 +155,7 @@ def kind_brands(word: str) -> Tuple[Optional[str], List[str]]:
 
 # Zdrobnienia, odmiana, w której zmienia się rdzeń, i częste błędy: słowo bez polskich znaków → słowo z gazetki
 _SPOKEN = {
+    "mąka": "make",
     "chleb": "chlebek chlebka chlebus hleb chlep hlebek", "masło": "maselko maselka masle maslem", "bułki": "buleczki buleczek buleczka bulek bolki bulke", "szynka": "szyneczka szyneczki szyneczke", "twaróg": "twarozek twarozku twarozki twarogu",
     "ziemniaki": "ziemniaczki ziemniaczkow kartofle kartofli pyry", "marchew": "marcheweczka marcheweczki",
     "cukierki": "cukiereczki cukierkow", "ciastka": "ciasteczka ciasteczek ciastek", "herbata": "herbatka herbatki herbatke",
@@ -171,6 +172,8 @@ _SPOKEN = {
 _WORDS: Dict[str, str] = {variant: word for word, variants in _SPOKEN.items() for variant in variants.split()}
 # Całe wyrażenia (bez polskich znaków)
 _PHRASES = [(re.compile(rx), text) for rx, text in (
+    (r"\btabsy?\b", "tabletki"),
+    (r"\b(such|mokr)[aey]\w* karm\w* dla (psa|psow|kota|kotow)\b", r"karma dla \2 \1a"),
     (r"\b(?:puszk\w*|saszet\w*|mokr\w+ jedzeni\w*) dla (psa|psow|kota|kotow)\b", r"karma dla \1 mokra"), (r"\bjedzeni\w* dla (psa|psow|kota|kotow)\b", r"karma dla \1"),
     (r"\bavokado|\bavocado|\bawocado", "awokado"), (r"\b(?:ser\w* )?mozz?arell?a\b", "mozzarella"), (r"\bfilecik\w*", "filet"),
     (r"\bser(?:ek|a|u)? bial\w*", "twaróg"), (r"\bmlek\w* (sojow|owsian|migdal|ryzow)\w*", r"napój \1"), (r"\bcukr?i?e?r?u? wanilio\w*", "cukier wanilinowy"),

@@ -243,11 +243,16 @@ def read_query(query: str) -> Wanted:
     return Wanted(base, " ".join(cut), percents, sizes, frozenset(features), kind, head, marked, frozenset(wine))
 
 
+_PET_RE = re.compile(r"\bdla (ps|kot)(?:a|ow)\b")
+
+
 def keeps_variant(query: str, shorter: str) -> bool:
     """Czy krótsze hasło mówi o tym samym wariancie: "pomidory w puszce" to nie "pomidory", a "tuńczyk w puszce" to po prostu tuńczyk."""
     full, less = read_query(query), read_query(shorter)
     lost = {f for f in full.features - less.features if not _FEATURES[f][1] or less.kind in _FEATURES[f][1]}
     if full.kind in NON_FOOD and less.kind not in (None, full.kind):         # "puszki dla psa" to nie puszki
+        return False
+    if set(_PET_RE.findall(_norm(query))) - set(_PET_RE.findall(_norm(shorter))):   # "sucha karma dla kota" to nie "sucha karma": trafiłaby się psia
         return False
     return full.percents <= less.percents and full.sizes <= less.sizes and full.wine <= less.wine and not lost
 

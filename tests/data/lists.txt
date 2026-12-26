@@ -2004,3 +2004,29 @@ kapsułki do prania białego
 = kapsulki do prania
 papier toal 24 rolki
 = papier toaletowy *24
+
+## 77. Obiad u babci
+schabowe na obiad 4 osoby
+= schab
+ziemniaki 2kg
+= ziemniaki *2kg
+bulka tarta
+= bulka tarta
+jajka 10
+= jajka *10szt
+olej na jutro
+= olej
+papier toaletowy duza paka
+= papier toaletowy
+tabsy do zmywarki
+= tabletki do zmywarki
+coś na kolację
+= wedlina
+
+## 78. Dla zwierzaków
+jedzenie dla psa i kota
+= karma dla psa | karma dla kota
+sucha karma dla kota i psa
+= karma dla kota sucha | karma dla psa sucha
+zwirek
+= zwirek
