@@ -545,6 +545,12 @@ class DealHunterAgent:
             ids = {d.id for d in related}
             others = self.db.search_deals(product.split()[0], limit=100)
             related = self._closest_first(product, related + [d for d in others if available_on(d, day) and d.id not in ids])
+        if not candidates:       # "lody waniliowe": gazetka pisze "Lody ... wanilia"
+            flavours = [w[:-3] if re.fullmatch(r"\w{4,}ow[yae]", w) else "" for w in strip_accents(product).split()[1:]]
+            if flavours and all(flavours):
+                same = [d for d in related if self._same_head(product, d)]
+                candidates = [d for d in same if all(f" {f}" in f" {d.normalized_name}" for f in flavours) and not ingredient_only(product.split()[0], d.name)]
+                related = [d for d in related if d not in candidates]
         return candidates, related
 
     def _find_product(self, item: BasketItemRequest, day: date, typos: bool = True) -> Tuple[List[ProductDeal], List[ProductDeal]]:

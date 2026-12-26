@@ -72,7 +72,7 @@ OVERRIDES: List[Tuple[str, str]] = [
     ("slodycze", r"\bkinder\b|bake rolls|milka|wedel|lindt|raffaello|ferrero|rocher|haribo|prince polo|m&m|snickers|twix|bounty|"
                  r"kitkat|kit kat|toffifee|merci|delicje|princessa|grzeski|mentos|chupa|oreo|alpejskie mleczko|"
                  r"w czekoladzie|z czekolad"),
-    ("kawa_herbata", r"\bkawa\b|\bkawy\b|espresso|cappuccino|lavazza|jacobs|tchibo|nescafe|\bherbat|lipton|dilmah|"
+    ("kawa_herbata", r"\bkawa\b|\bkawy\b|espresso|cappuccino|lavazza|jacobs|tchibo|nescafe|\bherbat(?!nik)|lipton|dilmah|"
                      r"dolce gusto|coffee"),
 ]
 
@@ -181,7 +181,7 @@ _CUTS_RE = re.compile(r"^(?:" + CUTS + r")$")
 _OVERRIDE_RES = [(kind, re.compile(p)) for kind, p in OVERRIDES]
 _MODIFIER_RES = [(src, re.compile(p), dst) for src, p, dst in MODIFIERS]
 # Dopiski sklepów przed nazwą: "Szukaj na standzie", "Gotowe do pieczenia", "mrożony", "chłodzony"
-_PREFIX_RE = re.compile(r"^(szukaj na standzie|takze na lidl\.?pl|mrozon[ya]|chlodzon[ya]|produkt polski)\s+")
+_PREFIX_RE = re.compile(r"^(szukaj na standzie|wybrane kawalki miesa|takze na lidl\.?pl|mrozon[ya]|chlodzon[ya]|produkt polski)\s+")
 
 
 _NOT_HOUSEWARE_RE = re.compile(r"dekoracyjn\w*|(?:na|z) pateln\w*|kwiat\w*|\bz mlynka|w torb\w*")
