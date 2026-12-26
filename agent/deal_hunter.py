@@ -10,7 +10,7 @@ from agent.price_history import price_note
 from agent.shop_days import ALWAYS_OPEN, closed_reason, default_day
 from db.database import Database, history_key, normalize_polish_text, word_forms
 from extractor.normalizer import extract_unit_and_quantity, same_word, strip_accents
-from extractor.synonyms import GENERAL, SAME_AS, canonical, kind_brands, same_thing, simpler
+from extractor.synonyms import GENERAL, SAME_AS, canonical, kind_brands, other_colour, same_thing, simpler
 from extractor.taxonomy import classify, head_noun, noun_kind
 from extractor.variants import find_preference, keeps_variant, preferred_query, read_query, same_product, split_variants
 from models import (
@@ -308,6 +308,8 @@ def usual_pack(query: str, base: str) -> Optional[float]:
 
 def pieces_in_pack(deal: ProductDeal) -> Optional[int]:
     """Ile sztuk jest w opakowaniu, także torebek herbaty ("100 x 2 g") i serków ("4 x 150 g"); None = nie wiadomo."""
+    if re.search(r"\b1 rolka\b", deal.name):
+        return 1
     m = re.match(r"(\d+) x (\d+(?:,\d+)?) (?:g|ml|kg|l)$", deal.size_label or "")
     tea = classify(deal.name) == "kawa_herbata"
     return deal.pack_count or (int(m.group(1)) if m and (tea or float(m.group(2).replace(",", ".")) >= 30 or m.group(0).endswith(("kg", "l"))
@@ -329,7 +331,13 @@ def ingredient_only(query: str, name: str) -> bool:
     words = [w for w in re.split(r"[^\w]+", strip_accents(name)) if w]
     hits = [i for i, w in enumerate(words) if any(w.startswith(s) for s in stems)]
 
+    first = len(re.findall(r"[^\W_]+", strip_accents(name).split(" + ")[0]))      # "Hot dog + kawa + guma" to nie guma
+
     def added(i: int) -> bool:
+        if i >= first:
+            return True
+        if i > 1 and words[i - 1] in ("smaku", "sm") and words[i - 2] == "o":
+            return True                                      # "Podpłomyki o smaku gumy"
         if i > 1 and words[i - 1] in ("i", "oraz"):          # "Rożek z pieczarkami i cebulą"
             i -= next((k for k in (2, 3) if i > k and words[i - k - 1] in PREPOSITIONS), 0)
         return i > 0 and words[i - 1] in PREPOSITIONS and not any(w.startswith(CUTS) for w in words[:i - 1])
@@ -538,6 +546,7 @@ class DealHunterAgent:
         if not candidates and not (wanted.head and not wanted.marked):     # "czekolada biała" to nie "czekolada"
             for query in [q for q in simpler(product) if keeps_variant(product, q)]:
                 candidates, others = look_up(query)
+                candidates = [d for d in candidates if not other_colour(product, d.name)]
                 if candidates:
                     ids = {d.id for d in candidates}
                     return candidates, others + [d for d in related if d.id not in ids]
@@ -689,6 +698,8 @@ class DealHunterAgent:
         if item.unit in WEIGHT_UNITS:
             amount = item.quantity / 1000.0 if item.unit in ("g", "ml") else item.quantity
             base = "kg" if item.unit in ("g", "kg") else "l"
+            if unit != base and unit in ("kg", "l") and classify(deal.name) in ("nabial", "chemia"):
+                unit = base                      # "Kefir 1 kg" to w praktyce litr
             size = size if unit == base else usual_pack(item.query, base) if _size_unknown(deal) else None
             return _whole(amount / size) if size else 1
         count = pieces_in_pack(deal)
@@ -720,6 +731,8 @@ class DealHunterAgent:
         base = "kg" if item.unit in ("g", "kg") else "l"
         if packs is None:
             return None
+        if unit != base and unit in ("kg", "l") and classify(deal.name) in ("nabial", "chemia"):
+            unit = base
         if unit != base or not size:
             usual = usual_pack(item.query, base) if _size_unknown(deal) else None
             return "gazetka nie podaje wielkości opakowania" + (f", liczymy {_fmt_amount(usual, base)}" if usual else "")

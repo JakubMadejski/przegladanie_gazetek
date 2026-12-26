@@ -328,6 +328,9 @@
 @ wino = \bwino !! grzan|0[,.]0|bezalk
 @ wodka = wodka|zoladkowa !! smak|nuta|sheri
 @ whisky = whisk|jack dan|jim beam|ballant|jameson|tullamore|grant !! cola|250|330|50ml|spirytus
+@ warzywa mrozone 2 = mieszanka jarz|warzyw.*hortex|mrozon.*warzyw
+@ grejpfrut = grape|grejp
+@ ser kozi = kozi !! kozicki
 @ szampan = szampan|musuj|prosecco|spumante|cin&cin|frizz|piccolo
 @ szampan dla dzieci = piccolo|bezalk.*(koci|psi|trusk|750)
 # --- chemia
@@ -1895,3 +1898,77 @@ kup też banany i gruszki
 = banany | gruszki
 fajny chleb
 = chleb
+
+## 73. Sobota, drugie podejście
+Lista na sobotę:
+=
+masełko prawdziwe 2 kostki
+= maslo *2
+wędzony łosoś 200g
+= losos wedzony *200g
+sałatka grecka: feta, pomidor, ogórek, oliwki
+= feta | pomidory | ogorek | oliwki
+fileciki z indyka
+= indyk
+kawałek boczku
+= boczek
+ser mozarella kulka
+= mozzarella
+ser kozi
+= ser kozi
+winogrona białe pół kilo
+= !winogron(?!.*ciemn) *500g
+kiść bananów
+= banany
+2 czekolady mleczne
+= czekolada *2
+guma do żucia
+= gumy
+lody na patyku
+= lody
+piwko x8
+= piwo *8
+
+## 74. Dom i zwierzęta
+ręcznik papierowy 2 rolki
+= reczniki papierowe *2
+saszetki dla kota 12 szt
+= karma dla kota mokra *12
+puszki dla psa
+= karma dla psa
+płyn do kąpieli dla dzieci
+= !plyn do kap
+mydło w kostce
+= mydlo
+ocet
+= ocet
+
+## 75. Spiżarnia i warzywniak
+mąka ziemniaczana
+= maka ziemniaczana
+pizza 2 szt mrożona
+= pizza *2
+warzywa mrożone
+= warzywa mrozone 2
+ziemniaki młode 1,5
+= ziemniaki *1.5kg
+grejpfrut 2
+= grejpfrut *2
+burak czerwony
+= buraki
+avocado
+= awokado
+kefir 2 l
+= kefir *2l
+mleko 6 kartonow
+= mleko *6
+jaja 30 sztuk
+= jajka *30szt
+kukurydza konserwowa 2 puszki
+= kukurydza *2
+makaron do rosołu
+= makaron
+kawa bezkofeinowa
+= !kawa.*bezkof
+paluszki krabowe
+= !paluszki.*(krab|surimi)

@@ -75,6 +75,7 @@ SAME_THING = [
     ("cebula", "cebulka", "cebulki", "cebule"),
     ("hamburger", "hamburgery", "hamburgera", "burger", "burgery"),
     ("kota", "kot", "koty", "kotow"),
+    ("grejpfrut", "grejpfruty", "grejfrut", "grapefruit", "grapefruity"),
     ("psa", "pies", "psy", "psow"),
 ]
 
@@ -170,6 +171,8 @@ _SPOKEN = {
 _WORDS: Dict[str, str] = {variant: word for word, variants in _SPOKEN.items() for variant in variants.split()}
 # Całe wyrażenia (bez polskich znaków)
 _PHRASES = [(re.compile(rx), text) for rx, text in (
+    (r"\b(?:puszk\w*|saszet\w*|mokr\w+ jedzeni\w*) dla (psa|psow|kota|kotow)\b", r"karma dla \1 mokra"), (r"\bjedzeni\w* dla (psa|psow|kota|kotow)\b", r"karma dla \1"),
+    (r"\bavokado|\bavocado|\bawocado", "awokado"), (r"\b(?:ser\w* )?mozz?arell?a\b", "mozzarella"), (r"\bfilecik\w*", "filet"),
     (r"\bser(?:ek|a|u)? bial\w*", "twaróg"), (r"\bmlek\w* (sojow|owsian|migdal|ryzow)\w*", r"napój \1"), (r"\bcukr?i?e?r?u? wanilio\w*", "cukier wanilinowy"),
     (r"\bpapier (?:do dupy|wc|toaletowka)", "papier toaletowy"), (r"\bkapust\w* (?:kiszona|kiszonej|kiszone)", "kapusta kiszona"),
     (r"\bsmietan\w* (30|36)\b", r"śmietanka \1"), (r"\bmleczko(?= \d| uht| swiez| w karton|$)", "mleko"), (r"^mielone(?:go)?$", "mięso mielone"), (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
@@ -185,6 +188,8 @@ SAME_AS: Dict[str, List[str]] = {
     "rogale": ["rogal", "croissant"], "ser do pizzy": ["mozzarella", "ser tarty", "ser gouda"], "pierogi z miesem": ["pierogi z mięsem", "pielmieni"],
     "kostki do wc": ["kostka do wc", "zawieszka do wc"], "kostka do wc": ["kostka do wc", "zawieszka do wc"], "musli": ["musli", "granola"],
     "kotlety schabowe": ["kotlety schabowe", "schab"], "schabowe": ["kotlety schabowe", "schab"], "sok malinowy": ["sok malinowy", "syrop o smaku malina"],
+    "maka ziemniaczana": ["mąka ziemniaczana", "skrobia ziemniaczana"], "warzywa mrozone": ["warzywa mrożone", "mieszanka jarzynowa", "warzywa hortex"],
+    "paluszki krabowe": ["paluszki krabowe", "paluszki surimi"],
     "odkamieniacz": ["odkamieniacz", "płyn do odkamieniania", "płyn zero kamienia"], "mak": ["mak", "masa makowa"], "zupa chinska": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"], "zupki chinskie": ["zupa chińska", "zupa vifon", "zupa błyskawiczna"],
     "sos do spaghetti": ["sos do spaghetti", "sos pomidorowy", "sos boloński", "sos barilla"], "sos pomidorowy": ["sos pomidorowy", "sos barilla"],
     "sos bolonski": ["sos boloński", "sos barilla"], "plyn do podlog": ["płyn do podłóg", "płyn do mycia paneli", "płyn uniwersalny"],
@@ -222,12 +227,23 @@ GENERAL: Dict[str, List[str]] = {
 _SOFT_RE = re.compile(
     r"\b(?:(?:mesk|damsk|lagodn|duz|klasyczn|tradycyjn|ekstra|extra|swiez|mrozon|konserwow|sredni|krojon|pszenn|dobr|mlod|ziarnist|rzepakow|"
     r"higieniczn|dlugoziarnist|czarn|premium|swojsk|najtansz|tani|mineraln|kuchenn|domow|slodk|korzen|plaster|plastr|kawal|lisciast|jadaln|cienk|grub|"
-    r"stolow|deserow|fajn|pyszn|smaczn)\w*|(?:mal|such|now|cal|bial|gotow)(?:[aeyi]|ego|ych|ej)|aaa?)\b")
+    r"stolow|deserow|prawdziw|kolor|kulk|czerwon|jasn|ciemn|zielon|fajn|pyszn|smaczn)\w*|(?:mal|such|now|cal|bial|gotow)(?:[aeyi]|ego|ych|ej)|aaa?)\b")
 # "z torebki", "w kartonie", "do kawy", "na grilla": opakowanie i przeznaczenie
 _PURPOSE_RE = re.compile(r"\s+(?:na|do|dla|w|z|ze) (?!kost)\w+(?: \w+)?$")
 # Przy tych słowach przeznaczenie mówi, co to jest: "płyn do podłóg", "sól do zmywarki"
 _VAGUE = re.compile(r"^(?:plyn|krem|zel|past[ay]|proszek|tabletki|kapsulki|papier|spray|olejek|mleczko|sos|przypraw|rekaw|karma|przysmak|mus\b|farba|sol\b|balsam|maska|"
                     r"lakier|preparat|srodek|filet|udk|skrzyd|podudz|noga|danie|zupa|ciasto|swiec|napoj|woda|baza|spod|foli|torb|worki|deser|salatka|pasztet|bulki|kasz|patyczk|oliwka|kula|kostk)")
+
+
+# Kolor pomijamy, ale nie wolno wtedy podać innego: "winogrona białe" to nie "Winogrono ciemne"
+_COLOURS = [r"\b(?:bial|jasn)\w*", r"\b(?:ciemn|czarn|czerwon|niebiesk)\w*", r"\bzielon\w*", r"\bzolt\w*"]
+
+
+def other_colour(query: str, name: str) -> bool:
+    """Czy klient napisał kolor, a oferta podaje inny."""
+    query, name = strip_accents(query), strip_accents(name)
+    asked = [rx for rx in _COLOURS if re.search(rx, query)]
+    return bool(asked) and not any(re.search(rx, name) for rx in asked) and any(re.search(rx, name) for rx in _COLOURS)
 
 
 _PREPOSITIONS = {"z", "ze", "do", "w", "we", "na", "dla", "o", "od", "po", "bez"}
@@ -259,6 +275,8 @@ def simpler(query: str) -> List[str]:
             out.append(shorter)
             norm = shorter
     first, _, rest = norm.partition(" ")
+    if first in ("warzywa", "owoce"):                             # "warzywa mrożone" to nie dowolne warzywa
+        return out
     if rest and _SOFT_RE.fullmatch(first):                       # "mrożony szpinak", "świeży chleb"
         first, _, rest = rest.partition(" ")
     kept = " ".join([first] + _SOFT_RE.sub(" ", rest).split())

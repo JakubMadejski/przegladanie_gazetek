@@ -15,7 +15,7 @@ from typing import FrozenSet, List, Optional, Tuple
 
 from extractor.normalizer import same_word, strip_accents
 from extractor.synonyms import canonical
-from extractor.taxonomy import classify, head_noun
+from extractor.taxonomy import NON_FOOD, classify, head_noun
 
 # Cecha: (wzorzec bez polskich znaków, rodzaje produktów, w których odróżnia wariant od zwykłego produktu)
 FEATURES = {
@@ -115,7 +115,7 @@ MARKED = {
     "cola": r"cherry|vanilla|wisni|lime\b",
     "napoj": r"piwn|winn|spirytus|kawow|energet|izoton|vitamin|alpro|roslin|soj|owsian|migdal|kokos|mleczn",
     r"kaw[aye]\b": r"zboz|inka\b|[23]w1|3in1|mrozon|kapsul|na wynos|\d+ ?ml\b|smakow|tommy|czekolad|pistacj|karmel|wanili|orzech",
-    "herbat(?!nik)": r"ziol|owocow|malw|miet|rumian|melis|trawien|mrozon|zielon|bial|herbaciany ogrod",
+    "herbat(?!nik)": r"ziol|owocow|malw|miet|rumian|melis|trawien|mrozon|zielon|bial|czerwon|herbaciany ogrod",
     "piw": r"smakow|radler|shandy|grzan|mojito|rosado|limao|na miodzie",
     r"win[oa]?\b": r"grzan|musuj",
     "wodk": r"smakow|cytryn|wisni|pigw|malin|orzech",
@@ -247,6 +247,8 @@ def keeps_variant(query: str, shorter: str) -> bool:
     """Czy krótsze hasło mówi o tym samym wariancie: "pomidory w puszce" to nie "pomidory", a "tuńczyk w puszce" to po prostu tuńczyk."""
     full, less = read_query(query), read_query(shorter)
     lost = {f for f in full.features - less.features if not _FEATURES[f][1] or less.kind in _FEATURES[f][1]}
+    if full.kind in NON_FOOD and less.kind not in (None, full.kind):         # "puszki dla psa" to nie puszki
+        return False
     return full.percents <= less.percents and full.sizes <= less.sizes and full.wine <= less.wine and not lost
 
 

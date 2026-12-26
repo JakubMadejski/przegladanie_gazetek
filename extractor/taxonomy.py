@@ -134,7 +134,7 @@ NOUNS: Dict[str, List[str]] = {
     "slodycze": [r"mleczk[oa]", r"czekolad(a|y|ki)", r"baton(y|ik)?", r"cukierk(i|ow)", r"praliny", r"wafel(ek|ki)?|wafl(e|i)",
                  r"ciast(ka|ek|eczka)", r"herbatniki", r"zelki", r"lizak(i)?", r"chips(y)?", r"chrupki", r"paluszki",
                  r"orzeszki|orzechy", r"pierni(k|ki|czki)", r"marcepan(ka)?", r"chalwa", r"krakers(y)?", r"popcorn",
-                 r"bakalie", r"migdaly", r"rodzynki", r"daktyle", r"figi", r"pistacje", r"draze", r"drops", r"gumy?",
+                 r"bakalie", r"migdaly", r"rodzynki", r"daktyle", r"figi", r"pistacje", r"draze", r"drops", r"gum(a|y)?",
                  r"bombonier(a|ka)", r"kalendarz adwentowy", r"figurk(a|i) z czekolad", r"mikolaj", r"krowki",
                  r"sezamki", r"delicje", r"precle", r"nachos", r"tortilla chips", r"kulki", r"tort(y)?", r"sernik(i)?",
                  r"ciast(o|a|ko)", r"babk(a|i)", r"lody", r"krajank(a|i)", r"makowiec", r"keks", r"miodownik",

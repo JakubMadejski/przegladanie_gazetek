@@ -23,7 +23,7 @@ CONTAINER = (r"karton(?:y|ów|ow|ik|iki)?|kostk(?:a|i|ę|e)|kostek|g[łl][óo]wk
              r"tacek|s[łl]oik(?:i|a|ów|ow)?|s[łl]oicz(?:ek|ki)|butelk(?:a|i|ę|e)|butelek|butl(?:a|i|ę|e)|puszk(?:a|i|ę|e)|puszek|bochen(?:ek|ki|ka)|"
              r"siatk(?:a|i|ę|e)|siatek|tabliczk(?:a|i|ę|e)|tabliczek|torebk(?:a|i|ę|e)|torebek|wor(?:ek|ki|ka)|worecz(?:ek|ki)|"
              r"kub(?:ek|ki|ka)|kubecz(?:ek|ki)|pude[łl]k(?:o|a)|pude[łl]ek|wi[ąa]zk(?:a|i|ę|e)|doniczk(?:a|i|ę|e)|bukiet|blok|tubk(?:a|i|ę|e)|"
-             r"saszetk(?:a|i|ę|e)|saszetek|ga[łl][ąa]zk(?:a|i|ę|e)|wianusz(?:ek|ki)|la[sk]k(?:a|i|ę|e)")
+             r"saszetk(?:a|i|ę|e)|saszetek|ki[śs][ćc](?:i|mi)?|p[ęe]t(?:o|a|ko|ka)|ga[łl][ąa]zk(?:a|i|ę|e)|wianusz(?:ek|ki)|la[sk]k(?:a|i|ę|e)")
 # Miary z przepisu: ile by ich nie było, kupuje się jedno opakowanie
 KITCHEN = (r"szklan(?:k(?:a|i|ę|e)|ek)|[łl]y[żz](?:k(?:a|i|ę|e)|ek|ecz\w+)|szczypt(?:a|y|ę|e)|gar[śs][ćc](?:i|mi)?|z[ąa]b(?:ek|ki|k[óo]w)|"
            r"plast(?:er|ry|r[óo]w|erk[óo]w|erki|erek)|kropl(?:a|i|e|ę)|kawa[łl](?:ek|ki|k[óo]w)")
@@ -52,6 +52,7 @@ _UNIT = "|".join(f"(?:{u})" for u, _, _ in UNIT_WORDS)
 AMOUNT_HEAD_RE = re.compile(rf"^(?P<num>{_NUM})?\s*(?:x\s*)?(?P<unit>{_UNIT})?\.?\s+(?:z\s+)?(?P<rest>.+)$")
 AMOUNT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s*[-–:,]?\s+(?:x\s*)?(?P<num>{_NUM})\s*(?:x\b)?\s*(?P<unit>{_UNIT})?\.?$")
 _UNIT_TAIL_RE = re.compile(rf"^(?P<rest>.+?)\s+(?P<unit>(?!saszet)(?:{CONTAINER})|zgrzewka|skrzynka)$")
+_MIDDLE_RE = re.compile(rf"^(?P<name>[^\d]+?)\s+(?P<amount>(?:{_NUM})\s*(?:kg|dag|dkg|g|l|ml|szt|op|opak|paczki|paczek)\b\.?)\s+(?P<more>[^\d]+)$")
 # Liczba przy tych nazwach to rozmiar albo numer mleka, a nie liczba paczek
 SIZE_NAME_RE = re.compile(r"pampers|pielu(?:ch|sz)|pants|huggies|dada|rozmiar|rozm\b|bebi|modyfikowan|nast[eę]pne|\bnan\b|\bhipp\b|\b(?:nr|numer|typ)$", re.I)
 COUNT_X_RE = re.compile(r"^(?P<num>\d+(?:[.,]\d+)?)\s*[x×*]\s*(?P<rest>[^\d\s].*)$|^(?P<rest2>.+?)\s*[x×*]\s*(?P<num2>\d+(?:[.,]\d+)?)$")
@@ -140,6 +141,8 @@ def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
             qty = 1.0  # 'kilo jabłek', 'litr mleka'
         if unit is None and num and re.fullmatch(r"\d+[.,]\d+", num) and classify(canonical(rest)) in ("alkohol", "napoje"):
             unit = "l"                                                    # "wódka 0,7", "woda 1,5"
+        elif unit is None and num and re.fullmatch(r"\d+[.,]\d+", num) and _is_product(rest):
+            unit = "kg"                                                   # "ziemniaki 1,5"
         if unit == "kitchen":
             qty, unit = 1.0, None
         elif unit == "container":
@@ -158,6 +161,10 @@ def parse_amount(part: str) -> Tuple[float, Optional[str], str]:
         if unit == "rolek" and re.fullmatch(r"papier\w*", rest):
             rest = "papier toaletowy"
         return qty * factor, unit, rest
+    m = _MIDDLE_RE.match(part)                                            # "pizza 2 szt mrożona"
+    if m:
+        qty, unit, name = parse_amount(m.group("amount") + " " + m.group("name"))
+        return qty, unit, f"{name} {m.group('more')}"
     return 1.0, None, part
 
 
