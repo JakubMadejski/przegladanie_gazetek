@@ -78,7 +78,8 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 - [x] Dobór: „pietruszkę”, „jogurty dla dzieci”, „kurczaka całego”, „2x parówki”, „2 tabl.”, paluszki rybne to nie paluszki.
 - [x] Plan: „zwykła cena” to cena regularna, a nie najniższa z 30 dni; uwaga o sklepach bez nowej gazetki także bez wybranych sklepów.
 - [x] Wyszukiwarka nie zapętla się przy poprawianiu literówek.
-- [ ] Zdjęcia Netto (same kafelki) i kilka złych wycięć.
+- [x] Zdjęcia: Netto wycinane z kafelków; metki zakryte kawałkiem tego samego produktu; ucięte, zasłonięte i cudze zdjęcia znikają
+      (zostaje ikona). Zostaje kilka procent brzydkich, np. pasek sąsiada albo pół etykiety — 26.12.2026.
 - [ ] Stokrotka: Nescafé 3w1 bez ceny (gazetka podaje złą gramaturę), mozzarella Galbani, erytrytol; Złote Lwy 5,85 zamiast 4,95.
 - [x] Ceny „od” nie są dzielone przez największe opakowanie (Żabka, Jacobs: 99,96 zł/kg zamiast 63,96).
 - „Schab bez kości” nie znajduje schabu O!mięso: gazetka nie pisze, że jest bez kości (widać to tylko na zdjęciu), więc zostaje.

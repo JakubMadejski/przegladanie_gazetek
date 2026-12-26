@@ -185,7 +185,7 @@ Dane są w `data/` (poza gitem): `gazetki.db`, `kopie/`, `leaflets/` (strony, wy
 | Biedronka | biedronka.pl/pl/gazetki → leaflet-api; jedzenie po adresie, nieznane nazwy po odczytanych ofertach | OCR |
 | Dino | marketdino.pl (dane strony) | gotowe dane, sprawdzane z wydrukowaną gazetką |
 | Żabka | zabka.pl → gazetka.zabka.pl (Publitas) | OCR |
-| Netto | API Tjek (z niego korzysta netto.pl) | gotowe dane |
+| Netto | API Tjek (z niego korzysta netto.pl) | gotowe dane i obrazek każdej oferty |
 | Aldi | aldi.pl/gazetki.html → gazetki.aldi.pl (iPaper) | OCR + warstwa tekstowa |
 | Stokrotka | stokrotka.pl → PDF gazetki Supermarket i katalogów | OCR |
 | POLOmarket | polomarket.pl/gazetka (FlippingBook) | OCR |

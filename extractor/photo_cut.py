@@ -164,13 +164,108 @@ def fill_in(im, hole):
 
     levels = [im.convert("RGB").copy()]
     levels[0].putalpha(ImageOps.invert(hole))
-    while min(levels[-1].size) > 2 and levels[-1].getchannel("A").getextrema()[0] < 255:
+    while max(levels[-1].size) > 1 and levels[-1].getchannel("A").getextrema()[0] < 255:
         last = levels[-1]
-        levels.append(last.resize((max(1, (last.width + 1) // 2), max(1, (last.height + 1) // 2)), Image.Resampling.BOX))
+        less = last.resize(((last.width + 1) // 2, (last.height + 1) // 2), Image.Resampling.BOX)
+        less.putalpha(less.getchannel("A").point(lambda v: min(255, 4 * v)))      # wystarczy jedno znane pole z czterech
+        levels.append(less)
     out = levels[-1].convert("RGB")
     for level in reversed(levels[:-1]):
         out = out.resize(level.size, Image.Resampling.BICUBIC)
         out.paste(level.convert("RGB"), (0, 0), level.getchannel("A"))
+    return out
+
+
+def _across(mask):
+    """Wypełnia wiersze od pierwszego do ostatniego pola maski."""
+    from PIL import Image, ImageDraw
+
+    data, (w, h) = mask.tobytes(), mask.size
+    out = Image.new("L", mask.size)
+    d = ImageDraw.Draw(out)
+    for y in range(h):
+        row = data[y * w:(y + 1) * w]
+        a = row.find(b"\xff")
+        if a >= 0:
+            d.line((a, y, row.rfind(b"\xff"), y), fill=255)
+    return out
+
+
+def _borrow(im, hole, good):
+    """Szuka na produkcie (good) kawałka, który najlepiej pasuje do otoczenia dziury: druga taka sama butelka, dalsze maliny,
+    druga strona etykiety. Zwraca (niedopasowanie, dx, dy, odbicie) z przesunięciem w ułamkach wymiarów albo None."""
+    from PIL import ImageChops, ImageOps
+
+    def look(side: int, tries, ring_width: int):
+        k = side / max(im.size)
+        size = (max(1, round(im.width * k)), max(1, round(im.height * k)))
+        small, gap, whole = im.resize(size), _hard(hole.resize(size), 40), _hard(good.resize(size), 200)
+        whole = ImageChops.subtract(whole, _wide(gap, 1))
+        ring = ImageChops.darker(ImageChops.subtract(_wide(gap, ring_width), _wide(gap, 1)), whole)
+        need, around = _count(gap), _count(ring)
+        if not need or around < 6:
+            return []
+        box = ImageChops.lighter(gap, ring).getbbox()
+        here, gap, ring = small.crop(box), gap.crop(box), ring.crop(box)
+        views = {f: (ImageOps.mirror(small) if f else small, ImageOps.mirror(whole) if f else whole) for f in (False, True)}
+        found = []
+        for dx, dy, flip in tries(size):
+            at = (box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
+            if at[2] <= 0 or at[3] <= 0 or at[0] >= size[0] or at[1] >= size[1]:
+                continue
+            ok = views[flip][1].crop(at)
+            covered = _count(ImageChops.darker(gap, ok)) / need
+            if covered < 0.4:
+                continue
+            both = ImageChops.darker(ring, ok)
+            n = _count(both)
+            if n < 0.5 * around:
+                continue
+            bars = ImageChops.difference(here, views[flip][0].crop(at)).convert("L").histogram(both)
+            worse = 45 * (1 - covered) + 25 * (1 - n / around) + (14 if flip else 0)       # odbite litery rażą
+            found.append((sum(v * c for v, c in enumerate(bars)) / n + worse, dx / size[0], dy / size[1], flip))
+        return sorted(found)[:4]
+
+    def everywhere(size):
+        w, h = size
+        return ((dx, dy, flip) for flip in (False, True) for dy in range(-h, h, 2) for dx in range(-w, w, 2) if flip or dx or dy)
+
+    def around(spots, reach: int, step: int):
+        return lambda size: {(round(x * size[0]) + i, round(y * size[1]) + j, flip) for _, x, y, flip in spots
+                             for i in range(-reach, reach + 1, step) for j in range(-reach, reach + 1, step)}
+
+    spots = look(56, everywhere, 3)
+    spots = spots and look(160, around(spots, 4, 2), 6)
+    spots = spots and look(160, around(spots[:1], 1, 1), 6)
+    return spots[0] if spots else None
+
+
+def patch_up(im, hole, whole):
+    """Zasłania dziurę kawałkami tego samego produktu, a ich kolory wyrównuje do otoczenia, żeby nie było widać szwów.
+    Czego nie ma skąd wziąć, to dostaje gładkie kolory z brzegów."""
+    from PIL import Image, ImageChops, ImageOps
+
+    good = _hard(whole, 200)
+    left = ImageChops.darker(hole, _wide(good, 1))
+    good = ImageChops.subtract(_thin(good, 2), _wide(hole, 2))
+    if not good.getbbox():
+        return im
+    out = Image.composite(fill_in(im, ImageChops.invert(good)), im, hole)
+    size = _count(left)
+    for _ in range(3):
+        spot = _borrow(im, left, good) if _count(left) > 0.04 * size else None
+        if spot is None:
+            break
+        _, x, y, flip = spot
+        x, y = round(x * im.width), round(y * im.height)
+        at = (x, y, x + im.width, y + im.height)
+        there, ok = ((ImageOps.mirror(v) if flip else v).crop(at) for v in (im, good))
+        part = ImageChops.darker(left, ok)
+        change = fill_in(ImageChops.subtract(im, there, 2, 128), ImageChops.invert(ImageChops.darker(good, ok)))
+        up = change.point(lambda v: max(0, v - 128) * 2)
+        down = change.point(lambda v: max(0, 128 - v) * 2)
+        out = Image.composite(ImageChops.subtract(ImageChops.add(there, up), down), out, part)
+        left = ImageChops.subtract(left, part)
     return out
 
 
@@ -352,6 +447,9 @@ class Cutter:
         self.tags, self.lines, self.cuts, self.captions = list(tags), list(lines), list(cuts), list(captions)
         self._panels: Dict[Rect, Optional[tuple]] = {}
         self._round: Dict[Rect, Optional[Rect]] = {}
+        self.ours: Optional[Callable] = None
+        self.part = 0.1                              # mniejszych kawałków nie rozdzielamy
+        self.how: Dict[str, float] = {}               # miary ostatniego wycinka (patrz _measure)
 
     def _panel(self, r: Rect, price: bool):
         if r not in self._panels:
@@ -423,12 +521,42 @@ class Cutter:
         full = ImageChops.lighter(self._rough([blob], w, size), self._cuts(w, size))
         return _count(full) > 0.93 * size[0] * size[1]
 
-    def cut(self, blob, others=(), words=(), spot=None, size: int = SIZE):
+    def panel(self) -> bool:
+        """Czy na ostatnim wycinku jest opis ze strony: to panel z ceną, a nie sam produkt."""
+        return self.how.get("notes", 0) > 0.035 and self.how["lines"] > 2 or self.how.get("notes", 0) > 0.18
+
+    def framed(self) -> bool:
+        """Czy ostatnie zdjęcie to kadr ze strony, a nie wycięty przedmiot."""
+        return self.how.get("way") == "scene"
+
+    def hidden(self) -> bool:
+        """Czy metki zasłaniały tyle produktu, że nie wiadomo, co pod nimi jest."""
+        return self.how.get("gone", 0) > (0.45 if self.how.get("way") == "fine" else 0.19)
+
+    def cut(self, blob, others=(), words=(), spot=None, size: int = SIZE, ours: Optional[Callable] = None):
         """Kwadrat z produktem: sam przedmiot na bieli, a gdy nie da się go oddzielić, kadr na cały kwadrat."""
+        self.ours = ours                             # prostokąty przedmiotów (na siatce) -> które są z tej oferty
         got = self._best(blob, others, words)
+        self.how = got[2] if got else {"way": "scene"}
+        if got and self.panel():
+            clean = self._off_panel(*got)
+            if clean:
+                got, self.how = clean, clean[2]
         if got:
+            self.how["part"] = self._part(got[1], blob)
             return self.compose(got[0], got[1], size)
         return self.scene(blob, spot, size) if self._flat(blob) else None
+
+    def scrap(self) -> bool:
+        """Czy zostało tylko małe miejsce z dużego przedmiotu: sama nakrętka z przezroczystej butelki."""
+        return self.how.get("part", 1) < 0.1
+
+    def _part(self, mask, blob) -> float:
+        """Jaką część prostokąta przedmiotu zajmuje prostokąt wycinka."""
+        w, box = self.how["window"], _hard(mask).getbbox() or (0, 0, 0, 0)
+        kx, ky = (w[2] - w[0]) / mask.width / self.f, (w[3] - w[1]) / mask.height / self.f
+        x1, y1, x2, y2 = blob.box
+        return (box[2] - box[0]) * kx * (box[3] - box[1]) * ky / max(1, (x2 - x1) * (y2 - y1))
 
     def _best(self, blob, others, words):
         """(wycinek, maska) najlepszego spojrzenia albo None, gdy lepszy będzie kadr ze strony."""
@@ -440,15 +568,15 @@ class Cutter:
             got = self.silhouette(blob, others, words, margin, filled)
             if got is None:
                 continue
-            picture, mask, cover, extra, clipped = got
+            picture, mask, cover, extra, clipped, how = got
             if flat and (cover < 0.8 or margin < 0 or blob.whole):      # przedmiot ma się w panelu cały mieścić
                 small = _hard(_shrink(mask, 128))
                 if cover > 0.28 and not clipped and _count(small) > 0.6 * _count(_hull(small)):
-                    return picture, mask
+                    return picture, mask, how
             elif cover > 0.8 and extra < (0.6 if flat else 0.35):
-                return picture, mask
+                return picture, mask, how
             else:
-                found.append((cover - 0.4 * extra, picture, mask))
+                found.append((cover - 0.4 * extra, picture, mask, how))
         if flat:
             return None
         best = max(found, key=lambda t: t[0], default=None)
@@ -495,12 +623,101 @@ class Cutter:
         if mask is None:
             return None
         near = rough.resize((128, 128), 0)
+        if self.ours:
+            mask, away = self._without_neighbours(mask, w)
+            if away:
+                near = ImageChops.subtract(near, away.resize((128, 128), 0))
         near = ImageChops.subtract(near, hole.resize((128, 128), 0))
         ours = ImageChops.subtract(_hard(mask.resize((128, 128))), hole.resize((128, 128), 0))
         both, area = _count(ImageChops.darker(near, ours)), max(1, _count(near))
         cover, extra = both / area, (_count(ours) - both) / area
         clipped = bool(state.get("tight")) or any(self._touch(mask, w)) or margin >= 0 and self._leaves(mask, w, blob)
-        return self._repaint(crop, mask, hole), mask, cover, extra, clipped
+        how = {**self._measure(crop, mask, hole, w), "way": "fine", "window": w, "cover": cover, "extra": extra, "clipped": clipped}
+        return self._repaint(crop, mask, hole), mask, cover, extra, clipped, how
+
+    def _without_neighbours(self, mask, w):
+        """Rozdziela przedmioty stykające się wąskim przesmykiem i zostawia te, które self.ours uzna za nasze."""
+        from PIL import ImageChops, ImageFilter
+
+        from .product_photo import blobs_in
+        small = _hard(_shrink(mask, 192))
+        area = _count(small)
+        for r in (0, 3, 6, 9, 13):
+            thin = _thin(small, r) if r else small
+            parts = blobs_in(thin, self.part * area)
+            if len(parts) > 1:
+                break
+        else:
+            return mask, None
+        kx, ky = (w[2] - w[0]) / small.width / self.f, (w[3] - w[1]) / small.height / self.f
+        boxes = [(w[0] / self.f + (p.box[0] - r) * kx, w[1] / self.f + (p.box[1] - r) * ky,
+                  w[0] / self.f + (p.box[2] + r) * kx, w[1] / self.f + (p.box[3] + r) * ky) for p in parts]
+        keep = self.ours(boxes)
+        if all(keep):
+            return mask, None
+        ours = _wide(_draw(small.size, [p for p, ok in zip(parts, keep) if ok]), r + 1)
+        away = _wide(_draw(small.size, [p for p, ok in zip(parts, keep) if not ok]), r + 1)
+        ours = ImageChops.subtract(ours, away).resize(mask.size).filter(ImageFilter.GaussianBlur(2))
+        return ImageChops.darker(mask, _hard(ours).filter(ImageFilter.GaussianBlur(1))), away
+
+    def _measure(self, crop, mask, hole, w) -> Dict[str, float]:
+        """Jak dobry jest wycinek: ile zakrywała metka, ile na nim opisów ze strony."""
+        gone, rough = self._patch(crop, mask, hole)
+        size = _shrink(mask, 128).size
+        ours, notes = _hard(mask.resize(size)), _draw(size, [])
+        from PIL import ImageChops, ImageDraw
+        kx, ky, d, n = size[0] / (w[2] - w[0]), size[1] / (w[3] - w[1]), ImageDraw.Draw(notes), 0
+        for x1, y1, x2, y2 in self.captions:
+            x, y = ((x1 + x2) / 2 - w[0]) * kx, ((y1 + y2) / 2 - w[1]) * ky
+            if 0 <= x < size[0] and 0 <= y < size[1] and ours.getpixel((int(x), int(y))):
+                n += 1
+                d.rectangle(((x1 - w[0]) * kx, (y1 - w[1]) * ky, (x2 - w[0]) * kx, (y2 - w[1]) * ky), fill=255)
+        return {"gone": gone, "rough": rough, "notes": _count(ImageChops.darker(notes, ours)) / max(1, _count(ours)), "lines": n}
+
+    def _patch(self, crop, mask, hole):
+        """Ile produktu zakrywała metka (część jego pola) i jak urozmaicony jest wokół niej: gładka łata na etykiecie razi."""
+        from PIL import ImageChops, ImageStat
+
+        size = (128, 128)
+        ours, under = _hard(mask.resize(size)), _hard(hole.resize(size), 60)
+        gone = _count(ImageChops.darker(ours, under)) / max(1, _count(ours))
+        ring = ImageChops.darker(ImageChops.subtract(_wide(under, 6), under), ours)
+        return gone, ImageStat.Stat(crop.resize(size).convert("L"), ring).stddev[0] if gone and _count(ring) else 0.0
+
+    def _off_panel(self, picture, mask, how):
+        """Zdejmuje z maski kolorowy panel, na którym stoi opis: pola w kolorze tła napisów, które się z nimi stykają."""
+        from PIL import ImageChops, ImageDraw, ImageFilter
+
+        from .product_photo import blobs_in
+        w, small = how["window"], _shrink(picture.convert("RGB"), 256)
+        ours = _hard(mask.resize(small.size))
+        kx, ky = small.width / (w[2] - w[0]), small.height / (w[3] - w[1])
+        gone = _draw(small.size, [])
+        for r in self.captions:
+            box = tuple(int(v) for v in ((r[0] - w[0]) * kx, (r[1] - w[1]) * ky, (r[2] - w[0]) * kx + 1, (r[3] - w[1]) * ky + 1))
+            if box[0] < 0 or box[1] < 0 or box[2] > small.width or box[3] > small.height or not ours.crop(box).getbbox():
+                continue
+            if gone.crop(box).histogram()[0] == 0:
+                continue
+            ground = max(small.crop(box).quantize(3).convert("RGB").getcolors(65536))[1]
+            text = _draw(small.size, [])
+            ImageDraw.Draw(text).rectangle(box, fill=255)
+            for b in blobs_in(_near(small, ground, 26), 12):
+                at = tuple(map(int, b.box))
+                one = _draw(small.size, [b])
+                if _count(ImageChops.darker(one.crop(at), text.crop(at))) > 6:
+                    gone = ImageChops.lighter(gone, one)
+            gone = ImageChops.lighter(gone, text)
+        left = _wide(_thin(ImageChops.subtract(ours, _wide(gone, 1)), 3), 3)
+        parts = blobs_in(left, 0.04 * _count(ours))
+        top = max((b.area for b in parts), default=0)
+        if not 0.15 * _count(ours) < top:
+            return None
+        keep = _solid(_draw(small.size, [b for b in parts if b.area > 0.3 * top]))
+        if _count(keep) > 0.93 * _count(ours):
+            return None
+        out = ImageChops.darker(mask, _hard(keep.resize(mask.size).filter(ImageFilter.GaussianBlur(2))).filter(ImageFilter.GaussianBlur(1)))
+        return picture, out, {**self._measure(picture, out, _draw(mask.size, []), w), "way": "off panel", "window": w}
 
     def _leaves(self, mask, w, blob) -> bool:
         """Czy przedmiot dochodzi do brzegu panelu ze zdjęciem (blat, ramię modela), więc panel go ucina."""
@@ -526,10 +743,14 @@ class Cutter:
 
         if not ImageChops.multiply(hole, mask).getbbox():
             return crop
-        solid = ImageChops.subtract(_thin(_hard(mask, 200), 2), hole)
-        if not solid.getbbox():
-            return crop
-        return Image.composite(fill_in(crop, ImageChops.invert(solid)), crop, hole.filter(ImageFilter.GaussianBlur(1)))
+        gone, rough = self._patch(crop, mask, hole)
+        if gone * rough < 0.5:                       # mała albo jednolita: wystarczą kolory z brzegów
+            solid = ImageChops.subtract(_thin(_hard(mask, 200), 2), hole)
+            if not solid.getbbox():
+                return crop
+            return Image.composite(fill_in(crop, ImageChops.invert(solid)), crop, hole.filter(ImageFilter.GaussianBlur(1)))
+        wide = _wide(hole, 2)
+        return Image.composite(patch_up(crop, wide, mask), crop, wide.filter(ImageFilter.GaussianBlur(1)))
 
     def _complete(self, mask, hole):
         """Kształt produktu pod metką: otoczka widocznej części i jej lustrzane odbicie, bez rogów samej metki."""
@@ -540,7 +761,7 @@ class Cutter:
             return mask
         small = _hard(_shrink(mask, 256))
         gap = _wide(_hard(hole.resize(small.size), 60), 4)      # z paskiem wokół: cień i ramka metki
-        allowed = added = _draw(small.size, [])
+        allowed = added = sure = _draw(small.size, [])
         for b in blobs_in(small, 30):
             whole = _draw(small.size, [b])
             seen = _wide(_thin(ImageChops.subtract(whole, gap), 2), 2)
@@ -553,7 +774,10 @@ class Cutter:
             mirror.paste(ImageOps.mirror(seen.crop(box)), box[:2])
             hull, tag = _hull(seen), _hard(hole.resize(small.size), 60)
             free = ImageChops.subtract(mirror, gap)
-            if _count(ImageChops.darker(free, seen)) > 0.95 * _count(free):      # symetryczny (butelka, pudełko)
+            alike = _count(ImageChops.darker(free, seen)) / max(1, _count(free))
+            if alike > 0.88:                         # między widocznymi (albo odbitymi) bokami jest produkt
+                sure = ImageChops.lighter(sure, ImageChops.darker(_across(ImageChops.lighter(seen, mirror)), gap))
+            if alike > 0.95:                         # symetryczny (butelka, pudełko)
                 hidden = _draw(small.size, [])       # czego nie widać po żadnej stronie, to z otoczki
                 hidden.paste(ImageOps.mirror(gap.crop(box)), box[:2])
                 shape = ImageChops.lighter(mirror, ImageChops.darker(hull, hidden))
@@ -563,11 +787,13 @@ class Cutter:
                 if _count(seen) > 0.93 * _count(ImageChops.subtract(hull, gap)) and _count(
                         ImageChops.darker(hull, tag)) < 0.12 * _count(seen):      # jedna wypukła paczka
                     added = ImageChops.lighter(added, ImageChops.darker(hull, tag))
+                if alike > 0.88:
+                    shape = ImageChops.lighter(shape, _across(shape))
             allowed = ImageChops.lighter(allowed, shape)
         if not allowed.getbbox():
             return mask
-        allowed = self._held(allowed, small, gap)
-        added = ImageChops.darker(added, allowed)
+        allowed = ImageChops.lighter(self._held(allowed, small, gap), sure)
+        added = ImageChops.lighter(ImageChops.darker(added, allowed), sure)
         added = added.resize(mask.size).filter(ImageFilter.GaussianBlur(1))
         mask = ImageChops.lighter(mask, added)
         allowed = _wide(allowed, 1).resize(mask.size).filter(ImageFilter.GaussianBlur(1))
@@ -601,7 +827,8 @@ class Cutter:
         small = _hard(small.filter(ImageFilter.GaussianBlur(2)))
         mask = _hard(small.resize(mask.size).filter(ImageFilter.GaussianBlur(max(1, mask.width // 200))), 140)
         mask = ImageChops.lighter(mask, ImageChops.darker(_hull(_hard(_shrink(mask, 256))).resize(mask.size), hole))
-        return self._repaint(crop, mask, hole), mask.filter(ImageFilter.GaussianBlur(1))
+        out = mask.filter(ImageFilter.GaussianBlur(1))
+        return self._repaint(crop, mask, hole), out, {**self._measure(crop, out, hole, w), "way": "coarse", "window": w}
 
     def scene(self, blob, spot, size: int = SIZE):
         """Kadr ze strony na cały kwadrat, bez metek i opisów: warzywa luzem, ser na desce."""
@@ -631,7 +858,8 @@ class Cutter:
         long = side if long < 1.2 * side else long if long > 1.7 * side else min(long, 1.35 * side)
         width, height = (long, side) if r[2] - r[0] > r[3] - r[1] else (side, long)
         left, top = min(max(cx - width / 2, r[0]), r[2] - width), min(max(cy - height / 2, r[1]), r[3] - height)
-        crop = self.image.crop(tuple(round(v * self.f) for v in (left, top, left + width, top + height)))
+        self.how["frame"] = (left, top, left + width, top + height)
+        crop = self.image.crop(tuple(round(v * self.f) for v in self.how["frame"]))
         k = size / max(crop.size)
         crop = crop.resize((round(crop.width * k), round(crop.height * k)), Image.Resampling.LANCZOS)
         out = Image.new("RGB", (size, size), "white")

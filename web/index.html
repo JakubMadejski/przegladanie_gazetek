@@ -956,15 +956,14 @@
     const thumbUrl = (id) => `${API_BASE}/api/deals/${encodeURIComponent(id)}/thumb`;
     const noThumb = new Set();   // serwer nie ma zdjęcia tej oferty: nie pytamy drugi raz
     const picOf = (d) => {
-      const thumb = d.thumb_box && !noThumb.has(d.id) ? thumbUrl(d.id) : '', src = d.image_url || thumb;
-      return src ? `<img src="${esc(src)}" alt="" loading="lazy" data-pic="${esc(d.id)}"${d.image_url && thumb ? ` data-next="${esc(thumb)}"` : ''}>` : '';
+      // image_url (Netto) to cały kafelek z ceną i opisem: w miniaturce nic na nim nie widać, więc go nie pokazujemy
+      return d.thumb_box && !noThumb.has(d.id) ? `<img src="${esc(thumbUrl(d.id))}" alt="" loading="lazy" data-pic="${esc(d.id)}">` : '';
     };
     const tile = (d) => `<span class="tile" aria-hidden="true">${iconFor(d.name, d.category)}${picOf(d)}</span>`;
     document.addEventListener('load', (e) => { if (e.target.dataset?.pic) { e.target.classList.add('ok'); seenPics.add(e.target.src); } }, true);
     document.addEventListener('error', (e) => {
       const img = e.target;
       if (!img.dataset?.pic) return;
-      if (img.dataset.next) { img.src = img.dataset.next; delete img.dataset.next; return; }
       noThumb.add(img.dataset.pic);
       (img.closest('.facts > .tile') || img).remove();   // w wierszu zostaje ikona, duże zdjęcie znika całe
     }, true);

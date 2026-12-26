@@ -149,14 +149,14 @@ class FindPhotosTest(unittest.TestCase):
         product(self.im, 100, 200)
         self.lines = label("Ciastka Hit", "5,50", 110, 405) + [line("abc", 140, 340, 60, 24)]
         names = ["Chipsy Lays", "Ciastka Hit"]
-        ask = dict(vocabulary=words_of(names), brands=brands_of(names), read=lambda box: [line("LAYS", 140, 280, 60, 24)])
+        ask = dict(vocabulary=words_of(names), brands=brands_of(names), read=lambda box, scale=3: [line("LAYS", 140, 280, 60, 24)])
         found = self.find([offer("a", "Ciastka Hit", 110, 405)], **ask)
         self.assertEqual(found, {})
 
     def test_price_seen_only_in_a_closeup(self):
         product(self.im, 100, 200)
         self.lines = label("Mandarynki", "4,99", 110, 405)
-        tag = lambda box: [line("9,99", 110, 220, 140, 120)]
+        tag = lambda box, scale=3: [line("9,99", 110, 220, 140, 120)]
         self.assertEqual(self.find([offer("a", "Mandarynki", 110, 405)], read=tag), {})
 
     def test_photo_of_one_brand_between_its_offers_is_shared(self):
