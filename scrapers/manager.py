@@ -12,6 +12,7 @@ from db.problems import is_busy, is_damaged, is_disk_full, problem_text
 from models import Leaflet, ProductDeal, StoreName
 from .base import BaseScraper
 from extractor.names import NameFixer, clean_names, other_texts, trusted_texts
+from extractor.spelling import system_dictionary
 from extractor.ocr_fix import fix_ocr_digits, merge_ocr_duplicates, same_offer, word_counts
 from .carry_over import SUSPICIOUS_DROP, carry_over, ended_note
 from .common import OFFLINE, NoOffers, dedupe, explain, group_offers_for_leaflets, is_current, merge_offers, wait_online
@@ -73,7 +74,7 @@ def clean_deals(deals: List[ProductDeal], known: List[ProductDeal]) -> List[Prod
     """Nazwy do pokazania klientowi; known: oferty z bazy, z których bierzemy pewną pisownię słów."""
     if not any(d.store not in TYPED_NAMES for d in deals):
         return deals
-    fixer = NameFixer(trusted_texts(known), other_texts([*known, *deals]))
+    fixer = NameFixer(trusted_texts(known), other_texts([*known, *deals]), system_dictionary())
     return clean_names(deals, fixer)
 
 
