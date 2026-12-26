@@ -274,7 +274,7 @@ def _without_heading(line: str, last: bool) -> str:
     if not m:
         return line
     name, rest = strip_accents(m.group(1)).strip(), m.group(2).strip()
-    known = name in _HEADINGS or re.match(r"(?:na|do|dla) ", name)
+    known = name in _HEADINGS or re.match(r"(?:na|do|dla|zakupy|lista) ", name)
     if not rest:
         return "" if known or not last else name
     if ":" not in line[:m.start(2)] and not known or not rest[0].isalpha():

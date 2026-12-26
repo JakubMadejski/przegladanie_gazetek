@@ -267,7 +267,10 @@ def usual_portion(query: str) -> float:
 
 def piece_weight(query: str) -> Optional[float]:
     """Ile waży zwykle jedna sztuka ('cytryny' → 0,12 kg); None, gdy nie wiadomo."""
-    return next((kg for word, kg in PIECE_KG.items() if re.search(rf"\b{word}", strip_accents(canonical(query)))), None)
+    words = strip_accents(canonical(query)).split()
+    if len(words) > 1 and not noun_kind(words[0]) and not words[0].startswith(CUTS):
+        words.pop(0)                                         # "czerwona papryka", ale nie "chipsy cebulowe"
+    return next((kg for word, kg in PIECE_KG.items() if words and re.match(word, words[0])), None)
 
 
 _SIZE_TAIL_RE = re.compile(r"\s+(\d+(?:[.,]\d+)?) ?(ml|l|g|kg)$")
@@ -868,6 +871,7 @@ class DealHunterAgent:
     def matching_group_offers(self, query: str, day: Optional[date] = None,
                               store: Optional[StoreName] = None) -> List[GroupOffer]:
         """Promocje na grupy produktów pasujące do hasła ('Wszystkie jajka Kinder' to słodycze, nie jajka)."""
+        query = canonical(query)
         query_kind = classify(query)
         day = day or date.today()
         return [g for g in self.db.search_group_offers(query, store=store)

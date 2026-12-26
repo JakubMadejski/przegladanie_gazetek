@@ -1972,3 +1972,35 @@ kawa bezkofeinowa
 = !kawa.*bezkof
 paluszki krabowe
 = !paluszki.*(krab|surimi)
+
+## 76. Wtorek, trzecie podejście
+zakupy na wtorek - chleb, 2 bułki, masło
+= chleb | bulki *2 | maslo
+2 op. żółtego sera
+= ser zolty *2
+polędwica z indyka 15 deko
+= !poledwic.*indyk *150g
+udziec z kurczaka
+= !udziec.*kurcz
+pomidory malinowe 3 sztuki
+= pomidory *3
+gruszki konferencja 1kg
+= gruszki *1kg
+majonez kielecki
+= !majonez kielecki
+zupa grzybowa
+= !zupa.*(grzyb|kurk|borow)
+batoniki 3
+= !baton(?!.*(hipp|pilu|owocowy)) *3
+ptasie mleczko
+= ptasie mleczko
+chipsy cebulowe 2x
+= !chips.*cebul *2
+herbata rumianek
+= !rumianek
+mokre chusteczki
+= chusteczki nawilzane
+kapsułki do prania białego
+= kapsulki do prania
+papier toal 24 rolki
+= papier toaletowy *24

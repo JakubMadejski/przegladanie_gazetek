@@ -175,7 +175,8 @@ _PHRASES = [(re.compile(rx), text) for rx, text in (
     (r"\bavokado|\bavocado|\bawocado", "awokado"), (r"\b(?:ser\w* )?mozz?arell?a\b", "mozzarella"), (r"\bfilecik\w*", "filet"),
     (r"\bser(?:ek|a|u)? bial\w*", "twaróg"), (r"\bmlek\w* (sojow|owsian|migdal|ryzow)\w*", r"napój \1"), (r"\bcukr?i?e?r?u? wanilio\w*", "cukier wanilinowy"),
     (r"\bpapier (?:do dupy|wc|toaletowka)", "papier toaletowy"), (r"\bkapust\w* (?:kiszona|kiszonej|kiszone)", "kapusta kiszona"),
-    (r"\bsmietan\w* (30|36)\b", r"śmietanka \1"), (r"\bmleczko(?= \d| uht| swiez| w karton|$)", "mleko"), (r"^mielone(?:go)?$", "mięso mielone"), (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
+    (r"\bsmietan\w* (30|36)\b", r"śmietanka \1"), (r"^mleczko(?= \d| uht| swiez| w karton|$)", "mleko"), (r"\bpap\w* toal\w*", "papier toaletowy"),
+    (r"\bmokr\w+ chustecz\w*", "chusteczki nawilżane"), (r"^mielone(?:go)?$", "mięso mielone"), (r"\bpepsi[- ]cola\b", "pepsi"), (r"\b(?:coca[- ]?cola|koka[- ]?kola|cocacola)\b", "coca cola"), (r"\bcoli\b|\bcole\b", "cola"),
     (r"(?:\bc[hz]ips\w* )?\blay ?'?s\b", "chipsy lay's"), (r"\bczips\w*", "chipsy"), (r"\bsocz(?:ek|ki) (?!dla)(?=\w)", "sok "),
     (r"\b(kukurydz|groszek|fasol|tunczyk)(\w*) w puszce", r"\1\2"), (r"\bpaper? ?toal\w*", "papier toaletowy"), (r"\bprince ?polo\b", "prince polo"),
     (r"\bpiers\w* z (kurczak|indyk)\w*", r"filet z \1a"), (r"\b(kurczak|indyk)\w* (?:filet|piers)\w*", r"filet z \1a"),
@@ -229,7 +230,7 @@ _SOFT_RE = re.compile(
     r"higieniczn|dlugoziarnist|czarn|premium|swojsk|najtansz|tani|mineraln|kuchenn|domow|slodk|korzen|plaster|plastr|kawal|lisciast|jadaln|cienk|grub|"
     r"stolow|deserow|prawdziw|kolor|kulk|czerwon|jasn|ciemn|zielon|fajn|pyszn|smaczn)\w*|(?:mal|such|now|cal|bial|gotow)(?:[aeyi]|ego|ych|ej)|aaa?)\b")
 # "z torebki", "w kartonie", "do kawy", "na grilla": opakowanie i przeznaczenie
-_PURPOSE_RE = re.compile(r"\s+(?:na|do|dla|w|z|ze) (?!kost)\w+(?: \w+)?$")
+_PURPOSE_RE = re.compile(r"\s+(?:na|do|dla|w|z|ze) (?!kost|kurcz|indyk|wolow|wiep|cielec|ges|kacz|jagn|dorsz|losos|sledz)\w+(?: \w+)?$")
 # Przy tych słowach przeznaczenie mówi, co to jest: "płyn do podłóg", "sól do zmywarki"
 _VAGUE = re.compile(r"^(?:plyn|krem|zel|past[ay]|proszek|tabletki|kapsulki|papier|spray|olejek|mleczko|sos|przypraw|rekaw|karma|przysmak|mus\b|farba|sol\b|balsam|maska|"
                     r"lakier|preparat|srodek|filet|udk|skrzyd|podudz|noga|danie|zupa|ciasto|swiec|napoj|woda|baza|spod|foli|torb|worki|deser|salatka|pasztet|bulki|kasz|patyczk|oliwka|kula|kostk)")

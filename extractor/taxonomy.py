@@ -56,7 +56,7 @@ OVERRIDES: List[Tuple[str, str]] = [
             r"wieszak|koc\b|poduszk|kubek z lodem|lod w kostkach|serwetki|bieznik|drzewko|jodla|swierk|storczyk|"
             r"gwiazda betlejemska|jemiol|galazka|czapka|dlugopis|naklejki|kolorowank|balon|rekawiczki|termofor|"
             r"torba|uchwyt|mlynek|pierogownic|rekaw do pieczenia|woreczki|wklad olejowy|linek|led\b|rozdzk"),
-    ("dziecko", r"gerber|bobovita|\bniemowl|dla juniora|\bnan optipro|combiotik|mleko nastepne|pieluszk|pieluch|pantsy|chusteczki nawilzane dla dzieci|bebiko|bebilon|mleko modyfikowane"),
+    ("dziecko", r"gerber|bobovita|\blu ?pilu\b|\bhipp\b|\bniemowl|dla juniora|\bnan optipro|combiotik|mleko nastepne|pieluszk|pieluch|pantsy|chusteczki nawilzane dla dzieci|bebiko|bebilon|mleko modyfikowane"),
     # Mleko zagęszczone/kokosowe to dodatek do ciast i kuchni, nie mleko do picia
     ("przetwory", r"mlek\w* (zageszczon|skondensowan|kokosow)|mleczko kokosowe"),
     ("kosmetyki", r"platki kosmet|waciki|szampon|zel pod prysznic|\bzel do\b|(?<!uniwersalny )(?<!uniwersalne )mydl|dezodorant|antyperspirant|krem (do|na)|balsam|pasta do zebow|"
