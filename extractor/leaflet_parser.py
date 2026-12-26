@@ -1056,7 +1056,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     """
     page.lines = _split_columns(page.lines, page.width)
     for l in page.lines:
-        l.text = _DOUBLED_LITRE_RE.sub("1 l", _LITRE_RE.sub("1 l", re.sub(r"\bTopak\b", "1 opak", l.text.translate(HOMOGLYPHS))))
+        l.text = _DOUBLED_LITRE_RE.sub("1 l", _LITRE_RE.sub("1 l", re.sub(r"\bbez plikacji\b", "bez aplikacji", re.sub(r"\bTopak\b", "1 opak", l.text.translate(HOMOGLYPHS)))))
         l.text = _DEGREE_SIZE_RE.sub(r"\1 ", l.text)
         litres = re.fullmatch(r"([2-9])\s?[1I|]", l.text.strip())            # "21" nad "1 L = 16,50" to 2 l
         if litres and any(0 < o.y - l.y < 5 * l.h and abs(o.x - l.x) < l.h and re.match(r"1 ?[Ll] ?=", o.text) for o in page.lines):
@@ -1307,6 +1307,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     for i, p in enumerate(priced):
         tiles[i] = [(l.x, l.y, l.x2, l.y2) for t in p.prices for l in
                     [t.line] + [tag for tag in t.tags if tag.cy < t.line.cy and _MECHANIC_RE.search(tag.text)]]
+        # "bez aplikacji 14,99" pod dużą ceną to dalej ten sam kafelek; naklejka z datą stoi czasem obok niego
+        tiles[i] += [(tag.x, tag.y, tag.x2, tag.y2 + 2 * tag.h) for t in p.prices for tag in t.tags if _norm(tag.text).strip(" .") == "bez aplikacji"]
     stickers = dates.assign_stickers(tiles) if ref else {}
     app = STORE_APP.get(store, "z aplikacją lub kartą")
     everywhere = page_conditions(page, app)

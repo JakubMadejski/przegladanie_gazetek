@@ -74,6 +74,12 @@ class TestPageLayout(unittest.TestCase):
         found = dates.assign_stickers(tiles)
         self.assertEqual([dates.at(tiles[i][0], found.get(i))[1] for i in tiles], [date(2026, 12, 31)] * 2 + [None] * 2)
 
+    def test_sticker_in_the_bottom_row(self):
+        page = OcrPage(1000, 1500, [self.line(600, 1370, 130, 16, "TYLKO W DNIACH"), self.line(600, 1388, 130, 24, "29-31.12")])
+        dates = PageDates(page, ref=date(2026, 12, 26))
+        self.assertEqual([b.kind for b in dates.banners], ["sticker"])
+        self.assertEqual(list(dates.assign_stickers({0: [(450, 1340, 590, 1410)], 1: [(100, 300, 240, 380)]})), [0])
+
     def test_names_of_two_tiles_in_one_line(self):
         name = self.line(391, 673, 572, 30, "KAWA EKSP. ZBOŻOWA NAPÓJ KAWOWY")
         rest = [self.line(391, 711, 123, 28, "ANATOL"), self.line(724, 708, 197, 28, "NESCAFÉ 3W1"),

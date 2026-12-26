@@ -216,10 +216,17 @@ def find_date_banners(page: OcrPage, ref: Optional[date] = None, not_before: Opt
     return out
 
 
+def _only_these_days(b: DateBanner, page: OcrPage) -> bool:
+    """Naklejka "TYLKO W DNIACH / 29-31.12" (Stokrotka)."""
+    return any("tylko w dniach" in _norm(l.text) for l in page.lines if l.x < b.x2 and l.x2 > b.x and -0.5 * l.h < b.y2 - l.y2 < 3 * l.h)
+
+
 def _kind(b: DateBanner, page: OcrPage) -> str:
     h = max(l.h for l in b.lines) / page.height
     text = _norm(" ".join(l.text for l in b.lines))
     fine_print = len(text) > 60 or b.x2 - b.x > 0.55 * page.width and h < SECTION_H
+    if b.y > 0.9 * page.height and b.x2 - b.x < 0.3 * page.width and _only_these_days(b, page):
+        return "sticker"             # przy ostatnim rzędzie kafelków, a nie stopka
     if fine_print or b.y > 0.9 * page.height:
         return "page"
     if _SHORT_DAY_RE.search(text) and b.y2 > 0.07 * page.height:
@@ -268,8 +275,7 @@ class PageDates:
 
     def assign_stickers(self, tiles: Dict[int, List[Tuple[int, int, int, int]]]) -> Dict[int, DateBanner]:
         """Naklejka → kafelek (klucz z `tiles`). Naklejka stoi zwykle nad ceną albo na zdjęciu, rzadko pod ceną."""
-        only = [b for b in self.banners if b.kind == "sticker" and any(
-            "tylko w dniach" in _norm(l.text) for l in self.page.lines if l.x < b.x2 and l.x2 > b.x and -0.5 * l.h < b.y2 - l.y2 < 3 * l.h)]
+        only = [b for b in self.banners if b.kind == "sticker" and _only_these_days(b, self.page)]
         if only and len(only) < 0.8 * len(tiles) and self.page_range in [(b.start, b.end) for b in only]:
             self.page_range = None       # "TYLKO W DNIACH 29-31.12" na kilku kafelkach: pozostałe mają termin gazetki
         out: Dict[int, Tuple[float, DateBanner]] = {}
