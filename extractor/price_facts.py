@@ -157,6 +157,11 @@ class PriceFacts:
             return -1
         return 0
 
+    def misprinted(self, price: float) -> bool:
+        """Czy cena jednostkowa z opisu różni się od policzonej z ceny jedną cyfrą."""
+        pairs = [(f"{price / size:.2f}", f"{v:.2f}") for unit, size in self.sizes for u in self.unit_prices if u.unit == unit for v in u.values]
+        return any(len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 1 for a, b in pairs)
+
     def _percent_match(self, price: float) -> bool:
         return any(percent_matches(price, reg, self.percent) for reg in (*self.regulars, self.regular, self.lowest))
 

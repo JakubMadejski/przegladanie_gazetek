@@ -1017,6 +1017,9 @@ def _evidence(p: Product, t: PriceToken, value: float) -> int:
     # Przekreślona cena przy dużej cenie to ta sama liczba co "cena przed obniżką" w opisie
     if level >= 0 and t.struck and value < t.struck and any(abs(t.struck - r) < 0.005 for r in regs):
         return 2
+    # Aldi: "opak. 500 g (1 kg = 49,98)" zamiast 19,98 przy "-23% 9,99 12,99": trzy liczby z metki przeważają nad jedną cyfrą w opisie
+    if level < 0 and t.struck and percent_matches(value, t.struck, pct) and p.facts.misprinted(value):
+        return 1
     return level
 
 
@@ -1122,6 +1125,11 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     banners = find_date_banners(page, ref, not_before)
     dated = [l for b in banners for l in b.lines]
     tokens = find_price_tokens(page, median_h, skip=dated, store=store)
+    if search and store in SUPERCENA_ABOVE and page.path is not None:
+        lost = _under_supercena(page, tokens, median_h)
+        if lost:
+            page.lines = [l for l in page.lines if not any(_covers(f, l) for f in lost)] + lost
+            tokens = find_price_tokens(page, median_h, skip=dated, store=store)
     tags = find_tag_lines(page)
     # Naklejki z datą i odznaki nie wchodzą do opisów; daty w linii z nazwą ("TYLKO 14.12 Masło") zostają
     outside = {id(l) for l in tags} | {id(l) for l in dated if _is_date_only(l.text)}
@@ -1248,6 +1256,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     assign(2, 1.0, float("inf"))
     assign(2, 0.6, max_dist * 0.6, repair=True)
     assign(0, 0.6, max_dist * 0.6)
+    if store == "Aldi":
+        assign(0, 1.0, max_dist)         # szeroki kafelek na górze strony: "Mango" z lewej, cena z prawej
     if below and page_number > 1:
         assign(0, 0.0, 0.18 * page.height)       # wysoki kafelek: między nazwą a ceną stoi duże zdjęcie
     if store in PRICE_BELOW_NAME and page_number == 1:
@@ -1417,6 +1427,36 @@ def _with(conditions: Optional[str], extra: List[str]) -> Optional[str]:
 
 # "Ser Camembert lekki Président 120 g - 7,50 zł, Ser Królewski Sierpc 135 g - 7,99 zł"
 _LISTED_RE = re.compile(r"(?:^|[,.:;*])\s*([^\W\d][^;:.\d]{5,80}?)\s(\d+(?:,\d+)?)\s?(g|kg|l|ml|1)\s?-\s?(\d{1,2},\d{2})\s?zł")
+
+
+# Sklepy, w których żółta albo pomarańczowa metka ma nad ceną pasek "SUPERCENA"
+SUPERCENA_ABOVE = {"POLOmarket", "Stokrotka"}
+_TILE_PRICE_RE = re.compile(r"(\d{1,3})\s?[,.]?\s?(\d[\d%])\W?")
+
+
+def _under_supercena(page: OcrPage, tokens: List[PriceToken], median_h: float) -> List[OcrLine]:
+    """Ceny, których OCR strony nie zobaczył pod paskiem "SUPERCENA": czytane z samej metki, gdy zgodzą się dwa powiększenia."""
+    out = []
+    for tag in (l for l in page.lines if _norm(l.text).strip(" .") == "supercena"):
+        if any(t.line.x < tag.x2 and t.line.x2 > tag.x - tag.h and 0 < t.line.cy - tag.cy < 5 * tag.h for t in tokens):
+            continue
+        # "149,99" zaczyna się dalej na lewo niż pasek, a "6,99" z szerszego wycinka zbiera sąsiednie napisy
+        zones = [(max(0, int(tag.x - side * tag.h)), tag.y2 - 2, min(page.width, tag.x2 + 2 * tag.h), min(page.height, int(tag.y2 + 4.2 * tag.h)))
+                 for side in (1, 2.2)]
+        reads: List[Tuple[float, OcrLine]] = []
+        for zone, scale in ((z, s) for z in zones for s in (2, 3, 4)):
+            for l in _region_lines(page, zone, scale):
+                m = _TILE_PRICE_RE.fullmatch(l.text.strip()) if l.h > 2.1 * median_h else None
+                value = _num(f"{m.group(1)}.{m.group(2).replace('%', '9')}") if m else 0      # "109%" to 10,99 z ozdobnym "99"
+                if value and _typical_cents(value):
+                    reads.append((value, l))
+        votes = Counter(v for v, _ in reads)
+        value = max(votes, key=lambda v: votes[v], default=0)
+        value = next((v for v in votes if votes[v] > 1 and v > 100 and f"{v:.2f}"[1:] == f"{value:.2f}"), value)
+        if votes[value] > 1:
+            l = next(l for v, l in reads if v == value)
+            out.append(OcrLine(l.x, l.y, l.w, max(l.h, int(2.5 * median_h)), f"{value:.2f}", 1.0))
+    return out
 
 
 def _covers(price: OcrLine, line: OcrLine) -> bool:
