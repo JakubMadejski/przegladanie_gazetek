@@ -34,7 +34,14 @@ RECENT_DAYS = 30             # „niedawno było taniej” — jak w przepisach 
 NEVER = {"alkohol"}
 # Nie każdy ma psa albo niemowlę, a szklanki i zabawki to nie zakupy na tydzień: tylko gdy są na liście klienta
 ONLY_WANTED = {"dom", "dziecko", "zwierzeta"}
-BASICS = {"mieso", "nabial", "jaja", "pieczywo", "owoce_warzywa", "sypkie", "tluszcze", "kawa_herbata", "chemia", "ryby"}
+BASICS = {"mieso", "nabial", "jaja", "pieczywo", "owoce_warzywa", "sypkie", "tluszcze", "kawa_herbata", "ryby", "wedliny"}
+# Najpierw jedzenie: płyn do paneli z dużą obniżką to nie jest okazja, od której zaczyna się zakupy
+HOUSEHOLD = {"chemia", "kosmetyki"}
+# Co kupuje prawie każdy i prawie co tydzień
+EVERYDAY_RE = re.compile(r"\b(?:mlek|masl|jaj|chleb|bulk|ser\b|twarog|jogurt|smietan|kurcz|schab|karkow|mielon|szynk|kielbas|parow|ziemniak|pomidor|jabl|banan|"
+                         r"mandaryn|pomarancz|cebul|marchew|ogor|papryk|makaron|ryz\b|mak[ai]\b|cukier|olej|kaw[ay]|herbat|wod[ay]|sok\b|"
+                         r"papier\w* toalet|proszek do pran|plyn do (?:mycia )?naczyn)")
+NICHE_RE = re.compile(r"w proszku|ekologiczn|zelatyn|\bbio\b|bezglut|paneli|protez")
 
 _PRICE = r"(\d{1,3})\s?[.,]\s?(\d{2})(?!\d)"
 _LABEL_RE = re.compile(r"najni\w*\s*cen|przed (?:pier|ob)|re[gq]u\w+|poza (?:zestaw|promoc)|zastosowania obni")
@@ -237,7 +244,9 @@ def wanted_deals(agent: DealHunterAgent, day: date) -> Dict[str, str]:
 def _score(deal: ProductDeal, proof: Proof, kind: str) -> float:
     """Procent obniżki, trochę za oszczędność w złotych i podstawowe produkty, mniej za haczyki."""
     saving = proof.baseline - deal.promo_price
-    score = proof.discount + 5 * math.log2(1 + saving) + (8 if kind in BASICS else -8 if kind == "slodycze" else 0)
+    score = proof.discount + 5 * math.log2(1 + saving) + (8 if kind in BASICS else -8 if kind == "slodycze" or kind in HOUSEHOLD else 0)
+    name = _norm(deal.name)
+    score += -12 if NICHE_RE.search(name) else 6 if EVERYDAY_RE.search(name) else 0
     return score - min(16, 4 * (min_quantity(deal) - 1)) - (4 if needs_app(deal) else 0)
 
 
@@ -335,11 +344,12 @@ def _group(group: list, wanted: Dict[str, str], day: date) -> Tuple[float, BestO
 
 
 def _in_order(scored: List[Tuple[float, BestOffer]], limit: int) -> List[BestOffer]:
-    """Najpierw produkty z listy klienta, potem reszta; kolejna oferta tego samego rodzaju traci punkty (różnorodność)."""
+    """Najpierw produkty z listy klienta, potem reszta; kolejna oferta tego samego rodzaju i sklepu traci punkty (różnorodność)."""
     left, out, used = list(scored), [], {}
     while left and len(out) < limit:
-        best = max(left, key=lambda s: (s[1].wanted is not None, s[0] - 14 * used.get(s[1].kind, 0)))
+        best = max(left, key=lambda s: (s[1].wanted is not None, s[0] - 14 * used.get(s[1].kind, 0) - 4 * used.get(s[1].deal.store, 0)))
         left.remove(best)
-        used[best[1].kind] = used.get(best[1].kind, 0) + 1
+        for key in (best[1].kind, best[1].deal.store):
+            used[key] = used.get(key, 0) + 1
         out.append(best[1])
     return out
