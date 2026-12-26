@@ -1,6 +1,7 @@
 # Ręcznie opisane strony gazetek
 
-Wzorzec do mierzenia odczytu: `python -m tools.accuracy` (opcje: `--list`, `--save`, `--compare`).
+Wzorzec do mierzenia odczytu: `python -m tools.accuracy` (opcje: `--list`, `--save`, `--compare`,
+`--images` — z powtórnym odczytem wycinków, gdy obrazy stron są w `data/`).
 
 - 60 stron, 250 ofert z gazetek z grudnia 2026. Kolejność stron w każdym sklepie wylosowana (ziarno 20261224), strony
   z próbki wcześniejszego audytu pominięte. Odrzucone po obejrzeniu: strony bez cen, z samym alkoholem i z odzieżą.
@@ -29,7 +30,7 @@ Wzorzec do mierzenia odczytu: `python -m tools.accuracy` (opcje: `--list`, `--sa
 
 ## Czego ten pomiar nie widzi
 
-- Drugiego OCR groszy z obrazu (`extractor/price_reread.py`): w pomiarze jest wyłączony, w prawdziwym sync działa.
+- Powtórnego OCR wycinków (ceny, wagi, nazwy): bez `--images` jest wyłączony, w prawdziwym sync działa.
 - Jakości samego OCR po zmianie silnika — tekst jest zapisany raz.
 - Dino: nazwy i ceny pochodzą z danych sklepu, więc recall jest bliski 100% z definicji; mierzymy tylko to, co parser
   dokłada z OCR (warunek, cena regularna, waga). Produktów, które odpadły przed zapisem do bazy, tu nie widać.
