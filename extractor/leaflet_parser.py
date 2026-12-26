@@ -630,7 +630,10 @@ def detect_offer_conditions(text: str, store: str) -> List[str]:
     # "Przy zakupie 6,99 zł" to cena z sąsiedniej linii, nie 6 sztuk (Żabka)
     m = next((m for m in re.finditer(r"(?:przy za[kr]upie|kazda z|kazde z|cena za 1 \w+\.? przy zakupie)\s*(\d{1,2})(?![,.]?\d)", n)
               if 2 <= int(m.group(1)) <= 12), None)
-    if m and not any("gratis" in c for c in out):
+    back = re.search(r"\bi ?zwroc\w* ?(\d{1,2}) ?szt", n)           # Żabka: "RABAT przy zakupie i ZWROCIE 2 szt." butelek
+    if back and 1 <= int(back.group(1)) <= 12:
+        out.append(f"przy zakupie {back.group(1)} szt. i zwrocie butelek")
+    elif m and not any("gratis" in c for c in out):
         out.append(f"przy zakupie {m.group(1)} szt.")
     points = points_in_price(text)
     if points:

@@ -597,6 +597,15 @@ class Database:
                 ON CONFLICT (store, key, promo_price, valid_from) DO UPDATE SET
                     last_seen = excluded.last_seen, valid_to = excluded.valid_to, conditions = excluded.conditions
             """, rows)
+            # Oferta, która się jeszcze nie zaczęła, a ma teraz inną cenę: poprawiony błąd odczytu; tej ceny nikt nie zapłacił
+            now: dict = {}
+            for r in rows:
+                if r[6] > seen_iso:
+                    now.setdefault((r[0], r[1], r[6]), set()).add(r[3])
+            stored = conn.execute("SELECT store, key, valid_from, promo_price FROM price_history WHERE valid_from > ?", (seen_iso,)).fetchall()
+            wrong = [(r["store"], r["key"], r["valid_from"], r["promo_price"]) for r in stored
+                     if r["promo_price"] not in now.get((r["store"], r["key"], r["valid_from"]), {r["promo_price"]})]
+            conn.executemany("DELETE FROM price_history WHERE store = ? AND key = ? AND valid_from = ? AND promo_price = ?", wrong)
 
     def price_history(self, deals: List[ProductDeal]) -> dict:
         """{(sklep, klucz): [wpisy historii]} dla podanych ofert — jednym zapytaniem."""

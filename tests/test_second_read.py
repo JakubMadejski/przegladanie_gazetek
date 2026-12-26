@@ -1,13 +1,17 @@
 """Drugi odczyt z powiększonych wycinków: brakujące ceny, przekreślone ceny, gramatura i nazwy. Bez prawdziwego OCR."""
+import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
+from db.database import Database
 from extractor.dino_tiles import price_beside_name
-from extractor.leaflet_parser import extract_offers
+from extractor.leaflet_parser import detect_offer_conditions, extract_offers
 from extractor.name_reread import better_line, missing_first_line, pick_word
 from extractor.names import NameFixer
 from extractor.ocr import OcrLine, OcrPage
+from models import ProductDeal, StoreName
 
 FILLER = [(20 + 60 * i, 1380, 50, 18, w) for i, w in enumerate(("abcd", "efgh", "ijkl", "mnop", "qrst"))]
 
@@ -119,3 +123,24 @@ class TestMixedLayout(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestReturnedBottles(unittest.TestCase):
+    def test_discount_for_returned_bottles_says_so(self):
+        self.assertEqual(detect_offer_conditions("RABAT* przy zakupie i ZWROCIE 2 szt. Piwo Warka", "Żabka"),
+                         ["przy zakupie 2 szt. i zwrocie butelek"])
+        self.assertEqual(detect_offer_conditions("przy zakupie 3 szt.", "Żabka"), ["przy zakupie 3 szt."])
+
+
+class TestCorrectedReading(unittest.TestCase):
+    def test_wrong_price_of_a_coming_offer_leaves_the_history(self):
+        def deal(price, start):
+            return ProductDeal(id=f"x{price}{start}", leaflet_id="l", store=StoreName.STOKROTKA, name="Ananas miodowy 1 kg",
+                               normalized_name="ananas miodowy 1 kg", promo_price=price, valid_from=start, valid_to=start + timedelta(days=6))
+        today, coming = date(2026, 12, 26), date(2026, 12, 29)
+        with tempfile.TemporaryDirectory() as folder:
+            db = Database(Path(folder) / "t.db")
+            db.record_prices([deal(8.99, date(2026, 12, 22)), deal(1.99, coming)], seen=today)
+            db.record_prices([deal(7.99, date(2026, 12, 22)), deal(5.99, coming)], seen=today)
+            # Oferta, która już trwa, mogła naprawdę mieć obie ceny; tej z 29.12 po 1,99 zł nikt jeszcze nie widział w sklepie
+            self.assertEqual(sorted(h["promo_price"] for h in db.product_history("ananas")), [5.99, 7.99, 8.99])
