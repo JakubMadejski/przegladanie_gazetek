@@ -208,7 +208,7 @@ _KIND_OF = {"gouda", "edamer", "feta", "mozzarella", "camembert", "brie", "parme
             "fanta", "danio", "jogobella", "skyr", "actimel", "mieso", "udka", "udko", "skrzydelka", "skrzydla", "poledwiczki", "poledwiczka", "nuggets",
             "czekoladki", "ziola", "natka", "korniszony", "kakao", "krem", "budyn", "deser", "platki", "musli", "maki", "mieszanka", "pestki", "nasiona",
             "aromat", "bulgur", "kuskus", "babka", "ciasto", "kulki", "drink", "mus", "przecier"}
-_CUT_WORDS = {"filet", "filety", "piers", "piersi", "udka", "udko", "udo", "uda", "skrzydelka", "skrzydla", "nogi", "noga", "podudzie", "podudzia", "watrobka",
+_CUT_WORDS = {"natka", "filet", "filety", "piers", "piersi", "udka", "udko", "udo", "uda", "skrzydelka", "skrzydla", "nogi", "noga", "podudzie", "podudzia", "watrobka",
               "zoladki", "serca", "poledwiczki", "poledwiczka", "lopatka", "tusz", "tuszka", "kotlety", "kotlet", "gulasz", "kawalki", "konserwa", "platy", "mieso"}
 # Po tych słowach kolejny rzeczownik to smak albo skład: "jogurt truskawka", "pizza salami", "karma kurczak"
 _FLAVOURED = {"jogurt", "jogurty", "serek", "sok", "soki", "nektar", "napoj", "dzem", "konfitura", "mus", "syrop", "herbata", "lody", "woda", "piwo", "wodka",

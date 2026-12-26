@@ -313,7 +313,7 @@
 @ kawa = \bkawa\b !! mrozon|[23]in1|zboz|200 ml|40-400|kapsul|hot|dolce|tommy|starbucks lat
 @ kawa mielona = kawa.*(miel|jacobs kronung:|lavazza) !! tommy
 @ kawa ziarnista = kawa.*ziarn
-@ kawa rozpuszczalna = kawa.*rozp !! mielona
+@ kawa rozpuszczalna = kawa.*rozp
 @ kawa inka = \binka|kawa zboz
 @ herbata = \bherbat[ay]\b !! ziol|owoc|mate|trawien|zielon
 @ herbata czarna = herbat !! ziol|owoc|mate|trawien|zielon|malwa|ogrod|herbatn
@@ -1854,7 +1854,7 @@ pasta jajeczna
 dżem malinowy
 = !(dzem|konfit).*malin
 serek almette
-= serek kanapkowy
+= !almette
 masło roślinne
 = !maslo.*rosl
 rzodkiewki pęczek

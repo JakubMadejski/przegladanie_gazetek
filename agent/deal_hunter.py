@@ -852,12 +852,6 @@ class DealHunterAgent:
             amount=self.amount_label(item, best_deal),
         )
 
-    def find_best_deal_for_store(self, item: BasketItemRequest, store: StoreName,
-                                 day: Optional[date] = None) -> StoreBasketMatch:
-        """Znajduje najlepszą ofertę na dany produkt w konkretnym sklepie."""
-        candidates = self.find_candidates(item, day)
-        return self.match_in_store(item, store, candidates, self.pick_reference(candidates))
-
     def matching_group_offers(self, query: str, day: Optional[date] = None,
                               store: Optional[StoreName] = None) -> List[GroupOffer]:
         """Promocje na grupy produktów pasujące do hasła ('Wszystkie jajka Kinder' to słodycze, nie jajka)."""
