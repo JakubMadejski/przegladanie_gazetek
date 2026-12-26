@@ -80,7 +80,16 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 - [x] Wyszukiwarka nie zapętla się przy poprawianiu literówek.
 - [x] Zdjęcia: Netto wycinane z kafelków; metki zakryte kawałkiem tego samego produktu; ucięte, zasłonięte i cudze zdjęcia znikają
       (zostaje ikona). Zostaje kilka procent brzydkich, np. pasek sąsiada albo pół etykiety — 26.12.2026.
-- [ ] Stokrotka: Nescafé 3w1 bez ceny (gazetka podaje złą gramaturę), mozzarella Galbani, erytrytol; Złote Lwy 5,85 zamiast 4,95.
+- [x] Stokrotka: Nescafé 3w1 8,99 zł, mozzarella Galbani 4,49 zł, Złote Lwy 4,95 zł i kilkadziesiąt innych brakujących ofert
+      (także POLOmarket, Żabka, Aldi); przekręcone nazwy poprawia polski słownik wbudowany w macOS — 26.12.2026.
+- [x] Ta sama oferta raz z gramaturą w nazwie, raz bez („Żelki Bebeto” i „Żelki Bebeto 400 g”) jest na liście jeden raz — 26.12.2026.
+- [x] Gazetki od 28.12 z Lidla (61 stron) i Biedronki (24 strony) to fajerwerki, narzędzia i sport: słusznie pominięte.
+      Pełnych gazetek z jedzeniem na nowy tydzień te sklepy jeszcze nie wydały — sprawdzone 26.12.2026.
+- [ ] Pojedyncze oferty, których program nadal nie czyta: Stokrotka — szynka od szwagra 2,49, Danio 1,99, kiełbasa krakowska 2,59,
+      mix sałat 6,99, Alpen Gold 6,99, świeca w słoiku 9,99; POLOmarket — płyn do toalet Domestos 9,89, Fontanna 24,99;
+      Żabka — bułka pszenna XXL 0,79, Desperados 5,99.
+- [ ] Drobne błędy: POLOmarket „Zawieszka” bez „do WC Domestos”, awokado za sztukę pokazane jako 1 kg; Dino Teekanne — najniższa
+      cena 6,49 zamiast 5,49; Haribo 7,69 zamiast 7,70; napój Tymbark 3,99 zamiast 4,19; „spokojipa”; świeca „40/6” zamiast „40/60”.
 - [x] Ceny „od” nie są dzielone przez największe opakowanie (Żabka, Jacobs: 99,96 zł/kg zamiast 63,96).
 - „Schab bez kości” nie znajduje schabu O!mięso: gazetka nie pisze, że jest bez kości (widać to tylko na zdjęciu), więc zostaje.
 

@@ -139,6 +139,17 @@ class TestTwoWeeks(SyncCase):
         later = offer("Mosło ekstra", start=9, end=12, leaflet_id="b")
         self.assertEqual(len(merge_repeats([a, later], Counter())), 2)
 
+    def test_size_given_only_in_one_leaflet_is_still_one_offer(self):
+        from collections import Counter
+        def priced(name, per_kg, **kw):
+            return offer(name, **kw).model_copy(update={"unit": "kg", "unit_price": per_kg})
+        short, full = priced("Żelki Bebeto", 29.97, start=0, end=9), priced("Żelki Bebeto 400 g", 29.97, start=5, end=9, leaflet_id="b")
+        for pair in ([short, full], [full, short]):
+            [d] = merge_repeats(pair, Counter())
+            self.assertEqual((d.name, d.valid_from), ("Żelki Bebeto 400 g", days(0)))
+        for other in (priced("Żelki Bebeto 200 g", 59.94, leaflet_id="b"), offer("Żelki Bebeto 200 g", leaflet_id="b")):
+            self.assertEqual(len(merge_repeats([short, other], Counter())), 2)
+
     def test_cover_and_section_of_one_leaflet_are_one_offer(self):
         cover, section = offer("Masło", start=0, end=6), offer("Masło", start=3, end=6, conditions="limit 3 szt.")
         [d] = dedupe([cover, section])

@@ -9,7 +9,7 @@ import itertools
 import re
 from collections import Counter
 from difflib import SequenceMatcher
-from typing import Dict, Iterable, List
+from typing import Dict, Iterable, List, Tuple
 
 from extractor.normalizer import strip_accents
 from models import ProductDeal
@@ -106,11 +106,23 @@ def _tokens(name: str) -> List[str]:
     return [_norm(t.lower()) for t in TOKEN_RE.findall(name)]
 
 
+# "Żelki Bebeto surprise 400 g": wielkość na końcu nazwy, którą druga gazetka tego sklepu podaje tylko w opisie
+END_SIZE_RE = re.compile(r"\s+\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*(?:kg|g|ml|l)\.?$", re.IGNORECASE)
+
+
+def _without_lone_size(a: ProductDeal, b: ProductDeal) -> Tuple[str, str]:
+    """Nazwy bez wielkości, gdy podaje ją tylko jedna, a ta sama cena za kg mówi, że to to samo opakowanie."""
+    if (bool(END_SIZE_RE.search(a.name)) != bool(END_SIZE_RE.search(b.name)) and a.unit_price and b.unit_price
+            and a.unit == b.unit and abs(a.unit_price - b.unit_price) <= 0.005 * a.unit_price):
+        return END_SIZE_RE.sub("", a.name), END_SIZE_RE.sub("", b.name)
+    return a.name, b.name
+
+
 def same_offer(a: ProductDeal, b: ProductDeal) -> bool:
     """Ta sama oferta różniąca się tylko błędami OCR (nie innym wariantem ani gramaturą)."""
     if a.store != b.store or abs(a.promo_price - b.promo_price) > 0.001:
         return False
-    ta, tb = _tokens(a.name), _tokens(b.name)
+    ta, tb = map(_tokens, _without_lone_size(a, b))
     if len(ta) != len(tb) or ta == tb:
         return ta == tb
     for x, y in zip(ta, tb):
@@ -148,7 +160,7 @@ def merge_ocr_duplicates(deals: List[ProductDeal], vocab: Counter) -> List[Produ
                 clusters.append([d])
         for c in clusters:
             out.append(max(c, key=lambda d: (name_quality(d.name, vocab), len(d.conditions or ""),
-                                             d.unit_price is not None)))
+                                             bool(END_SIZE_RE.search(d.name)), d.unit_price is not None)))
     return out
 
 
