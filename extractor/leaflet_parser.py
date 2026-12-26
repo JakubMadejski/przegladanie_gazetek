@@ -54,7 +54,7 @@ STOP_WORDS = (
 )
 
 # OCR czasem zwraca cyrylicę zamiast identycznie wyglądających liter łacińskich ("АРКА")
-HOMOGLYPHS = str.maketrans("АВЕКМНОРСТХУаеорсху", "ABEKMHOPCTXYaeopcxy")
+HOMOGLYPHS = str.maketrans("АВЕІКМНОРСТХУаеіорсху", "ABEIKMHOPCTXYaeiopcxy")
 NAME_BADGES_RE = re.compile(r"\b(?:Z ?KART[AĄ]|LUB|MOJA|APKA|NOWOŚĆ|NOWOSC|SUPERCENA)\b")
 BADGES = {
     "lub", "moja", "apka", "арка", "z karta", "produkt", "polski", "supercena", "nowosc",
@@ -378,7 +378,7 @@ def _is_detail_line(text: str) -> bool:
 
 
 # "/ 1 opak.", "1 szt.", "/puszka" z metki cenowej
-_PACK_ONLY_RE = re.compile(r"[/\s\d.,-]*(?:opak\w*|szt|sztuk\w*)[\s.\d]*|[/\s\d]*[/\d]\s*(?:puszk\w*|butelk\w*|para)")
+_PACK_ONLY_RE = re.compile(r"[/\s\d.,-]*(?:zl ?/? ?)?(?:opak\w*|szt|sztuk\w*)[\s.\d]*|[/\s\d]*[/\d]\s*(?:puszk\w*|butelk\w*|para)")
 
 
 # "JABŁKA PROMOCJA": odmiana albo hasło przy nazwie towaru
@@ -415,16 +415,42 @@ def _clean_name(parts: List[str]) -> str:
     name = UNIT_PAREN_RE.sub("", name)
     name = DASH_UNIT_RE.sub("", name)
     name = PER_100G_RE.sub("", name)
+    # "Heineken 6 x 500 ml 1 L = 7,38", "Herbata 25 torebek 1 torebka = 0,28", "Truskawki klasa I; opak. 250 g"
+    name = re.sub(r"\s\d+ ?[^\W\d]+\.? ?= ?\d.*$", "", name)
+    name = re.sub(r"\s*\bklasa [Il1]\b;?", "", name)
+    # "Napój Coca-Cola Coca-Cola, Sprite"
+    name = re.sub(r"\b([^\W\d]{4,}(?:[- ][^\W\d]{4,})?) \1\b", r"\1", name)
     name = re.sub(r"\s+", " ", name).strip(" ,.;:")
     return name
 
 
-# Sklepy, w których po marce i nazwie stoi opis małą literą ("deser mleczny o smaku…") — w Lidlu
-# taka linia to dalszy ciąg nazwy ("Babka z belgijską czekoladą"), więc tam nie tniemy
-DESCRIPTION_AFTER_NAME = {"Aldi"}
+_SECTION_BADGE_RE = re.compile(r"wieprzowina|wolowina|cielecina|kurczak|indyk|kaczka|krolik|mrozon[yea]|gotowe do|(?:gotowe do )?pieczenia|bez dodatku|(?:bez dodatku )?cukru")
+_SHORT_NOUN_RE = re.compile(r"(?:sok|ser|bob|dip|sos)\b")                  # "KUBUŚ / Sok 100%": jedno słowo z trzech liter też jest nazwą
+_VARIANTS_LINE_RE = re.compile(r"-? ?(?:rozne|wybrane|wszystkie) (?:rodzaje|smaki|kolory|wzory)\W*|butelka.*|puszka.*")
 
 
-def block_to_product(block: Block, median_h: float, cut_description: bool = False,
+def _font_size(l: OcrLine) -> float:
+    """Wielkość pisma z wysokości i szerokości znaku (sama wysokość linii w OCR skacze o 20%)."""
+    return math.sqrt(l.h * l.w / max(1, len(l.text)))
+
+
+def _is_description(l: OcrLine, name: List[str], sizes: List[float]) -> bool:
+    """Czy linia pod nazwą to już opis: mniejsze pismo ("bez antybiotyków, z kurczaka wolnorosnącego") albo same warianty."""
+    text, start, n = l.text.strip(), " ".join(name), _norm(l.text).strip()
+    if _VARIANTS_LINE_RE.fullmatch(n) or re.match(r"[1t] ?opak\.? ?-|klasa [i1l]\b", n):
+        return True
+    if start.endswith(":") or text[:1].isdigit() and "%" not in text or "sztuk" in n:
+        return False                                 # "Napój gazowany, 1 l: / Fanta, Sprite", "4 x 1 l", "30 torebek"
+    titled = [f for f, x in zip(sizes, name) if not _is_brand_line(x)]
+    if not titled:                                   # po samej marce zawsze stoi nazwa
+        return False
+    if _font_size(l) > 0.74 * statistics.median(titled) or len(text.split()) == 1 and not re.match(r"opak|butelka|karton|tacka", n):
+        return False                                 # "mielona", "jadalne" mniejszym pismem też mówi, co to jest
+    # Krótka lista smaków zostaje ("Ser żółty Hochland tylżycki, gouda"), dłuższy opis nie
+    return len(start) + len(text) > 48 or bool(re.search(r"opak|:|;|\bcm\b|strzal|rozne", n))
+
+
+def block_to_product(block: Block, median_h: float, caps_names: bool = False,
                      require_size: bool = True) -> Optional[Product]:
     first = next((l for l in block.lines if _is_name_line(l.text)
                   and not re.match(r"[/\W]*\d+ ?(?:opa\w|szt|g|ml|kg|l)\b", _norm(l.text))), None)
@@ -440,13 +466,25 @@ def block_to_product(block: Block, median_h: float, cut_description: bool = Fals
     # Nazwa czytana jedną kolumną tekstu (odznaki z sąsiedniej kolumny nie przerywają jej)
     column = [l for l in block.lines if l.y >= first.y
               and min(abs(l.x - first.x), abs(l.x2 - first.x2)) < 2.5 * median_h]
+    # Lidl: znaczek działu ("Kurczak", "Mrożony", "Gotowe do pieczenia") stoi nad marką pisaną WIELKIMI LITERAMI
+    brand = next((k for k, l in enumerate(column[:4]) if _is_brand_line(l.text)), 0)
+    if brand and all(_SECTION_BADGE_RE.fullmatch(_norm(l.text).strip()) for l in column[:brand]):
+        column = column[brand:]
     name_parts = []
-    started = False
+    sizes: List[float] = []
     for l in column:
-        if l is short or _is_name_line(l.text):
+        if l is short or _is_name_line(l.text) or name_parts and _SHORT_NOUN_RE.match(_norm(l.text)):
+            if caps_names and name_parts:
+                upper, was = l.text.isupper(), " ".join(name_parts).isupper()
+                if was and not upper and not l.text.strip()[:1].isdigit():
+                    break                # nazwa jest WIELKIMI LITERAMI, opis pod nią zwykłymi
+                if upper and not was and _is_name_line(l.text):
+                    name_parts, sizes = [], []           # "Lorenz" nad "ORZESZKI NIC NAC'S" to napis z opakowania
+            elif name_parts and _is_description(l, name_parts, sizes):
+                break
             name_parts.append(l.text)
-            started = True
-        elif started:
+            sizes.append(_font_size(l))
+        elif name_parts:
             # Pierwsza linia nie-nazwy kończy nazwę, ale gramatura bywa w osobnej linii
             size_only = parse_size(l.text) and len(_norm(l.text)) < 14 and "cena" not in _norm(l.text)
             if size_only and not UNIT_PRICE_RE.search(l.text):
@@ -454,18 +492,11 @@ def block_to_product(block: Block, median_h: float, cut_description: bool = Fals
             break
     if not name_parts:
         return None
-    # "DANONE / Fantasia Pudding / deser mleczny o smaku…": po marce wielkimi literami i nazwie
-    # opis od małej litery to już nie nazwa
-    if cut_description and len(name_parts) > 2 and _is_brand_line(name_parts[0]):
-        for k in range(2, len(name_parts)):
-            if name_parts[k].strip()[:1].islower() and not parse_size(name_parts[k]):
-                name_parts = name_parts[:k]
-                break
     # "Kotlet mielony z purée ziemniaczanym i buraczkami lub kotlet drobiowy…": wystarczy początek nazwy
     while len(name_parts) > 2 and sum(map(len, name_parts)) + len(name_parts) > 110 and any(map(parse_size, texts)):
         name_parts.pop()
     name = _clean_name(name_parts)
-    if len(name) < 4 or len(name) == 4 and not classify(name) or len(name) > 120:
+    if len(name) < 4 or len(name) == 4 and not (classify(name) or name.istitle()) or len(name) > 120:
         return None
 
     # "1 opak. - 500" i pod spodem "100 g - 2,00 zł": OCR zgubił literę g
@@ -975,7 +1006,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     """
     page.lines = _split_columns(page.lines, page.width)
     for l in page.lines:
-        l.text = _DOUBLED_LITRE_RE.sub("1 l", _LITRE_RE.sub("1 l", l.text.translate(HOMOGLYPHS)))
+        l.text = _DOUBLED_LITRE_RE.sub("1 l", _LITRE_RE.sub("1 l", re.sub(r"\bTopak\b", "1 opak", l.text.translate(HOMOGLYPHS))))
         l.text = _DEGREE_SIZE_RE.sub(r"\1 ", l.text)
         litres = re.fullmatch(r"([2-9])\s?[1I|]", l.text.strip())            # "21" nad "1 L = 16,50" to 2 l
         if litres and any(0 < o.y - l.y < 5 * l.h and abs(o.x - l.x) < l.h and re.match(r"1 ?[Ll] ?=", o.text) for o in page.lines):
@@ -995,8 +1026,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     outside |= {id(l) for tag in tags if _norm(tag.text).strip() == "bez aplikacji" for l in page.lines
                 if _overlap_x(l, tag) and 0 < l.cy - tag.cy < 3.5 * tag.h and re.match(r"\d{1,3}[,.]\d{2}(?:\s?/\s?\w+)?\W*$", l.text)}
     blocks = build_blocks([l for l in page.lines if id(l) not in outside], median_h, page.width)
-    cut = store in DESCRIPTION_AFTER_NAME
-    products = [p for p in (block_to_product(b, median_h, cut) for b in blocks) if p]
+    caps = store in PRICE_BELOW_NAME         # Stokrotka: nazwy WIELKIMI LITERAMI
+    products = [p for p in (block_to_product(b, median_h, caps) for b in blocks) if p]
     product_blocks = {id(p.block) for p in products}
     max_dist = page.width * 0.32
 
@@ -1178,11 +1209,11 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     for b in blocks:
         if id(b) in product_blocks:
             continue
-        p = block_to_product(b, median_h, cut, require_size=False)
+        p = block_to_product(b, median_h, caps, require_size=False)
         # Tylko rozpoznany rodzaj jedzenia/chemii z nazwą od wielkiej litery ("1 opakowanie", "pierwszej obniżki",
         # zniekształcone logotypy i hasła odpadają)
         # Jedno słowo ("Kabanosy") tylko z drobnym drukiem pod spodem
-        if not p or len(p.name.split()) < 2 and not any(_is_detail_line(l.text) for l in b.lines) or not p.name[0].isupper():
+        if not p or len(p.name.split()) < 2 and not any(_is_detail_line(l.text) or _VARIANTS_LINE_RE.fullmatch(_norm(l.text).strip()) for l in b.lines) or not p.name[0].isupper():
             continue
         if p.name.isupper() or classify(p.name) is None:
             # Stokrotka: "ŚWIECA ZAPACHOWA W SŁOIKU" bez gramatury; napis z opakowania nie stoi równo z metką
@@ -1369,6 +1400,7 @@ def _name_words(b: Block) -> int:
 def _tile_offset(b: Block, t: PriceToken, median_h: float) -> Optional[float]:
     """Jak krzywo stoi przy metce nazwa pisana jednym krojem: pod nią, równo z jej brzegiem, albo tuż obok; None = nie przy metce."""
     names = [x for x in b.lines if _is_name_line(x.text)]
+    names = [x for x in names if x.text.isupper()] or names
     if not names or t.line.h < 2.5 * median_h or max(x.h for x in names) > 1.6 * min(x.h for x in names):
         return None
     return _beside(b, t.line)
