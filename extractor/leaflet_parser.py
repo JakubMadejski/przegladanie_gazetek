@@ -422,6 +422,10 @@ def _clean_name(parts: List[str]) -> str:
     name = re.sub(r"\s*\bklasa [Il1]\b;?|[;,]? masa netto.*$", "", name)
     # "Napój Coca-Cola Coca-Cola, Sprite"
     name = re.sub(r"\b([^\W\d]{4,}(?:[- ][^\W\d]{4,})?) \1\b", r"\1", name)
+    # "z białym 1 czarnym", "Uszka z kapustą 1 grzybami": spójnik "i"; "7Up lub" — urwana lista
+    name = re.sub(r"(?<=[^\W\d_]) [1I|] (?=[a-ząćęłńóśźż]{4,})(?!szt|opak|rolk|para|karton|puszk|butel|tabl|kaps|saszet|litr)", " i ", name)
+    name = re.sub(r"\s+[vw]szystkie (?:rodzaje|smaki)\b.*$", "", name)
+    name = re.sub(r"\s+(?:lub|oraz)$", "", name.strip(" ,.;:"))
     name = re.sub(r"\s+", " ", name).strip(" ,.;:")
     return name
 
