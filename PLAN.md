@@ -58,7 +58,8 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 
 ## 8. Trzecia runda (zaczęta 25.12.2026)
 
-- [ ] Zdjęcia: czyste wycięcie produktu bez tła, sąsiadów i uciętych brzegów; strona 8 gazetki Dino.
+- [x] Zdjęcia: czyste wycięcie produktu bez tła, sąsiadów i uciętych brzegów — 26.12.2026. Strona 8 gazetki Dino to błąd sklepu
+  (wgrał drugi raz obraz strony 7), więc jej 4 oferty zostają bez zdjęcia.
 - [ ] Odczyt: brakujące oferty (dziś 88% znalezionych), zwykłe ceny, nazwy z doklejonym tekstem z opakowania.
 - [x] Dobór produktów: 76 list pisanych tak, jak piszą ludzie (789 pozycji, `python -m tools.lists`): błędnych pozycji było 36%,
       nie ma żadnej; na nowych, niewidzianych listach zostaje ok. 15%. Pilnuje tego `tests/test_lists.py` — 26.12.2026.

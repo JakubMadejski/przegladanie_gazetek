@@ -3,13 +3,13 @@ import io
 from pathlib import Path
 from typing import Optional
 
+from extractor.photo_cut import SIZE as THUMB_SIZE
 from models import ProductDeal
 from scrapers.thumbs import page_path, thumb_path
 
 # Margines wokół oferty (ułamek strony): widać sąsiednie napisy, np. "z kartą" czy "przy zakupie 2 szt."
 PAD = 0.03
 MAX_WIDTH = 760
-THUMB_SIZE = 160
 
 
 def page_image(deal: ProductDeal) -> Optional[Path]:

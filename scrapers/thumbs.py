@@ -19,7 +19,7 @@ from .common import LEAFLETS_DIR, folder_name, slugify
 log = logging.getLogger(__name__)
 
 Pin = Tuple[float, float]
-WORKERS = 4
+WORKERS = 6
 # Stały układ strony: w Stokrotce zdjęcie stoi między nazwą a ceną, w Lidlu na prawo od opisu, w Aldi nigdy pod nim
 PLACES = {StoreName.STOKROTKA: "inside", StoreName.LIDL: "right", StoreName.ALDI: "above"}
 # Sklepy, w których za dużo zdjęć byłoby cudzych: zostaje emoji
@@ -87,6 +87,7 @@ def add_thumbs(deals: List[ProductDeal], known_names: Iterable[str] = ()) -> int
             for d in mine:
                 d.thumb_box = None
 
+    available()                                      # wczytuje Vision, zanim ruszą wątki
     # Vision i Pillow liczą poza Pythonem, więc wątki naprawdę przyspieszają
     with ThreadPoolExecutor(WORKERS) as pool:
         list(pool.map(work, pages.values()))
@@ -156,6 +157,15 @@ def _load(record: Path) -> dict:
         return {}
 
 
+def _picture(photos: PagePhotos, key: str):
+    """Ładnie wycięty produkt; błąd przy jednym nie zabiera zdjęć całej stronie."""
+    try:
+        return photos.portrait(key)
+    except Exception as e:
+        log.warning("Miniaturka %s: %s", key, e)
+        return photos.cutout(photos.photos[key].blob)
+
+
 def _find(image: Path, deals: List[ProductDeal], pins: Dict[str, Pin], vocabulary: set, brands: set) -> Dict[str, str]:
     from PIL import Image
 
@@ -177,12 +187,12 @@ def _find(image: Path, deals: List[ProductDeal], pins: Dict[str, Pin], vocabular
     boxes = {}
     for d in deals:
         photo = photos.photos.get(d.id)
-        picture = photo and photos.cutout(photo.blob)
+        picture = photo and _picture(photos, d.id)
         if picture:
             path = thumb_path(d)
             path.parent.mkdir(exist_ok=True)
             tmp = path.with_suffix(".part")
-            picture.save(tmp, "JPEG", quality=82, optimize=True)
+            picture.save(tmp, "JPEG", quality=80, optimize=True)
             tmp.replace(path)
             boxes[d.id] = photo.box
     return boxes
