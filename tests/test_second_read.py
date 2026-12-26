@@ -99,5 +99,23 @@ class TestDinoPriceBesideName(unittest.TestCase):
         self.assertFalse(price_beside_name(self.page((300, 450, 110, 24, "2 SZTUK")), "Rzymskie ognie Titan", 19.99))
 
 
+class TestMixedLayout(unittest.TestCase):
+    """Stokrotka, "Przygotuj się na Sylwestra": nazwa raz nad ceną, raz pod nią, zawsze tuż przy niej."""
+
+    LINES = [(643, 715, 150, 85, "699"), (739, 788, 83, 39, "9,99"), (599, 834, 204, 31, "MELON ŻÓŁTY"), (595, 865, 44, 31, "1 kg"),
+             (935, 909, 126, 31, "POMELO"), (935, 935, 48, 32, "1 kg"), (983, 984, 143, 89, "599"), (1085, 1063, 65, 31, "9,99"),
+             (1265, 838, 143, 89, "599"), (1365, 914, 69, 35, "7,99"), (1316, 963, 129, 28, "ANANAS"), (1299, 994, 146, 27, "MIODOWY"),
+             (1405, 1022, 41, 27, "1 kg"), (327, 1165, 143, 85, "599"), (426, 1237, 72, 35, "6,99"), (323, 1294, 184, 27, "GREJPFRUTY"),
+             (344, 1325, 163, 27, "CZERWONE"), (469, 1355, 41, 20, "1 kg"), (584, 1494, 156, 98, "399"), (701, 1567, 68, 31, "5,99"),
+             (554, 1614, 102, 27, "KOKOS"), (554, 1645, 48, 20, "1 szt."), (653, 1720, 112, 31, "OGÓRKI"), (650, 1754, 214, 31, "SZKLARNIOWE"),
+             (647, 1779, 50, 32, "1 kg"), (673, 1836, 187, 89, "1299"), (801, 1909, 72, 38, "14,99"), (1248, 1464, 133, 85, "199"),
+             (1338, 1537, 79, 38, "3,99"), (1272, 1590, 153, 27, "MARCHEW"), (1382, 1616, 45, 28, "1 kg")]
+
+    def test_every_price_goes_to_the_name_it_touches(self):
+        page = OcrPage(1500, 2343, [OcrLine(*line, 1.0) for line in self.LINES])
+        self.assertEqual({o["name"].split()[0]: o["promo_price"] for o in extract_offers(page, "Stokrotka", 20, search=False)},
+                         {"MELON": 6.99, "POMELO": 5.99, "ANANAS": 5.99, "GREJPFRUTY": 5.99, "KOKOS": 3.99, "OGÓRKI": 12.99, "MARCHEW": 1.99})
+
+
 if __name__ == "__main__":
     unittest.main()

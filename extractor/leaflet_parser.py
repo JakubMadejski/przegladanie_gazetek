@@ -1079,6 +1079,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
         places = {"below-in", "below-right", "mid-right", "mid-left"} if below else {"above-in", "mid-left", "mid-in", "mid-right"}
         if page_number == 1:
             places = None                    # okładka ma swobodny układ
+        elif _mixed_layout(products, promo, median_h):
+            below, places = False, None      # raz nazwa nad ceną, raz pod nią, ale zawsze przy niej: rozstrzyga odległość
 
     # Kafelki bez ceny: "1+1 GRATIS", "drugi −50%" zamiast ceny (Stokrotka)
     mechanics = [l for l in page.lines if l.h >= 2.1 * median_h and _MECHANIC_RE.search(l.text)] if below else []
@@ -1455,6 +1457,24 @@ def _beside(b: Block, l: OcrLine) -> Optional[float]:
     if 0 <= b.y - l.y2 < 1.2 * l.h and edge < 1.2 * l.h:
         return 1 + edge + 0.5 * (b.y - l.y2)
     return None
+
+
+def _mixed_layout(products: List[Product], prices: List[PriceToken], median_h: float) -> bool:
+    """Czy prawie każda nazwa przylega do dokładnie jednej ceny, a ceny stoją raz nad nazwami, raz pod nimi.
+
+    Na stronie "nazwa → zdjęcie → cena" górny rząd nazw nie ma ceny przy sobie, więc tam to nie zachodzi.
+    """
+    big = [t for t in prices if t.line.h >= 2.5 * median_h]
+
+    def side(p: Product, l: OcrLine) -> Optional[str]:
+        b = p.block
+        if min(abs(b.x - l.x), abs(b.x2 - l.x2)) > 1.2 * l.h:
+            return None
+        return "above" if -0.3 * l.h < p.name_top - l.y2 < l.h else "below" if -0.3 * l.h < l.y - b.y2 < 0.8 * l.h else None
+    touching = [[(id(t), s) for t in big for s in [side(p, t.line)] if s] for p in products]
+    sole = [found[0] for found in touching if len(found) == 1]
+    return (len(sole) >= 4 and len(sole) >= 0.8 * len(products) and len({t for t, _ in sole}) == len(sole)
+            and len({s for _, s in sole}) == 2)
 
 
 # Sklepy, które przekreślają poprzednią cenę małym drukiem w rogu metki
