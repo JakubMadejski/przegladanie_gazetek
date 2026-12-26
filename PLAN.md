@@ -90,7 +90,8 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
       bo nazwa była pisana wielkimi literami i nie było jej w słowniku produktów.
 - [x] Drobne błędy: „Zawieszka do WC Domestos”, awokado za sztukę, Teekanne z ceną sprzed promocji 5,49, Haribo 7,70, Tymbark 3,99 z aplikacją
       — 26.12.2026.
-- [ ] Zostały same nazwy: Aldi, strona 27 — piwo jako „puszka 0,5 l”; Biedronka, strona 33 — „z Naszej Kuchni, 450 g”; Lidl, strona 6 — „PILOS”.
+- [x] Zgubione nazwy, przez które oferta nie trafiała do bazy: Aldi — piwo Żywiec, Biedronka — flaki wołowe, Lidl — napój Pilos;
+      „papierowe talerzyki” znajdują „Talerzyki złote”, a „chleb bezglutenowy” bezglutenowe chlebki pitta — 26.12.2026.
       Świeca „40/6”, świeca w słoiku i „spokojipa” są z gazetki Stokrotki, którą sklep już zdjął; znikną same 28.12.
 - [x] Ceny „od” nie są dzielone przez największe opakowanie (Żabka, Jacobs: 99,96 zł/kg zamiast 63,96).
 - „Schab bez kości” nie znajduje schabu O!mięso: gazetka nie pisze, że jest bez kości (widać to tylko na zdjęciu), więc zostaje.

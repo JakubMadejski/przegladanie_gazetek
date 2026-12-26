@@ -323,11 +323,18 @@ _ALCOHOL_WARNING_RE = re.compile(r"piwa zawiera \d|czystego alkoholu|sprzeda. al
 _BUY_LINE_RE = re.compile(r"przy zakupie \d", re.I)
 
 
+def _starts_name(l: OcrLine, lines: Sequence[OcrLine], page_width: int) -> bool:
+    """Długa pierwsza linia nazwy: "Flaki wołowe z indykiem i warzywami Zupy", równo pod nią "z Naszej Kuchni, 450 g"."""
+    return l.w < 0.62 * page_width and _is_name_line(l.text) and any(
+        abs(o.x - l.x) < 0.5 * l.h and 0 < o.cy - l.cy < 1.6 * max(l.h, o.h) and 0.75 < o.h / l.h < 1.33 and o.w < 0.5 * page_width
+        and (parse_size(o.text) or UNIT_PRICE_RE.search(o.text)) for o in lines if o is not l)
+
+
 def build_blocks(lines: List[OcrLine], median_h: float, page_width: Optional[int] = None) -> List[Block]:
     """Łączy sąsiednie linie zwykłego tekstu w bloki (union-find)."""
     small = [l for l in lines if l.h < 2.1 * median_h and l.text.strip() and not _ALCOHOL_WARNING_RE.search(_norm(l.text))
              # paski na pół strony (stopki, hasła) skleiłyby sąsiednie kolumny produktów
-             and not (page_width and l.w > 0.5 * page_width)]
+             and not (page_width and l.w > 0.5 * page_width and not _starts_name(l, lines, page_width))]
     parent = list(range(len(small)))
 
     def find(i):
@@ -535,7 +542,9 @@ def block_to_product(block: Block, median_h: float, caps_names: bool = False,
     texts = [l.text for l in block.lines]
     # Nazwa czytana jedną kolumną tekstu (odznaki z sąsiedniej kolumny nie przerywają jej)
     column = [l for l in block.lines if l.y >= first.y
-              and min(abs(l.x - first.x), abs(l.x2 - first.x2)) < 2.5 * median_h]
+              and min(abs(l.x - first.x), abs(l.x2 - first.x2)) < 2.5 * median_h
+              # "4,99*" z metki obok marki "PILOS" nie kończy nazwy
+              and not (l.x2 <= first.x and l.y < first.y2 and re.fullmatch(r"\d{1,3}[,.]\d{2}\W*", l.text.strip()))]
     # Lidl: znaczek działu ("Kurczak", "Mrożony", "Gotowe do pieczenia") stoi nad marką pisaną WIELKIMI LITERAMI
     brand = next((k for k, l in enumerate(column[:4]) if _is_brand_line(l.text)), 0)
     if brand and all(_SECTION_BADGE_RE.fullmatch(_norm(l.text).strip()) for l in column[:brand]):
@@ -1405,7 +1414,9 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
             if not p.size and not p.facts.unit_prices and not p.beside_tile and classify(p.name) not in (None, "dom"):
                 p.size = _search_size(p, page, median_h)
         for p in priced:
-            if not p.priced_in_name:
+            if _PACKAGING_NAME_RE.fullmatch(p.name):
+                _name_above(p, page, median_h)
+            elif not p.priced_in_name:
                 _reread_name(p, page, median_h, caps)
     dates = PageDates(page, banners=banners)
     tiles: Dict[int, List[Tuple[int, int, int, int]]] = {
@@ -1619,6 +1630,27 @@ def _reread_name(p: Product, page: OcrPage, median_h: float, caps_names: bool) -
     again = block_to_product(Block(fixed), median_h, caps_names, require_size=False)
     if again and (top or SequenceMatcher(None, strip_accents(again.name), strip_accents(p.name)).ratio() > 0.7):
         p.name = again.name
+
+
+_PACKAGING_NAME_RE = re.compile(r"(?:puszka|butelka)\b[\s\d,.x]*(?:ml|l)?", re.I)
+
+
+def _name_above(p: Product, page: OcrPage, median_h: float) -> None:
+    """Nazwa zgubiona, bo OCR skleił ją z napisem na zdjęciu ("IWIE Zywiec"): zostało "puszka 0,5 l". Czytamy sam opis jeszcze raz."""
+    b, first = p.block, min(p.block.lines, key=lambda l: l.y)
+    zone = (max(0, int(first.x - median_h)), max(0, int(b.y - 5 * median_h)), min(page.width, int(b.x2 + median_h)), int(b.y2 + median_h))
+    found = []
+    for scale in (3, 2):
+        names: List[OcrLine] = []
+        for l in sorted((l for l in _region_lines(page, zone, scale) if l.cy < first.y), key=lambda l: -l.y):
+            under = names[-1] if names else first
+            if abs(l.x - first.x) < 0.6 * median_h and under.y - l.y2 < median_h and _is_name_line(l.text):
+                names.append(l)
+        found.append(names[::-1])
+    texts = [strip_accents(" ".join(l.text for l in names)) for names in found]
+    if texts[0] and texts[0] == texts[1]:
+        # Z opisu pod nazwą zostaje sama pojemność, jak u sąsiadów: "Piwo Warka"
+        p.name, p.name_top = _clean_name([l.text for l in found[0]]), found[0][0].y
 
 
 def _region_lines(page: OcrPage, zone: Tuple[int, int, int, int], scale: int) -> List[OcrLine]:

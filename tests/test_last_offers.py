@@ -8,6 +8,7 @@ from extractor.ocr import OcrLine, OcrPage
 from extractor.parser import DealParser
 from extractor.price_facts import parse_facts
 from extractor.spelling import unglued
+from extractor.synonyms import canonical
 from extractor.taxonomy import classify
 from extractor.variants import read_query
 from models import StoreName
@@ -77,10 +78,43 @@ class LostAtTheEndTest(unittest.TestCase):
 
 
 class ListTest(unittest.TestCase):
+    def test_paper_plates_and_cups(self):
+        for query, text in (("papierowe talerzyki", "talerzyki"), ("talerze jednorazowe", "talerzyki"), ("papierowe kubki", "kubeczki jednorazowe"),
+                            ("ręcznik papierowy", "ręcznik papierowy"), ("talerz", "talerz")):
+            self.assertEqual(canonical(query), text)
+
+    def test_gluten_free_pitta_is_bread(self):
+        name = "Bezglutenowe Chlebki Pitta 220 g"
+        self.assertEqual(classify(name), "pieczywo")
+        self.assertTrue(read_query("chleb bezglutenowy").matches(name))
+        self.assertFalse(read_query("chleb").matches(name))
+
     def test_plain_product_is_not_its_variant(self):
         for query, name, fits in (("sałata", "Mix sałat XXL Gardinia", False), ("sałata", "Sałata lodowa", True), ("mix sałat", "Mix sałat XXL Gardinia", True),
                                   ("cynamon", "Laski cynamonu", False), ("cynamon", "Cynamon mielony", True), ("laski cynamonu", "Laski cynamonu", True)):
             self.assertEqual(read_query(query).matches(name), fits, (query, name))
+
+
+class LostNameTest(unittest.TestCase):
+    def test_struck_price_beside_the_brand(self):
+        block = lp.Block([line("PILOS", 1040, 502, 66, 21), line("4,99*", 909, 512, 122, 48), line("Napój wysokobiałkowy", 1036, 530, 227, 25),
+                          line("czekoladowy lub waniliowy**", 1036, 555, 286, 28), line("350 g/330 ml", 1036, 586, 119, 24)])
+        self.assertEqual(lp.block_to_product(block, 35).name, "PILOS Napój wysokobiałkowy czekoladowy lub waniliowy 350 g/330 ml")
+
+    def test_long_first_line_is_not_a_footer(self):
+        name = [line("Flaki wołowe z indykiem i warzywami Zupy", 65, 1643, 578, 34), line("z Naszej Kuchni, 450 g", 65, 1674, 304, 34), line("22,20 zł/kg", 65, 1704, 116, 26)]
+        self.assertEqual([len(b.lines) for b in lp.build_blocks(name, 34, 1146)], [3])
+        self.assertEqual([len(b.lines) for b in lp.build_blocks([name[0], line("Smacznego", 65, 1674, 304, 34)], 34, 1146)], [1])
+
+    def test_name_glued_to_the_can(self):
+        block = lp.Block([line("puszka 0,5 l", 496, 963, 74, 18), line("(1 l = 5,98)", 493, 983, 67, 20)])
+        product = lp.Product(block, "puszka 0,5 l", ("l", 0.5), name_top=963)
+        read = [line("Piwo", 496, 906, 46, 23), line("Żywiec", 495, 931, 66, 29), line("puszka 0,5 l", 495, 965, 72, 18)]
+        for second, name in ((read, "Piwo Żywiec"), (read[2:], "puszka 0,5 l")):
+            product.name = "puszka 0,5 l"
+            with mock.patch.object(lp, "_region_lines", side_effect=[read, second]):
+                lp._name_above(product, OcrPage(1083, 1708, [], None), 21)
+            self.assertEqual(product.name, name)
 
 
 class TilesTest(unittest.TestCase):

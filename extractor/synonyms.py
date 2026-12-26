@@ -69,6 +69,7 @@ SYNONYM_GROUPS = {
 # Różne słowa na to samo: "Udo z kurcząt" to udka z kurczaka
 SAME_THING = [
     ("udka", "udko", "udek", "udo", "uda"),
+    ("chleb", "chleba", "chlebek", "chlebki"),
     ("kurczak", "kurczaka", "kurczaki", "kurczat", "kurczeta", "kurcze"),
     ("marchew", "marchewka", "marchewki", "marchewek", "marchwi"),
     ("buraki", "burak", "buraczki", "burakow"),
@@ -173,6 +174,9 @@ _WORDS: Dict[str, str] = {variant: word for word, variants in _SPOKEN.items() fo
 # Całe wyrażenia (bez polskich znaków)
 _PHRASES = [(re.compile(rx), text) for rx, text in (
     (r"\btabsy?\b", "tabletki"),
+    # Gazetka pisze "Talerzyki złote, 6 szt."; zwykłe talerze to "Talerz"
+    (r"\b(?:papierow|jednorazow)\w* taler\w*|\btaler\w* (?:papierow|jednorazow)\w*", "talerzyki"),
+    (r"\b(?:papierow|jednorazow)\w* kub\w*|\bkub\w* papierow\w*", "kubeczki jednorazowe"),
     (r"\b(such|mokr)[aey]\w* karm\w* dla (psa|psow|kota|kotow)\b", r"karma dla \2 \1a"),
     (r"\b(?:puszk\w*|saszet\w*|mokr\w+ jedzeni\w*) dla (psa|psow|kota|kotow)\b", r"karma dla \1 mokra"), (r"\bjedzeni\w* dla (psa|psow|kota|kotow)\b", r"karma dla \1"),
     (r"\bavokado|\bavocado|\bawocado", "awokado"), (r"\b(?:ser\w* )?mozz?arell?a\b", "mozzarella"), (r"\bfilecik\w*", "filet"),
