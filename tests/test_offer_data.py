@@ -69,11 +69,14 @@ class TestDinoAgainstPrint(unittest.TestCase):
         [o] = self.offers(dino_page(column(MOCNE, big="315") + badge), pin("Piwo mocne eksportowe 0,5l 8% puszka", 3.15))
         self.assertEqual((o["promo_price"], o["conditions"], o["regular_price"]), (2.36, "3+1 gratis", 3.15))
 
-    def test_two_printed_readings_win_with_shop_data_but_stay_unconfirmed(self):
+    def test_two_printed_readings_win_with_shop_data(self):
         page = dino_page(column(["NAPOJ SPIRYTUSOWY", "BALLANTINE'S SUNSHINE", "0,7 L | 30%", "82,84 ZŁ/L", "CENA PRZED", "OBNIŻKĄ: 61,99"],
                                 big="5799"))
         [o] = self.offers(page, pin("Napój spirytusowy Ballantines Sunshine 0,7l 30%", 49.95))
-        self.assertEqual((o["promo_price"], o["regular_price"], o["unconfirmed"]), (57.99, 61.99, True))
+        self.assertEqual((o["promo_price"], o["regular_price"], o["unconfirmed"]), (57.99, 61.99, False))
+        page = dino_page(column(["NAPOJ SPIRYTUSOWY", "BALLANTINE'S SUNSHINE", "0,7 L | 30%", "CENA PRZED", "OBNIŻKĄ: 61,99"], big="5799"))
+        [o] = self.offers(page, pin("Napój spirytusowy Ballantines Sunshine 0,7l 30%", 49.95))
+        self.assertTrue(o["unconfirmed"])                       # sama duża cena przeciw danym sklepu to za mało
 
     def test_offer_not_printed_at_all_is_unconfirmed(self):
         page = dino_page(column(["Ciasto", "Cytryniak Janczewscy", "375 g", "19,97 zł/kg"], big="749"))

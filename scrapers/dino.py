@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import date
 from typing import Dict, List, Optional
 
-from extractor.dino_tiles import (add_size, find_tiles, lowest_price, match_tile, name_score, net_unit_price, price_confirmed,
+from extractor.dino_tiles import (add_size, find_tiles, fits_unit_price, lowest_price, match_tile, name_score, net_unit_price, price_beside_name, price_confirmed,
                                   printed_price, same_product, settle_prices, tile_box, tile_crop, tile_dates, tile_terms)
 from extractor.leaflet_parser import extract_offers
 from extractor.ocr import OcrPage, OcrUnavailable, ocr_image, ocr_region
@@ -154,6 +154,7 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
     dates = page_dates(ocr, leaflet) if ocr and page_number > 1 else None
     raw, settled = [], set()
     taken = _tiles_of(hotspots, ocr, tiles)
+    prices = [_price_of(h) for h in hotspots]
     for h in hotspots:
         product = h["product"]
         try:
@@ -208,7 +209,9 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
             if net:
                 offer["unit_price"] = net
             offer["size_text"] = tile.name
-            confirmed = not disputed and price_confirmed(tile, price, count)
+            # Spór z danymi strony rozstrzyga dopiero drugi, inaczej zapisany dowód: cena za kg/l przy gramaturze
+            # albo "2 szt. - 9,99 zł" zgodne z dużą ceną
+            confirmed = price_confirmed(tile, price, count) and (not disputed or fits_unit_price(tile, price) or bool(count))
         if count:
             # "3+1 gratis": cena działa tylko na pełne czwórki, a "przy zakupie 4 szt." także na piątą sztukę
             offer["conditions"] = (f"{tile.free[0]}+{tile.free[1]} gratis" if tile.free and sum(tile.free) == count
@@ -221,9 +224,18 @@ def page_offers(hotspots: List[dict], page_number: int, leaflet: Leaflet, ocr: O
                 offer["regular_price"] = offer.get("regular_price") or near.get("regular_price")
                 if not tile and near.get("box"):
                     offer["box"] = near["box"]
+        if not confirmed and not disputed and ocr and not count and prices.count(round(price, 2)) == 1:
+            confirmed = price_beside_name(ocr, name, price)
         offer["unconfirmed"] = not confirmed
         raw.append(offer)
     return raw
+
+
+def _price_of(h: dict) -> Optional[float]:
+    try:
+        return round(float(h["product"].get("price")), 2)
+    except (TypeError, ValueError):
+        return None
 
 
 def _as_hotspot(d: ProductDeal) -> dict:

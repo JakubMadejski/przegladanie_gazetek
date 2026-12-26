@@ -1548,13 +1548,23 @@ def _low_30(p: Product, t: PriceToken, regular: Optional[float], page: OcrPage, 
     return low if not top or low <= top + 0.005 else None        # wyższa niż regularna jest źle odczytana
 
 
-def _unconfirmed(p: Product, t: PriceToken) -> bool:
+def _seen_again(t: PriceToken, page: Optional[OcrPage]) -> bool:
+    """Rozstrzygnięcie sporu dwóch odczytów: dwa kolejne powiększenia pokazują tę samą cenę co pierwszy."""
+    if page is None or page.path is None or t.unsure:
+        return False
+    l, pad = t.line, t.line.h // 3
+    zone = (max(0, l.x - pad), max(0, l.y - pad), min(page.width, l.x2 + pad), min(page.height, l.y2 + pad))
+    code = f"{t.value:.2f}".replace(".", "").zfill(3)
+    return all(any(re.sub(r"\D", "", o.text) == code for o in _region_lines(page, zone, scale)) for scale in (2, 4))
+
+
+def _unconfirmed(p: Product, t: PriceToken, page: Optional[OcrPage] = None) -> bool:
     """Dwa odczyty tej ceny się różnią, a opis nie rozstrzyga, który jest dobry ("799" i 1,99 przy czosnku 1 szt.)."""
     if _evidence(p, t, t.value) > 0:
         return False
     def same_width(v: float) -> bool:    # 5,99 obok 59,99 to tylko zgubiona cyfra, a nie inna cena
         return len(f"{v:.2f}") == len(f"{t.value:.2f}") and int(v) != int(t.value)
-    return t.unsure or any(_typical_cents(a) and same_width(a) for a in t.alts)
+    return t.unsure or any(_typical_cents(a) and same_width(a) for a in t.alts) and not _seen_again(t, page)
 
 
 def _base_offer(p: Product, page: OcrPage, page_number: int) -> Dict:
@@ -1610,7 +1620,7 @@ def _offers_for(p: Product, base: Dict, page: OcrPage, store: str) -> List[Dict]
         # "/ 1 kg" przy cenie: towar na wagę, nie kilogramowa paczka (POLOmarket, Stokrotka, Biedronka)
         loose = p.size in (None, ("kg", 1.0)) and any(re.fullmatch(r"/\s?(?:1\s?)?kg\.?", fold(l.text).strip()) for l in t.tags)
         by_kg = {"unit_price": price, "per_100g": True} if loose else {}
-        return {**base, **by_kg, "low_30": _low_30(p, t, regular, page, store), "unconfirmed": _unconfirmed(p, t), "promo_price": price, "regular_price": regular, "conditions": ", ".join(conds) or None}
+        return {**base, **by_kg, "low_30": _low_30(p, t, regular, page, store), "unconfirmed": _unconfirmed(p, t, page), "promo_price": price, "regular_price": regular, "conditions": ", ".join(conds) or None}
 
     if len(p.prices) > 1:
         plain = [c for c in conditions(main) if c != app_cond]

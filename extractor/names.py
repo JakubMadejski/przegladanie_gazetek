@@ -136,12 +136,16 @@ class NameFixer:
                 return word
             return f"{word[0]} {rest}"
 
-        def join(m: "re.Match") -> str:
-            a, b = m.group(1), m.group(2)
-            if min(len(a), len(b)) < 2 or not self._known(a + b) or self.trusted[a.lower()] and self.trusted[b.lower()] or a.isupper() != b.isupper():
-                return m.group(0)
-            return a + b
-        return re.sub(r"(?<![^\W_])([^\W\d_]+) ([^\W\d_]{2,})(?![^\W_])", join, WORD_RE.sub(split, name))
+        words = WORD_RE.sub(split, name).split(" ")
+        out = words[:1]
+        for w in words[1:]:
+            a, known = out[-1], self._known(out[-1] + w)
+            if known and a.isalpha() and w.isalpha() and min(len(a), len(w)) > 1 and a.isupper() == w.isupper() \
+                    and not (self.trusted[a.lower()] and self.trusted[w.lower()]):
+                out[-1] = a + w
+            else:
+                out.append(w)
+        return " ".join(out)
 
     # --- wielkie litery ---
 
