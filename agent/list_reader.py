@@ -313,6 +313,12 @@ def _entry(part: str, together: Together) -> Optional[Entry]:
     return Entry(quantity, unit, name, ", ".join(kept) or None)
 
 
+def _as_typed(entry: Entry, raw: str) -> Entry:
+    """Dopisek tak, jak napisał go klient: "dla Zosi", a nie "dla zosi"."""
+    at = raw.lower().find(entry.note) if entry.note and len(raw) == len(raw.lower()) else -1
+    return entry if at < 0 else entry._replace(note=raw[at:at + len(entry.note)])
+
+
 def _is_variant(product: str, note: str) -> bool:
     from extractor.variants import read_query
     wanted = read_query(f"{product} {note}".strip())
@@ -341,5 +347,5 @@ def read_list(text: str, together: Together = lambda a, b: False) -> List[Tuple[
             part = _ASIDE_RE.sub("", _ENDING_RE.sub("", part))
             pieces = [part] if "(" in part or _ALTERNATIVE_RE.search(part) else split_run(part, together)
             entries += [e for e in (_entry(p, together) for p in pieces) if e]
-        out.append((raw.strip(), entries))
+        out.append((raw.strip(), [_as_typed(e, raw) for e in entries]))
     return out

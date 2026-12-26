@@ -70,7 +70,7 @@ class TestReading(ListsBase):
     def test_headings_and_notes(self):
         self.assertEqual([len(entries) for _, entries in read_list("Nabiał:\nmleko\nna rosół\nmarchew\nLidl:\nmasło")], [0, 1, 0, 1, 0, 1])
         self.assertEqual([i.label for i in self.agent.parse_customer_query_to_items("jogurt (dla Zosi), szynka (20 dag, cienko)")],
-                         ["jogurt (dla zosi)", "szynka (cienko)"])
+                         ["jogurt (dla Zosi)", "szynka (cienko)"])
         self.assertEqual(self.items("mąka - 2 kg"), [(2, "kg", "mąka")])
 
     def test_amounts(self):

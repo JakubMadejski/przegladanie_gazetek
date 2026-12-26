@@ -1932,7 +1932,7 @@
     }
 
     // Nazwa pozycji z listy; widać, że użyto zapisanego wariantu albo poprawiono literówkę
-    const itemName = (it) => `${esc(qtyLabel(it))} ${esc(it.query)}${it.preference ? ` <span class="sz">(${esc(it.preference)})</span>` : ''}`.trim();
+    const itemName = (it) => `${esc(qtyLabel(it))} ${esc(it.query)}${[it.preference, it.note].map(x => (x ? ` <span class="sz">(${esc(x)})</span>` : '')).join('')}`.trim();
     const fixedNote = (p) => (p.corrected_query ? `<span class="st warn">nie znamy „${esc(p.item.query)}”, szukamy „${esc(p.corrected_query)}”</span>` : '')
       + (p.preference_note ? `<span class="st warn">${esc(lowerFirst(p.preference_note))}</span>` : '');
     const bulkTipHtml = (p, idx, said = false) => {   // said: status_note mówi już o tej promocji, zostaje sam przycisk
