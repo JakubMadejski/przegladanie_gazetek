@@ -136,6 +136,7 @@ class Product:
     name_top: int = 0
     regular_price: Optional[float] = None      # z ramki "X zł, co drugi za Y zł"
     beside_tile: bool = False                  # nazwa WIELKIMI LITERAMI, bez gramatury, ale tuż przy metce z ceną (Stokrotka)
+    priced_in_name: bool = False               # "SZAMPON DO WŁOSÓW BARWA - 6,99 zł/szt."
     lowest_price: Optional[float] = None       # ta sama ramka, gdy to także "najniższa cena z 30 dni"
 
     @property
@@ -229,6 +230,8 @@ def find_price_tokens(page: OcrPage, median_h: float, skip: Sequence[OcrLine] = 
             t.alts.append(t.value)
             t.value = int(t.value) + 0.99
         digits = re.sub(r"\D", "", t.line.text)
+        if re.fullmatch(r"1\d\d", digits):
+            t.alts.append(t.value + 10)                      # "1 99" to czasem 11,99 ze zlanymi jedynkami; rozstrzyga opis
         if t.line.conf < 0.6 and not re.search(r"\d\s?[,.]\s?\d", t.line.text):
             if digits.endswith("29"):
                 t.alts.append(int(t.value) + 0.99)          # ",29" bywa prawdziwe, więc ",99" tylko z potwierdzeniem w opisie
@@ -310,9 +313,15 @@ def find_tag_lines(page: OcrPage) -> List[OcrLine]:
     return tags
 
 
+# Ostrzeżenie pod piwem, dużym drukiem na szerokość kilku kafelków: "1/2 LITRA PIWA ZAWIERA 25 GRAMÓW / CZYSTEGO ALKOHOLU…"
+_ALCOHOL_WARNING_RE = re.compile(r"piwa zawiera \d|czystego alkoholu|sprzeda. alkoholu|^\W*jest przest.pstwem|lat 18 jest")
+
+_BUY_LINE_RE = re.compile(r"przy zakupie \d", re.I)
+
+
 def build_blocks(lines: List[OcrLine], median_h: float, page_width: Optional[int] = None) -> List[Block]:
     """Łączy sąsiednie linie zwykłego tekstu w bloki (union-find)."""
-    small = [l for l in lines if l.h < 2.1 * median_h and l.text.strip()
+    small = [l for l in lines if l.h < 2.1 * median_h and l.text.strip() and not _ALCOHOL_WARNING_RE.search(_norm(l.text))
              # paski na pół strony (stopki, hasła) skleiłyby sąsiednie kolumny produktów
              and not (page_width and l.w > 0.5 * page_width)]
     parent = list(range(len(small)))
@@ -335,13 +344,17 @@ def build_blocks(lines: List[OcrLine], median_h: float, page_width: Optional[int
             v_gap = max(a.y, b.y) - min(a.y2, b.y2)
             h_gap = max(a.x, b.x) - min(a.x2, b.x2)
             low, up = (a, b) if a.y > b.y else (b, a)
+            # Długa linia drobnego druku zahacza o początek sąsiedniej kolumny o parę punktów
+            edge = -0.3 * median_h if min(a.w, b.w) > 4 * median_h else 0
             header = v_gap > 0.9 * up.h and low.h > 1.25 * up.h     # pod drobnym drukiem nagłówek następnej sekcji
-            stacked = not header and v_gap < 1.5 * hmax and (abs(a.x - b.x) < 2.5 * median_h or (h_gap < 0 and v_gap < 0.8 * hmax))
+            stacked = not header and v_gap < 1.5 * hmax and (abs(a.x - b.x) < 2.5 * median_h or (h_gap < edge and v_gap < 0.8 * hmax))
             same_row = v_gap < -0.4 * min(a.h, b.h) and h_gap < 1.2 * median_h  # dalej to już sąsiednia kolumna
             # Bez odstępu to zwykle jedna linia rozerwana na słowa, chyba że obie części zaczynają się równo ze swoją kolumną
             apart = h_gap > 0.3 * median_h or "l" in columns[i] and "l" in columns[j]
             if same_row and not stacked and apart and columns[i] and columns[j]:
                 same_row = False         # obok siebie stoją dwa opisy, każdy we własnej kolumnie
+            if not stacked and _BUY_LINE_RE.match(a.text) and _BUY_LINE_RE.match(b.text):
+                same_row = False         # "Przy zakupie 1 szt.: 6,99 zł" obok "przy zakupie 2 szt.: 35,92 zł/kg" to dwa kafelki
             if stacked or same_row:
                 parent[find(i)] = find(j)
 
@@ -351,11 +364,22 @@ def build_blocks(lines: List[OcrLine], median_h: float, page_width: Optional[int
     return [part for g in groups.values() for part in _split_block(Block(g))]
 
 
+# Drugi towar w kafelku ma cenę w nazwie: "SZAMPON DO WŁOSÓW / BARWA - 6,99 zł/szt."
+_INLINE_PRICE_RE = re.compile(r"^([^a-ząćęłńóśźż\d]*?)\s*[-–]\s*(\d{1,3},\d{2})\s*z[łlt]\s*/\s*szt\.?\W*$")
+
+
 def _split_block(block: Block) -> List[Block]:
     """Dwa produkty jeden pod drugim sklejone w blok: nazwa → drobny druk → znowu nazwa większą czcionką."""
     first = next((l for l in block.lines if _is_name_line(l.text)), None)
     if first is None:
         return [block]
+    for k, l in enumerate(block.lines):
+        m = _INLINE_PRICE_RE.match(l.text)
+        if m and len(m.group(1)) > 3 and k and _is_detail_line(block.lines[k - 1].text):
+            # "PASTA DO ZĘBÓW LACALUT 10,99", niżej samo "FLORA - 17,99 zł/szt.": rodzaj towaru jest wyżej
+            name = m.group(1).strip()
+            named = [replace(l, text=name if " " in name else f"{first.text} {name}"), replace(l, y=l.y + 1, text=l.text[m.end(1):].strip())]
+            return _split_block(Block(block.lines[:k])) + _split_block(Block(named + block.lines[k + 1:]))
     detail_h: List[int] = []
     for k, l in enumerate(block.lines):
         if l.y <= first.y:
@@ -460,6 +484,34 @@ def _is_description(l: OcrLine, name: List[str], sizes: List[float]) -> bool:
     return len(start) + len(text) > 48 or bool(re.search(r"opak|:|;|\bcm\b|strzal|rozne", n))
 
 
+def _price_in_name(p: Product) -> None:
+    """Cena wpisana w nazwę: "HERBATA LIŚCIASTA / ADALBERT'S / - 14,99 zł/szt."."""
+    above: List[OcrLine] = []
+    for l in (l for l in p.block.lines if l.y >= p.name_top):
+        m = _INLINE_PRICE_RE.match(l.text)
+        if m:
+            value = _num(m.group(2).replace(",", "."))
+            name = _clean_name([o.text for o in above] + [m.group(1)])
+            if p.facts.check(value) >= 0 and len(name) > 5 and all(o.text.isupper() for o in above):
+                p.name, p.priced_in_name = name, True
+                p.prices.append(PriceToken(l, value, used=True, sure=True))
+            return
+        above.append(l)
+
+
+def _above_size(block: Block, median_h: float) -> Optional[OcrLine]:
+    """Początek nazwy, która stoi równo tuż nad gramaturą, gdy wyżej w bloku są napisy z opakowania ("IMITACIA AWIORU" na wieczku)."""
+    size = next((l for l in block.lines if re.match(r"\d", l.text) and parse_size(l.text)), None)
+    first, low = None, size
+    for l in sorted((l for l in block.lines if size and l.cy < size.y), key=lambda l: -l.y):
+        if abs(l.x - size.x) < 0.5 * median_h and low.y - l.y2 < 0.8 * l.h and l.text.isupper() and _is_name_line(l.text):
+            first = low = l
+    above = [l for l in block.lines if first and l.y < first.y and _is_name_line(l.text)]
+    # Napis z opakowania nie stoi równo z nazwą z żadnej strony
+    side = above and all(min(abs(l.x - o.x), abs(l.x2 - o.x2)) > median_h for l in above for o in (first, size))
+    return first if side else None
+
+
 def block_to_product(block: Block, median_h: float, caps_names: bool = False,
                      require_size: bool = True) -> Optional[Product]:
     first = next((l for l in block.lines if _is_name_line(l.text)
@@ -468,8 +520,10 @@ def block_to_product(block: Block, median_h: float, caps_names: bool = False,
         return None
     if caps_names and not first.text.isupper():          # "Frito Lay" obok "CHIPSY LAY'S MAX" to logo z opakowania
         first = next((l for l in block.lines if l.text.isupper() and _is_name_line(l.text)), first)
-    # "KOC / ŚWIĄTECZNY", "Ser / pleśniowy": pierwsza linia nazwy bywa jednym krótkim słowem
-    short = next((l for l in block.lines if re.fullmatch(r"[^\W\d_]{3}", l.text.strip()) and _norm(l.text) not in BADGES and 0.7 < l.h / first.h < 1.4
+    if caps_names:
+        first = _above_size(block, median_h) or first
+    # "KOC / ŚWIĄTECZNY", "Ser / pleśniowy", "ŻEL DO WC / CILLIT BANG": pierwsza linia nazwy bywa z samych krótkich słów
+    short = next((l for l in block.lines if re.fullmatch(r"[^\W\d_]{3}(?: [^\W\d_]{2,3}){0,2}", l.text.strip()) and _norm(l.text) not in BADGES and 0.7 < l.h / first.h < 1.4
                   and (l.text == "BIO" or l.text.isupper() <= first.text.isupper()) and not first.text.startswith(l.text)
                   and 0 < first.cy - l.cy < 1.7 * max(l.h, first.h) and min(abs(l.x - first.x), abs(l.x2 - first.x2)) < median_h), None)
     if short:
@@ -973,7 +1027,7 @@ def _readings(t: PriceToken) -> List[float]:
 def _best_reading(p: Product, t: PriceToken, repair: bool = False) -> Tuple[int, float]:
     """Odczyt ceny najlepiej zgodny z opisem produktu. repair: także z jedną cyfrą źle przeczytaną."""
     if t.partial:
-        fits = [v for v in map(_round_price, p.facts.expected()) if int(v) == int(t.value) and _typical_cents(v)]
+        fits = [v for v in map(_round_price, p.facts.expected()) if int(v) in map(int, _readings(t)) and _typical_cents(v)]
         return (2, fits[0]) if fits else (-1, t.value)
     expected = p.facts.expected()
     # Inne odczyty tylko z potwierdzeniem: "49,99" nie wygra z 4,99 dlatego, że opis mniej mu przeczy
@@ -1078,6 +1132,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     blocks = build_blocks([l for l in page.lines if id(l) not in outside], median_h, page.width)
     caps = store in PRICE_BELOW_NAME         # Stokrotka: nazwy WIELKIMI LITERAMI
     products = [p for p in (block_to_product(b, median_h, caps) for b in blocks) if p]
+    for p in products if caps else []:
+        _price_in_name(p)
     product_blocks = {id(p.block) for p in products}
     max_dist = page.width * 0.32
 
@@ -1110,7 +1166,9 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
         if not margin and products and promo:
             # Bez pewnych cen: czy strona kończy się ceną, czy nazwą?
             # (początku strony nie sprawdzamy: nad ceną w obu układach stoją napisy z opakowań)
-            margin = 1 if max(t.line.cy for t in promo) > max(p.block.y2 for p in products) else -1
+            # Cenę na dole strony OCR czasem gubi, a zostaje po niej samo "/100 g"
+            units = [l.cy for l in tags if re.fullmatch(r"/ ?(?:100 ?g|kg|szt)\.?", _norm(l.text).strip())]
+            margin = 1 if max([t.line.cy for t in promo] + units) > max(p.block.y2 for p in products) else -1
         below = page_number > 1 and margin >= 0
         places = {"below-in", "below-right", "mid-right", "mid-left"} if below else {"above-in", "mid-left", "mid-in", "mid-right"}
         if page_number == 1:
@@ -1153,7 +1211,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
             if p.prices:
                 continue
             for j, t in enumerate(promo):
-                if t.used or foreign(p, t) or not reachable(p, t, share):
+                if t.used or foreign(p, t) or not (owned(p, t) or reachable(p, t, share)):
                     continue
                 level, value = _best_reading(p, t, repair)
                 if owned(p, t) and level >= max(0, min_level):
@@ -1190,6 +1248,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     assign(2, 1.0, float("inf"))
     assign(2, 0.6, max_dist * 0.6, repair=True)
     assign(0, 0.6, max_dist * 0.6)
+    if below and page_number > 1:
+        assign(0, 0.0, 0.18 * page.height)       # wysoki kafelek: między nazwą a ceną stoi duże zdjęcie
     if store in PRICE_BELOW_NAME and page_number == 1:
         below = True                         # okładka: na końcu ceny daleko pod nazwą
         assign(0, 0.0, max_dist * 0.6)
@@ -1201,6 +1261,29 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
                         and _distance(p.block, t.line) < 2 * median_h]
             if not p.prices and touching and not priceless(p):
                 t = min(touching, key=lambda t: _distance(p.block, t.line))
+                t.used = True
+                p.prices.append(t)
+
+    if store in PRICE_BELOW_NAME and page_number > 1:
+        # Kafelki na całą szerokość strony: nazwa z lewej, cena w przeciwnym rogu, za daleko dla zwykłych odległości
+        for p in products:
+            under = [t for t in promo if p.block.y2 < t.line.cy < min(p.block.y2 + 0.36 * page.height, 0.95 * page.height)
+                     and not foreign(p, t) and t.line.h > 0.025 * page.height]
+            proven = [(t, v) for t in under if not t.used for level, v in [_best_reading(p, t)] if level == 2
+                      and not any(q is not p and not q.prices and _best_reading(q, t)[0] == 2 for q in products)]
+            # Bez rachunku (mandarynki "1 kg") tylko, gdy w kafelku między tą nazwą a następną nie ma innej nazwy ani ceny
+            others = [q for q in products + strangers if q is not p]
+            right = min((q.block.x for q in others if q.block.x > p.block.x2 and abs(q.name_top - p.name_top) < 0.03 * page.height), default=page.width)
+            bottom = min((q.name_top for q in others if q.name_top > p.block.y2 and p.block.x - median_h < q.block.x < right), default=0.93 * page.height)
+
+            def inside(l: OcrLine, left: int = p.block.x, right: int = right, top: int = p.block.y2, bottom: float = bottom) -> bool:
+                return left <= l.x < right and top < l.cy < bottom
+
+            row = [t for t in under if inside(t.line)]
+            if below and not proven and p.name.split()[0].isupper() and len(row) == 1 and not row[0].used and not any(inside(l) for l in mechanics):
+                proven = [(row[0], v) for level, v in [_best_reading(p, row[0])] if level >= 0]
+            if not p.prices and len(proven) == 1:
+                t, t.value = proven[0]
                 t.used = True
                 p.prices.append(t)
 
@@ -1300,7 +1383,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
             if not p.size and not p.facts.unit_prices and not p.beside_tile and classify(p.name) not in (None, "dom"):
                 p.size = _search_size(p, page, median_h)
         for p in priced:
-            _reread_name(p, page, median_h, caps)
+            if not p.priced_in_name:
+                _reread_name(p, page, median_h, caps)
     dates = PageDates(page, banners=banners)
     tiles: Dict[int, List[Tuple[int, int, int, int]]] = {
         -1 - j: [(t.line.x, t.line.y, t.line.x2, t.line.y2)] for j, t in enumerate(tokens) if not t.used}
@@ -1362,6 +1446,10 @@ def _missing_prices(page: OcrPage, products: List[Product], tokens: List[PriceTo
     usual_h = statistics.median([t.line.h for t in tokens]) if len(tokens) > 1 else 0
     taken = [t.line for t in tokens if t.used]
 
+    # Samotne "/100 g" bez ceny obok: Vision zgubił całą cenę, a kafelek bywa dalej od nazwy, niż zwykle szukamy
+    orphans = [l for l in page.lines if re.fullmatch(r"/ ?(?:100 ?g|kg|szt|opak)\.?", _norm(l.text).strip())
+               and not any(_gap(l, t.line) < 1.5 * l.h for t in tokens)] if below else []
+
     def free(line: OcrLine, p: Product) -> bool:
         b = Block([l for l in p.block.lines if l.y >= p.name_top and _is_name_line(l.text)] or list(p.block.lines))
         above = below and line.cy < b.y2             # nad nazwą tylko równo z nią, inaczej to cena kafelka wyżej
@@ -1386,17 +1474,33 @@ def _missing_prices(page: OcrPage, products: List[Product], tokens: List[PriceTo
                 parts = [(max(near[0], b.x - 60), b.y2, near[2], wide[3]), (wide[0], near[1], b.x + 20, near[3]),
                          (b.x2 - 20, near[1], wide[2], near[3]), (near[0], near[1], near[2], b.y + 20),
                          (max(0, b.x - 60), max(0, int(b.y - 0.3 * page.height)), min(page.width, b.x2 + 60), b.y)]     # pod, z lewej, z prawej, nad
+                parts += [(max(0, l.x - 4 * l.h), max(0, l.y - 4 * l.h), min(page.width, l.x2 + 3 * l.h), min(page.height, l.y2 + 2 * l.h))
+                          for l in orphans if l.cy > b.y2 and l.cy - b.y2 < 0.3 * page.height and l.x2 > b.x and l.x - b.x2 < 0.25 * page.width]
                 seen = next((r for zone, scale in [(near, 2), (wide, 2), (near, 3), (wide, 3), *((z, 2) for z in parts), *((z, 3) for z in parts)]
                              if zone[2] - zone[0] > 60 and zone[3] - zone[1] > 60 for r in [read(zone, scale)] if r), [])
             else:
                 again = read(near, 3)
                 seen = [(l, v) for l, v in read(near, 2) if any(v == w and _covers(l, k) for k, w in again)
                         and not any(_distance(q.block, l) < _distance(b, l) for q in products)]      # nie cena sąsiada
+        if not seen:
+            seen = [x for t in tokens for x in [_after_return(p, t)] if x and wide[0] < t.line.cx < wide[2]]
         if seen:
             top = max(l.h for l, _ in seen)              # mniejsza bywa cena bez aplikacji
             l, v = min((x for x in seen if x[0].h >= 0.7 * top), key=lambda x: _distance(b, x[0]))
             found.append((OcrLine(l.x, l.y, l.w, max(l.h, int(2.5 * median_h)), f"{v:.2f}", 1.0), b))
     return found
+
+
+def _after_return(p: Product, t: PriceToken) -> Optional[Tuple[OcrLine, float]]:
+    """Żabka: pod małym kółkiem "4,49 przy zakupie 2 szt." stoi duże "3,99" za zwrot butelek, którego Vision często nie widzi.
+
+    Wystarczą dwa zgodne wydruki: cena bez rabatu mniej 50 groszy i cena za litr razy pojemność."""
+    if t.value != p.facts.without_return or t.line.cy > p.block.y:
+        return None
+    price, l = round(t.value - 0.5, 2), t.line
+    if not any(abs(price - e) < 0.006 for e in p.facts.expected()):
+        return None
+    return OcrLine(max(0, int(l.x - 0.8 * l.w)), int(l.y2 + 0.3 * l.h), int(1.7 * l.w), int(1.7 * l.h), f"{price:.2f}", 1.0), price
 
 
 def _zone(page: OcrPage, b: Block, side: float, under: float) -> Tuple[int, int, int, int]:
@@ -1529,9 +1633,13 @@ def _check_struck(p: Product, t: PriceToken, page: OcrPage) -> None:
     if any(_NOT_REDUCED_RE.fullmatch(_norm(o.text).strip()) and _overlap_x(o, l) and 0 < l.cy - o.cy < 1.5 * l.h for o in page.lines):
         return
     zone = (max(0, int(l.x - 0.2 * l.w)), int(l.y + 0.4 * l.h), min(page.width, int(l.x2 + 0.9 * l.h)), min(page.height, int(l.y2 + 0.9 * l.h)))
+    def crossed(v: Optional[float]) -> Optional[float]:
+        """Kreska robi z "7,99" "2,99", a przekreślona cena nie może być niższa od promocyjnej."""
+        return v + 5 if v and 2 <= v < 3 and v <= t.value < v + 5 else v
+
     reads = [[t.struck_raw]] if t.struck_raw else []
     for scale in (3, 2, 4):
-        reads.append([v for o in _region_lines(page, zone, scale) for v in [_bare_price(o.text)]
+        reads.append([v for o in _region_lines(page, zone, scale) for v in [crossed(_bare_price(o.text))]
                       if v and 0.15 * l.h < o.h < 0.7 * l.h and t.value < v <= (f.single or 3 * t.value)])
     votes = Counter(v for r in reads for v in set(r) if not pct or percent_matches(t.value, v, pct))
     best = max(votes, key=lambda v: (votes[v], _typical_cents(v)), default=None)

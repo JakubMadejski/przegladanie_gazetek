@@ -5,11 +5,12 @@ i "wędzony" są tam zapisane dobrze) i tylko, gdy odczytane słowo samo nie jes
 """
 import re
 from collections import Counter, defaultdict
-from typing import Dict, Iterable, List, Set
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from models import ProductDeal
 
 from .normalizer import detect_category, strip_accents
+from .spelling import Known, unglued, with_marks
 from .taxonomy import classify, noun_kind
 
 WORD_RE = re.compile(r"[^\W\d_]+")
@@ -65,9 +66,12 @@ def _ogonki(word: str) -> int:
 
 
 class NameFixer:
-    """trusted: teksty bez OCR (pewna pisownia), names: pozostałe nazwy i opisy z gazetek (liczy się wyraźna większość)."""
+    """trusted: teksty bez OCR (pewna pisownia), names: pozostałe nazwy i opisy z gazetek (liczy się wyraźna większość).
 
-    def __init__(self, trusted: Iterable[str], names: Iterable[str]):
+    dictionary: słownik systemu dla słów, których te teksty nie znają."""
+
+    def __init__(self, trusted: Iterable[str], names: Iterable[str], dictionary: Optional[Known] = None):
+        self.dictionary = dictionary
         self.trusted: Counter = Counter()
         self.seen: Counter = Counter()
         self.capital: Counter = Counter()        # w środku nazwy z wielkiej litery: marka
@@ -91,11 +95,11 @@ class NameFixer:
                 self.spelling[_key(w)].append(w)
             if self.trusted[w] >= 2 and len(w) >= 4:
                 self.by_len[len(w)].append(w)
-        self.cache: Dict[str, str] = {}
+        self.cache: Dict[Tuple[str, bool], str] = {}
 
     # --- litery ---
 
-    def _letters(self, low: str) -> str:
+    def _letters(self, low: str, logo: bool = False) -> str:
         if low in self.trusted or len(low) < 3:
             return low
         # Ta sama nazwa bez ogonków: "wedzony" → "wędzony". Ostatnia litera to odmiana ("zupa" i "zupą"), więc musi się zgadzać
@@ -106,17 +110,22 @@ class NameFixer:
             best = max(same, key=lambda w: (counts[w], w), default=None)
             if best and (counts is self.trusted or counts[best] >= 3 * self.seen[low]):
                 return best
+        brand = logo or _key(low) in _BRANDS or self.capital[_key(low)] > self.lower[_key(low)]
+        marked = with_marks(low, self.dictionary) if self.dictionary and not brand else low
+        if marked != low:
+            return marked
         if self.spelling.get(_key(low), [low]) != [low] or len(low) < 4:
             return low
         # OCR gubi kreskę w "ł": "raciate", "biata"
         fits = [w for w in self.by_len[len(low)] if _one_misread(low, w) and ("ł" in w or self.trusted[w] > 3 * self.seen[low])]
         return fits[0] if len(fits) == 1 else low
 
-    def word(self, token: str) -> str:
+    def word(self, token: str, logo: bool = False) -> str:
+        """logo: WIELKIE LITERY w nazwie pisanej zwykłymi to marka ("DULANO SELECTION Salami"), której słownik nie zna."""
         low = token.lower()
-        if low not in self.cache:
-            self.cache[low] = self._letters(low)
-        fixed = self.cache[low]
+        if (low, logo) not in self.cache:
+            self.cache[low, logo] = self._letters(low, logo)
+        fixed = self.cache[low, logo]
         if fixed == low:
             return token
         return fixed.upper() if _is_caps(token) else fixed.capitalize() if token[0].isupper() else fixed
@@ -124,11 +133,16 @@ class NameFixer:
     # --- odstępy ---
 
     def _known(self, word: str) -> bool:
-        return self.trusted[self._letters(word.lower())] >= 2
+        return self.trusted[self._letters(word.lower(), logo=True)] >= 2
 
     def spaces(self, name: str) -> str:
         """"z jagnięciną iwarzywami", "trady cyjny": odstęp zgubiony albo dodany przez OCR, gdy same słowa są pewne."""
         def split(m: "re.Match") -> str:
+            apart = by_counts(m)
+            pair = unglued(apart, self.dictionary) if self.dictionary and apart == m.group(0) and _key(apart) not in _BRANDS else None
+            return " ".join(pair) if pair and not self._known(apart) else apart
+
+        def by_counts(m: "re.Match") -> str:
             word, rest = m.group(0), m.group(0)[1:]
             if word[-1].lower() in "zw" and len(word) > 5 and not self._known(word) and self.seen[word.lower()] < 3 and self.trusted[word[:-1].lower()] >= 2:
                 return f"{word[:-1]} {word[-1]}"             # "Serwetkiz motywem"
@@ -182,7 +196,8 @@ class NameFixer:
         fixed = drop_package_text(re.sub(r"\s+", " ", fixed).strip(" .,;:/"))
         if len(WORD_RE.findall(fixed)) < 1 or len(fixed) < 3:
             fixed = name
-        fixed = self.sentence_case(WORD_RE.sub(lambda m: self.word(m.group(0)), self.spaces(fixed)))
+        mixed = any(w.islower() and len(w) > 2 for w in WORD_RE.findall(fixed))
+        fixed = self.sentence_case(WORD_RE.sub(lambda m: self.word(m.group(0), mixed and _is_caps(m.group(0))), self.spaces(fixed)))
         return fixed[:1].upper() + fixed[1:]
 
 

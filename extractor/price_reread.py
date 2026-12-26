@@ -13,7 +13,7 @@ from .ocr import OcrLine
 
 _COMPLETE_RE = re.compile(r"\D{0,2}(\d{1,3})\s?[,.°º'’`ª-]?\s?(\d{2})\D{0,3}")
 # Złotówki i zniekształcone grosze: "6°9", "5º2*", "12ºº", "6 70*", "82", "O79*"
-_BROKEN_RE = re.compile(r"\D?([O\d]{1,2}?)\s?(?:[°º'’`ª]{1,2}\d?|\d|\s\d{2})\W{0,3}")
+_BROKEN_RE = re.compile(r"\D?([O\d]{1,2}?)[\s,]?(?:[°º'’`ª]{1,2}\d?|\d|\s\d{2})\W{0,3}")
 # Szerokość do wysokości ceny: poniżej progu złotówki mają jedną cyfrę, powyżej dwie. Policzone z cen potwierdzonych
 # rachunkiem — kroje cyfr są różne w różnych sklepach (w Lidlu przedziały się nakładają, więc go tu nie ma)
 _TWO_DIGITS_FROM = {"Aldi": 1.52, "Biedronka": 1.78, "POLOmarket": 1.46, "Stokrotka": 1.85, "Żabka": 1.90}

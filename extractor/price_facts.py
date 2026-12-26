@@ -24,6 +24,8 @@ _QTY_EQ_RE = re.compile(rf"({_QTY})\s*{_UNIT}\s*=\s*({_NUM})(?:\s?[-/]\s?({_NUM}
 _QTY_DASH_RE = re.compile(rf"({_QTY})\s*{_UNIT}\s*-\s*({_NUM})(?=\s*(?:z|przy|lub|$|\n))", re.M)
 _SIZE_RANGE_RE = re.compile(rf"(?<![\d,.])({_QTY})\s*(?:kg|g|ml|l)?\s*[-/]\s*({_QTY})\s*{_UNIT}")
 _SIZE_ONE_RE = re.compile(rf"(?<![\d,.])(?:(\d+)\s*(?:t\.|tor\w*|szt\.?|sasz\w*)?\s*[x×]\s*)?({_QTY})\s*{_UNIT}")
+_PACK = rf"(\d+)\s*(?:t\.|tor\w*|szt\.?|sasz\w*)?\s*[x×]\s*({_QTY})\s*{_UNIT}"
+_PACK_RANGE_RE = re.compile(rf"(?<![\d,.]){_PACK}\s*-\s*{_PACK}")
 
 # "sprzed pierwszego zastosowania obniżki", "cena przed / obniżką" (w dwóch liniach), "cena poza zestawem"
 _LABEL_RE = re.compile(
@@ -78,7 +80,9 @@ class PriceFacts:
     lowest: Optional[float] = None             # "najniższa cena z 30 dni" — bywa niższa od promocyjnej
     lowest_unit: Optional[float] = None        # ta sama za kg/l, gdy nie wiemy, za ile towaru jest cena
     single: Optional[float] = None             # "Przy zakupie 1 szt.: 6,99 zł"
+    maybe_drained: bool = False                # "cena jedn." przy słoikach liczona od masy po odsączeniu
     lowest_variant: Optional[float] = None     # "cena: 8,99-9,99 zł": na metce stoi 8,99
+    without_return: Optional[float] = None     # "Cena bez ekorabatu: 4,49 zł" (Żabka): bez zwrotu butelek
     percent: Optional[int] = None
     by_weight: bool = False                    # brak gramatury: cena w dużym druku może być za kg albo za 100 g
     loose_goods: bool = False                  # rodzaj towaru z lady (mięso, ryby, owoce) — szersza tolerancja
@@ -128,12 +132,19 @@ class PriceFacts:
         if self.by_weight and any(u.unit == "kg" and 0.011 < abs(p - v) < 0.1 * v for u in self.unit_prices for v in u.values
                                   for p in (price, price * 10)):
             return -1
+        # Stokrotka: "680 g; cena jedn. 23,73 zł/kg" przy papryce za 9,49 zł, bo cena za kg jest od masy po odsączeniu (400 g)
+        if self.maybe_drained and any(0.33 < price / e < 0.95 for e in strong):
+            return 0
         # Sztuki są niepewne ("1 opak. - 2 szt.; 9,50 zł/szt." to 19 zł) — zaprzecza tylko waga i objętość
         # OCR gubi pierwszą cyfrę ceny za kg: 5,49 zł za 400 g to 13,73 zł/kg, a odczytano "3,73"
         for unit, size in self.sizes:
             whole = {f"{price / size + d:.2f}" for d in (-0.01, 0, 0.01)}
             if any(w != f"{v:.2f}" and w.endswith(f"{v:.2f}") for u in self.unit_prices if u.unit == unit != "szt" and not u.weak
                    for v in u.values for w in whole):
+                return 1
+            # Pomyłka w samej gazetce: "93,98 zł/l" przy piwie za 4,99 zł (9,98 zł/l)
+            if any(w == s[:i] + s[i + 1:] for u in self.unit_prices if u.unit == unit != "szt" and not u.weak
+                   for s in (f"{v:.2f}" for v in u.values) for i in range(len(s) - 3) for w in whole):
                 return 1
         firm = [e for (u, s) in self.sizes for up in self.unit_prices if up.unit == u != "szt" and not up.weak
                 for e in (s * v for v in up.values)]
@@ -227,6 +238,7 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
     """Fakty z linii opisu w kolejności czytania. size_hint: gramatura z nazwy (gdy jest, liczy się tylko ona)."""
     text = fold("\n".join(lines))
     facts = PriceFacts(by_weight=by_weight, loose_goods=loose_goods)
+    facts.maybe_drained = bool(re.search(r"\bcena jedn", text))
     zones: List[Tuple[int, int]] = []
 
     labels = list(_LABEL_RE.finditer(text))
@@ -252,6 +264,11 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
         else:
             found.append((rank, None, value))
         zones.append((m.start(), _line_end(text, m.end() + price.end())))
+
+    # Żabka: duża cena jest już po rabacie za butelki, a "Cena bez ekorabatu: 4,49 zł; 8,98 zł/l" to cena bez ich zwrotu
+    for m in re.finditer(rf"bez ekorabat\w*\W*({_NUM})", text):
+        zones.append((m.start(), _line_end(text, m.end())))
+        facts.without_return = _num(m.group(1))
 
     def current(pos: int) -> bool:
         return not any(a <= pos < b for a, b in zones)
@@ -296,6 +313,11 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
         if m and size_hint[0] in ("kg", "l"):
             ends = [_size(m.group(i), m.group(3)) for i in (1, 2)]
             if any(e == size_hint for e in ends):
+                facts.sizes = ends
+        packs = _PACK_RANGE_RE.search(rest)       # "8 t. x 15 g - 10 t. x 16,5 g"
+        if packs:
+            ends = [_size(packs.group(i + 1), packs.group(i + 2), int(packs.group(i))) for i in (1, 4)]
+            if size_hint in ends:
                 facts.sizes = ends
         if "odsacz" in text:                     # "słoik 190 g (1 kg = 199,92), masa po odsączeniu 125 g"
             facts.sizes += [s for s in (_size(m.group(2), m.group(3)) for m in _SIZE_ONE_RE.finditer(rest))

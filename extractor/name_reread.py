@@ -8,6 +8,7 @@ from typing import List, Optional, Sequence
 
 from .normalizer import strip_accents
 from .ocr import OcrLine
+from .spelling import is_word, system_dictionary
 
 # "ł" czytane bez kreski
 _CROSSED = set("tlkf1i")
@@ -47,11 +48,18 @@ def _drops_a(short: str, long: str) -> bool:
     return len(long) == len(short) + 1 and any(long[i] == "a" and "a" not in (long[i - 1:i], long[i + 1:i + 2]) and long[:i] + long[i + 1:] == short for i in range(len(long)))
 
 
+def _only_big_is_word(page: str, big: Sequence[str]) -> bool:
+    known = system_dictionary()
+    return bool(known) and len(big[0]) > 3 and big[0].isalpha() and not is_word(page.lower(), known) and any(known(r.lower(), "pl") for r in big)
+
+
 def pick_word(page: str, big: Sequence[str]) -> str:
     """Słowo ze strony i te same słowa z powiększeń → najpewniejsza pisownia."""
     reads = [r for r in (page, *big) if r]
     if len(set(reads)) == 1 or re.search(r"\d", page):
         return page                                          # liczbami zajmuje się odczyt gramatury i ceny
+    if len(big) > 1 and len({_skeleton(r) for r in big}) == 1 and _skeleton(big[0]) != _skeleton(page) and _only_big_is_word(page, big):
+        reads = list(big)                                    # "WIECI JALEC" i dwa razy "ŚWIECA WALEC"
     lengths = Counter(map(len, reads))
     longer = next((r for r in reads for q in reads if _drops_a(_skeleton(q), _skeleton(r))), None)
     length = len(longer) if longer else max(map(len, reads), key=lambda n: lengths[n])
