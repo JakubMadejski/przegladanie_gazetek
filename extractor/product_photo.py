@@ -5,6 +5,7 @@ stoją opisy, ceny i pinezki. Zostaje pytanie, który przedmiot należy do któr
 niż emoji, więc bez dowodu oferta zostaje bez zdjęcia. Dowody: pinezka, nazwa na opakowaniu (także przeczytana
 z powiększenia), świeży produkt rozpoznany przez Vision ("kiwi"), miejsce w kafelku, jednoznaczne sąsiedztwo.
 Gdy wiadomo, gdzie jest produkt, ale Vision go nie oddziela od tła, miniaturką jest prostokąt strony.
+Samo wycinanie miniaturki jest w photo_cut.py.
 Bez Vision (serwer na Linuksie) nic tu nie powstaje; miniaturki policzone na Macu działają wszędzie.
 """
 import io
@@ -18,11 +19,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from .normalizer import strip_accents
 from .ocr import OcrLine, OcrPage
+from .photo_cut import SIZE, Cutter, fine_mask, masks_of, stickers
 from .taxonomy import classify, noun_kind
 
 Rect = Tuple[float, float, float, float]      # x1, y1, x2, y2 na siatce strony
 GRID = 400                                    # szerokość strony na siatce masek
-VERSION = 2                                   # zmień, gdy zmieniasz wyniki: miniaturki policzą się od nowa
+VERSION = 5                                   # zmień, gdy zmieniasz wyniki: miniaturki policzą się od nowa
 MASK = 512                                    # maska z Vision ma zawsze 512 x 512
 
 
@@ -32,10 +34,14 @@ def available() -> bool:
     if sys.platform != "darwin":
         return False
     try:
-        import Quartz  # noqa: F401
+        import Quartz
         import Vision
     except ImportError:
         return False
+    # PyObjC szuka nazw dopiero przy pierwszym użyciu i gubi się, gdy robi to kilka wątków naraz
+    for name in ("CVPixelBufferLockBaseAddress", "CVPixelBufferUnlockBaseAddress", "CVPixelBufferGetBaseAddress",
+                 "CVPixelBufferGetWidth", "CVPixelBufferGetHeight", "CVPixelBufferGetBytesPerRow", "CVPixelBufferRelease"):
+        getattr(Quartz, name)
     return hasattr(Vision, "VNGenerateForegroundInstanceMaskRequest")      # macOS 14+
 
 
@@ -116,6 +122,9 @@ class Blob:
 
     def covered(self, r: Rect) -> int:
         """Ile pól prostokąta zajmuje przedmiot."""
+        x1, y1, x2, y2 = self.box
+        if r[0] >= x2 or r[2] <= x1 or r[1] >= y2 or r[3] <= y1:
+            return 0
         return sum(max(0, min(b, r[2]) - max(a, r[0])) for y, a, b in self.runs if r[1] <= y < r[3])
 
 
@@ -321,6 +330,7 @@ class PagePhotos:
         self.blobs = self._segment((0, 0, self.w, self.h))
         self._look_closer()
         self._labels_of: Dict[int, Tuple[Blob, Dict[str, float]]] = {}
+        self._cutter: Optional[Cutter] = None
         self.missing: Dict[str, str] = {}           # {klucz oferty: dlaczego bez zdjęcia}
         self.photos = self._find()                   # {klucz oferty: Photo}; oferty bez pewnego zdjęcia są pominięte
 
@@ -701,6 +711,28 @@ class PagePhotos:
         out = Image.new("RGB", (size, size), "white")
         out.paste(crop, ((size - crop.width) // 2, (size - crop.height) // 2), alpha)
         return out
+
+    def portrait(self, key: str):
+        """Miniaturka oferty: cały produkt bez metek i sąsiadów (photo_cut.py), a gdy się nie uda, zwykły wycinek."""
+        b = self.photos[key].blob
+        if self._cutter is None:
+            tags = stickers(self.page.lines, lambda l: _is_price(l, self.page), _norm)
+            known, named = {r for r, _ in tags}, self._name_lines()
+            lines = {(l.x, l.y, l.x2, l.y2): l for l in [*self.page.lines, *self.pack]}
+            self._cutter = Cutter(self.image, self.w, tags, [l for r, l in lines.items() if r not in known], self.cut,
+                                  [r for r, l in lines.items() if r not in known and (id(l) in named or _LABEL_RE.search(_norm(l.text)))],
+                                  fine_mask if self.mask is instance_mask else masks_of(self.mask))
+        others = {id(c): c for c in [*self.blobs, *(p.blob for p in self.photos.values() if not p.blob.whole)]
+                  if c is not b and _gap(c.box, b.box) < 0.15 * GRID
+                  and sum(b.covered((a, y, e, y + 1)) for y, a, e in c.runs) < 0.3 * c.area}
+        o = next(o for o in self.offers if o.key == key)
+        words = [lambda text, w=w: any(_same_word(w, t) for t in _tokens(text)) for w in dict.fromkeys(o.words)]
+        spot = o.pin
+        if not spot:                                 # kadr ze strony ma pokazać nazwę produktu, a nie sąsiada
+            seen = [(l.cx * self.k, l.cy * self.k) for l in self.pack
+                    if any(match(l.text) for match in words) and _center_in(l, b.box, self.k)]
+            spot = (sum(x for x, _ in seen) / len(seen), sum(y for _, y in seen) / len(seen)) if seen else None
+        return self._cutter.cut(b, list(others.values()), words, spot) or self.cutout(b, SIZE)
 
     # --- przydział ---
 

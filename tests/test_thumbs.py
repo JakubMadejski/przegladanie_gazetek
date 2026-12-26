@@ -260,9 +260,16 @@ class AddThumbsTest(unittest.TestCase):
         self.assertRegex(d.thumb_box, r"^0\.1\d+,0\.1\d+,0\.2\d+,0\.1\d+$")
         path = thumbs.thumb_path(d)
         self.assertEqual(path.parent, self.folder / "thumbs")
-        self.assertLess(path.stat().st_size, 20_000)
+        self.assertLess(path.stat().st_size, 40_000)
         with Image.open(path) as im:
-            self.assertEqual((im.format, im.size), ("JPEG", (160, 160)))
+            self.assertEqual((im.format, im.size), ("JPEG", (320, 320)))
+
+    def test_error_while_trimming_gives_the_plain_cutout(self):
+        d = self.deal()
+        with mock.patch("extractor.photo_cut.Cutter.cut", side_effect=RuntimeError("Vision")), \
+                self.assertLogs("scrapers.thumbs", "WARNING"):
+            self.assertEqual(thumbs.add_thumbs([d]), 1)
+        self.assertTrue(thumbs.thumb_path(d).exists())
 
     def test_next_sync_uses_the_saved_result_and_the_remembered_pin(self):
         first = self.deal()
@@ -331,7 +338,7 @@ class AddThumbsTest(unittest.TestCase):
                 self.assertEqual(client.get(f"/api/deals/{bad}/thumb").status_code, 404)
             thumbs.thumb_path(ok).unlink()                   # zostaje prostokąt ze strony gazetki
             r = client.get("/api/deals/dino_1_7/thumb")
-            self.assertEqual(Image.open(io.BytesIO(r.content)).size, (160, 160))
+            self.assertEqual(Image.open(io.BytesIO(r.content)).size, (320, 320))
 
 
 if __name__ == "__main__":
