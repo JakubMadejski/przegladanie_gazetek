@@ -20,7 +20,7 @@ from agent.deal_hunter import (DealHunterAgent, are_comparable, available_on, de
                                open_stores, price_per_unit)
 from agent.price_history import price_note
 from db.database import history_key
-from extractor.normalizer import strip_accents
+from extractor.normalizer import same_word, strip_accents
 from extractor.taxonomy import classify, kind_label
 from models import BasketItemRequest, ProductDeal, StoreName, condition_kind
 
@@ -29,12 +29,16 @@ MIN_DISCOUNT_WANTED = 10.0   # …chyba że to produkt z listy klienta
 MAX_DISCOUNT = 70.0          # większa to prawie zawsze źle odczytana cena
 STRONG_DISCOUNT = 50.0       # od tylu procent wymagamy drugiego potwierdzenia
 MAX_REGULAR_RATIO = 2.2      # cena regularna ponad tyle razy wyższa niż ten sam produkt gdzie indziej — błąd odczytu
+MAX_STRUCK_FRESH = 62.0      # mięso i warzywa bywają o ponad połowę tańsze (podudzia 5,99 zamiast 12,49)
+UNLABELLED = {StoreName.DINO, StoreName.STOKROTKA}      # przekreślona cena bez podpisu
 RECENT_DAYS = 30             # „niedawno było taniej” — jak w przepisach o najniższej cenie z 30 dni
 
 NEVER = {"alkohol"}
 # Nie każdy ma psa albo niemowlę, a szklanki i zabawki to nie zakupy na tydzień: tylko gdy są na liście klienta
 ONLY_WANTED = {"dom", "dziecko", "zwierzeta"}
 BASICS = {"mieso", "nabial", "jaja", "pieczywo", "owoce_warzywa", "sypkie", "tluszcze", "kawa_herbata", "ryby", "wedliny"}
+# Tu marka nic nie zmienia: banany to banany
+FRESH = {"mieso", "owoce_warzywa", "jaja", "ryby"}
 # Najpierw jedzenie: płyn do paneli z dużą obniżką to nie jest okazja, od której zaczyna się zakupy
 HOUSEHOLD = {"chemia", "kosmetyki"}
 # Co kupuje prawie każdy i prawie co tydzień
@@ -176,6 +180,23 @@ def printed_proof(deal: ProductDeal) -> Optional[Proof]:
     return Proof(baseline, discount, reasons)
 
 
+def struck_proof(deal: ProductDeal, kind: str, page: List[ProductDeal]) -> Optional[Proof]:
+    """Obniżka względem ceny przekreślonej, przy której gazetka nie drukuje podpisu (Dino, świeże towary w Stokrotce).
+
+    Ostrożniej niż przy podpisanej: bez liczby, która jest też ceną sąsiada z tej samej strony, i bez podejrzanie dużych obniżek.
+    """
+    regular, price = deal.regular_price, deal.promo_price
+    if not regular or deal.store not in UNLABELLED or _LABEL_RE.search(_norm(deal.raw_text)):
+        return None
+    if deal.store == StoreName.STOKROTKA and any(o.id != deal.id and abs(regular - o.promo_price) < 0.005 for o in page):
+        return None
+    baseline = min(regular, deal.low_30 or regular)
+    discount = _discount(price, baseline)
+    if discount > (MAX_STRUCK_FRESH if kind in FRESH else STRONG_DISCOUNT):
+        return None
+    return Proof(baseline, discount, [f"−{int(discount)}%"] + (["taniej niż przez ostatnie 30 dni"] if deal.low_30 else []))
+
+
 def _same_terms(deal: ProductDeal, entry: dict) -> bool:
     """Czy wpis historii to ta sama cena „od ilu sztuk”, z aplikacją lub bez, i to samo opakowanie."""
     then = deal.model_copy(update={"conditions": entry["conditions"]})
@@ -204,12 +225,22 @@ def history_proof(deal: ProductDeal, entries: List[dict], day: date) -> Tuple[bo
     return True, Proof(low, discount, [f"−{int(discount)}% od poprzedniej gazetki"])
 
 
+def _brandless(name: str) -> bool:
+    """Nazwa bez marki ("Napój gazowany 2 l", "Czekolada 220 g"): dalej nie ma żadnego słowa z wielkiej litery.
+
+    W kolejnej gazetce pod taką nazwą bywa zupełnie inny produkt, więc jej poprzednia cena niczego nie dowodzi.
+    """
+    return not any(w[0].isupper() for w in re.findall(r"[^\W\d_]{2,}", name)[1:])
+
+
 def name_words(name: str) -> Set[str]:
     """Słowa, po których poznajemy ten sam produkt (bez gramatur, procentów i „różne rodzaje”)."""
     return {w for w in re.findall(r"[^\W\d_]{3,}", _norm(name)) if w not in _STOP}
 
 
 def _similarity(a: Set[str], b: Set[str]) -> float:
+    if len(a) == len(b) == 1 and same_word(*a, *b):
+        return 1.0                       # "Cytryny 1 kg" i "Cytryna"
     return len(a & b) / len(a | b) if len(a & b) >= 2 else 0.0
 
 
@@ -267,6 +298,10 @@ def best_deals(agent: DealHunterAgent, day: Optional[date] = None, limit: int = 
     for d in everything:
         by_kind.setdefault(classify(d.name) or "", []).append((d, name_words(full_name(d))))
 
+    by_page: Dict[tuple, List[ProductDeal]] = {}
+    for d in everything:
+        by_page.setdefault((d.leaflet_id, d.page_number), []).append(d)
+
     found = []
     for d in today:
         kind, is_wanted = classify(d.name), d.id in wanted
@@ -276,8 +311,8 @@ def best_deals(agent: DealHunterAgent, day: Optional[date] = None, limit: int = 
             continue
         entries = history.get((d.store.value, history_key(d.name)), [])
         plausible, from_history = history_proof(d, entries, day)
-        printed = printed_proof(d)
-        proof = printed or (from_history if not d.regular_price else None)
+        printed = printed_proof(d) or struck_proof(d, kind, by_page[d.leaflet_id, d.page_number])
+        proof = printed or (from_history if not d.regular_price and (kind in FRESH or not _brandless(full_name(d))) else None)
         if not plausible or not proof or proof.discount < (MIN_DISCOUNT_WANTED if is_wanted else MIN_DISCOUNT):
             continue
         if not _holds_against_others(d, proof, by_kind[kind], mine, day):

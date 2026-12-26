@@ -713,6 +713,8 @@ class DealHunterAgent:
                 return _whole(item.quantity / count)                      # '6 piw' z sześciopaku
             if DealHunterAgent._uncounted_rolls(deal):
                 return 1
+        if item.unit is None and item.quantity <= 3 and classify(item.query) == "wedliny":
+            return _whole(item.quantity)                                  # "parówki x2" to dwie paczki, nie dwie parówki
         weight = piece_weight(item.query) if item.unit is None and item.quantity > 1 else None
         if weight and unit == "kg" and (size or 0) >= 2 * weight:
             return _whole(item.quantity * weight / size)                  # "2 cytryny" to siatka 500 g, a nie dwie siatki
@@ -1339,7 +1341,7 @@ class DealHunterAgent:
 
     def _regular_cost(self, item: BasketItemRequest, row: Dict[StoreName, StoreBasketMatch]) -> Optional[int]:
         """Najniższa znana cena regularna pozycji w groszach (None, gdy żadna gazetka jej nie podaje)."""
-        costs = [self._usual_cost(item, m.matched_deal) for m in row.values() if m.found]
+        costs = [self._usual_cost(item, m.matched_deal, printed=True) for m in row.values() if m.found]
         return min((_grosze(c) for c in costs if c is not None), default=None)
 
     def _outside_cost(self, item: BasketItemRequest, row: Dict[StoreName, StoreBasketMatch]) -> Tuple[int, bool]:
@@ -1547,11 +1549,15 @@ class DealHunterAgent:
                 break
         return out
 
-    def _usual_cost(self, item: BasketItemRequest, deal: ProductDeal) -> Optional[float]:
-        """Ile ta sama ilość kosztuje bez promocji (None, gdy gazetka nie podaje zwykłej ceny)."""
+    def _usual_cost(self, item: BasketItemRequest, deal: ProductDeal, printed: bool = False) -> Optional[float]:
+        """Ile ta sama ilość kosztuje bez promocji (None, gdy gazetka nie podaje zwykłej ceny).
+
+        printed: tyle klient zapłaci bez promocji, czyli cena regularna. Oszczędność liczymy ostrożniej,
+        od niższej z dwóch: regularnej i najniższej z 30 dni.
+        """
         if is_ordinary(deal):
             return self.price_for_quantity(item, deal)
-        usual = normal_price(deal)
+        usual = printed and deal.regular_price or normal_price(deal)
         if not usual or not deal.promo_price:
             return None
         amount, _, promo, _ = self._bill(item, deal)

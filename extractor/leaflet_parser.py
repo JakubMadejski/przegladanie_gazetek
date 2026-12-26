@@ -630,11 +630,17 @@ def detect_offer_conditions(text: str, store: str) -> List[str]:
     # "Przy zakupie 6,99 zł" to cena z sąsiedniej linii, nie 6 sztuk (Żabka)
     m = next((m for m in re.finditer(r"(?:przy za[kr]upie|kazda z|kazde z|cena za 1 \w+\.? przy zakupie)\s*(\d{1,2})(?![,.]?\d)", n)
               if 2 <= int(m.group(1)) <= 12), None)
+    # "przy zakupie dwóch 4-paków: 5,58 zł/l" (Stokrotka): cena puszki dopiero od ośmiu
+    packs = re.search(r"przy za[kr]upie (dwoch|trzech|[23]) (\d{1,2}) ?-? ?pak", n)
+    # Sama cena "Przy zakupie 1 szt.: 13,99 zł" w opisie: ta duża obowiązuje dopiero od dwóch
+    single = re.search(r"przy za[kr]upie (?:1|jedne[jg]o?) ?(?:szt|opak)\w*\.? ?: ?\d", n)
     back = re.search(r"\bi ?zwroc\w* ?(\d{1,2}) ?szt", n)           # Żabka: "RABAT przy zakupie i ZWROCIE 2 szt." butelek
     if back and 1 <= int(back.group(1)) <= 12:
         out.append(f"przy zakupie {back.group(1)} szt. i zwrocie butelek")
-    elif m and not any("gratis" in c for c in out):
-        out.append(f"przy zakupie {m.group(1)} szt.")
+    elif packs:
+        out.append(f"przy zakupie {(3 if packs.group(1) in ('trzech', '3') else 2) * int(packs.group(2))} szt.")
+    elif (m or single and not any(c.startswith("drugi") for c in out)) and not any("gratis" in c for c in out):
+        out.append(f"przy zakupie {m.group(1) if m else 2} szt.")
     points = points_in_price(text)
     if points:
         out.append(points)               # punkty z programu lojalnościowego: "za 280 frikasów"
@@ -913,8 +919,9 @@ def _regular_above(t: PriceToken, page: OcrPage) -> Optional[float]:
         return None
     top = min(labels, key=lambda o: o.y)
     prices = [(o, v) for o in page.lines for v in [_bare_price(o.text)]
-              if v and o is not l and _overlap_x(o, l) and 0 < top.cy - o.cy < 2.2 * max(o.h, top.h)]
-    if not prices:
+              if v and o is not l and _overlap_x(o, l) and 0 < top.cy - o.cy < 2.2 * max(o.h, top.h)
+              and o.h < 0.9 * l.h]       # równie duża cena należy do kafelka wyżej
+    if not prices or "supercena" in _norm(t.tag_text):
         return None
     value = max(prices, key=lambda x: x[0].cy)[1]
     return value if t.value < value <= 4 * t.value else None
@@ -997,9 +1004,35 @@ _DEGREE_SIZE_RE = re.compile(r"(\d)\s?[°º]\s?(?=(?:k?g|m?l)\b)")              
 _NEXT_COLUMN_RE = re.compile(r"\s(?=(?:Przy zakupie \d|Najni[żz]sza cena z)\b)")
 
 
+def _two_names(l: OcrLine, lines: List[OcrLine]) -> Optional[Tuple[int, int]]:
+    """"KAWA EKSP. ZBOŻOWA NAPÓJ KAWOWY": nazwy dwóch kafelków w jednej linii. (miejsce podziału w tekście, x drugiej kolumny)
+
+    Pod spodem obie kolumny muszą mieć po dwie linie zaczynające się równo, w tym własną gramaturę, a żadna nie może
+    przechodzić przez granicę.
+    """
+    if not l.text.isupper() or l.text.count(" ") < 1:
+        return None
+    under = [o for o in lines if o is not l and 0 < o.cy - l.cy < 6 * l.h and o.x < l.x2 and o.x2 > l.x]
+    left = [o for o in under if abs(o.x - l.x) < 0.5 * l.h]
+    for x in sorted({o.x for o in under if o.x > l.x + 0.25 * l.w and o.x < l.x2 - 0.15 * l.w}):
+        right = [o for o in under if abs(o.x - x) < 0.3 * l.h]
+        if not all(len(c) > 1 and any(o.text[:1].isdigit() and parse_size(o.text) for o in c) for c in (left, right)) or any(o.x < x - 0.3 * l.h and o.x2 > x + 0.3 * l.h for o in under):
+            continue
+        cuts = [i for i, c in enumerate(l.text) if c == " "]
+        cut = min(cuts, key=lambda i: abs(l.x + l.w * (i + 1) / len(l.text) - x))
+        if abs(l.x + l.w * (cut + 1) / len(l.text) - x) < 1.5 * l.h:
+            return cut, x
+    return None
+
+
 def _split_columns(lines: List[OcrLine], width: int) -> List[OcrLine]:
     out = []
     for l in lines:
+        names = _two_names(l, lines) if l.w > 0.25 * width else None
+        if names:
+            cut, x = names
+            out += [OcrLine(l.x, l.y, x - l.h // 3 - l.x, l.h, l.text[:cut], l.conf), OcrLine(x, l.y, l.x2 - x, l.h, l.text[cut + 1:], l.conf)]
+            continue
         m = next((m for m in _NEXT_COLUMN_RE.finditer(l.text) if l.w > 0.25 * width), None)
         x = l.x + l.w * m.end() / len(l.text) if m else 0
         # Druga część musi się zaczynać tam, gdzie zaczynają się linie następnej kolumny
@@ -1488,7 +1521,7 @@ _NOT_REDUCED_RE = re.compile(r"supercena|akcja|cena aldi|zawsze tanio|gratis|cen
 def _check_struck(p: Product, t: PriceToken, page: OcrPage) -> None:
     """Przekreśloną cenę, której nic nie potwierdza albo której brakuje, czytamy z powiększonego rogu metki."""
     f, l, pct = p.facts, t.line, _tag_percent(t)
-    known = (f.regular, f.single, f.lowest, p.regular_price, t.without_app)
+    known = (f.regular, f.lowest, p.regular_price, t.without_app, f.single and t.struck)
     if t.free or t.second or any(known) or t.struck and pct and percent_matches(t.value, t.struck, pct) or _NOT_REDUCED_RE.search(_norm(t.tag_text)):
         return
     if any(_NOT_REDUCED_RE.fullmatch(_norm(o.text).strip()) and _overlap_x(o, l) and 0 < l.cy - o.cy < 1.5 * l.h for o in page.lines):
@@ -1497,7 +1530,7 @@ def _check_struck(p: Product, t: PriceToken, page: OcrPage) -> None:
     reads = [[t.struck_raw]] if t.struck_raw else []
     for scale in (3, 2, 4):
         reads.append([v for o in _region_lines(page, zone, scale) for v in [_bare_price(o.text)]
-                      if v and 0.15 * l.h < o.h < 0.7 * l.h and t.value < v <= 3 * t.value])
+                      if v and 0.15 * l.h < o.h < 0.7 * l.h and t.value < v <= (f.single or 3 * t.value)])
     votes = Counter(v for r in reads for v in set(r) if not pct or percent_matches(t.value, v, pct))
     best = max(votes, key=lambda v: (votes[v], _typical_cents(v)), default=None)
     if best and (votes[best] > 1 and _typical_cents(best) or pct and _typical_cents(best)):
@@ -1562,6 +1595,8 @@ def _low_30(p: Product, t: PriceToken, regular: Optional[float], page: OcrPage, 
     notes = page.lines if store == "Aldi" else p.block.lines
     if not low and t.struck and any(_LOWEST_FOOTNOTE_RE.match(_norm(l.text)) for l in notes):
         low = t.struck                   # Lidl, Aldi: "* najniższa cena z 30 dni przed obniżką" i przekreślone 6,99*
+    if not low and store == "Stokrotka" and f.single and t.struck and price < t.struck < f.single:
+        low = t.struck                   # cenę jednej sztuki podaje opis, więc przekreślona to najniższa z 30 dni
     if low and (f.by_weight or p.size == ("kg", 1.0)):
         # Opis podaje ją za kg, a duża cena jest za 100 g
         low = min((low, round(low / 10, 2)), key=lambda v: abs(math.log(v / price)))
@@ -1613,6 +1648,21 @@ def _base_offer(p: Product, page: OcrPage, page_number: int) -> Dict:
     return base
 
 
+_TIER_RE = re.compile(r"przy zakupie (\d{1,2}) (?:szt|opak)\w*\.?: ?(\d{1,3}[,.]\d{2}) ?z[l1t]? ?/ ?(szt|kg|l)\b")
+
+
+def _tier(p: Product, t: PriceToken) -> Optional[int]:
+    """"przy zakupie 3 opak.: 1,00 zł/szt., przy zakupie 2 opak.: 1,10 zł/szt.": od ilu obowiązuje duża cena (10,99 za 10 szt.)."""
+    text = _norm(p.block.text)
+    tiers = [(int(n), _num(v), unit) for n, v, unit in _TIER_RE.findall(text) if 2 <= int(n) <= 12]
+    if len(tiers) < 2:
+        return None
+    count = re.search(r"(?<![\d,.])(\d{1,3}) szt\b(?!\.? ?:)", text)
+    size = {"szt": float(count.group(1)) if count else None, **({p.size[0]: p.size[1]} if p.size and p.size[0] != "szt" else {})}
+    fits = [n for n, v, unit in tiers if size.get(unit) and abs(v * size[unit] / t.value - 1) < 0.02]
+    return fits[0] if len(fits) == 1 else None
+
+
 def _offers_for(p: Product, base: Dict, page: OcrPage, store: str) -> List[Dict]:
     main = p.prices[0]
     app_cond = STORE_APP.get(store, "z aplikacją lub kartą")
@@ -1620,6 +1670,9 @@ def _offers_for(p: Product, base: Dict, page: OcrPage, store: str) -> List[Dict]
     def conditions(t: PriceToken) -> List[str]:
         own = [l for l in p.block.lines if l.y >= p.name_top - 2 or _norm(l.text).startswith(("limit", "i zwroc"))] or p.block.lines
         conds = detect_offer_conditions(" ".join(l.text for l in own) + " | " + t.tag_text, store)
+        tier = _tier(p, t)
+        if tier:
+            conds = [f"przy zakupie {tier} szt." if c.startswith("przy zakupie") else c for c in conds]
         if p.extra_conditions:
             conds = p.extra_conditions + [c for c in conds if not c.startswith(("przy zakupie", "drugi produkt"))]
         return conds

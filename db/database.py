@@ -699,7 +699,7 @@ class Database:
         return deals
 
     def search_deals_with_info(self, query: str, store: Optional[StoreName] = None, limit: int = 20,
-                               stores: Optional[List[StoreName]] = None) -> Tuple[List[ProductDeal], Optional[str]]:
+                               stores: Optional[List[StoreName]] = None, correct: bool = True) -> Tuple[List[ProductDeal], Optional[str]]:
         """Wyszukuje promocje z automatyczną korektą literówek (np. enrgetyki -> energetyki).
 
         store — jeden sklep; stores — tylko te sklepy (filtr w SQL, przed limitem wyników).
@@ -798,7 +798,8 @@ class Database:
 
             # 3. Jeśli wciąż brak wyników -> automatyczna korekta literówek w słowach zapytania
             #    (nie dla krótkich słów: 'mak' to nie literówka w 'maki')
-            if all(len(w) <= 3 for w in words):
+            #    Raz: dwa słowa bywają poprawiane na siebie nawzajem bez końca ("pomidorki" ↔ "pomidorowe")
+            if not correct or all(len(w) <= 3 for w in words):
                 return [], None
             vocab = self._get_vocabulary() | set(SYNONYM_GROUPS)
             corrected_query, has_corrections = correct_query_typos(norm_query, vocab)
@@ -806,7 +807,7 @@ class Database:
             if has_corrections and corrected_query != norm_query:
                 # Poprawione zapytanie przechodzi przez te same, ścisłe etapy co oryginał
                 # (a nie luźne OR, które dla 'męso mielone' dawało kawę mieloną)
-                deals, _ = self.search_deals_with_info(corrected_query, store=store, limit=limit, stores=stores)
+                deals, _ = self.search_deals_with_info(corrected_query, store=store, limit=limit, stores=stores, correct=False)
                 if deals:
                     return deals, corrected_query
 

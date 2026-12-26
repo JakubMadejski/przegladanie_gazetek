@@ -68,6 +68,21 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
       ikona na ekranie głównym, powiększanie gazetki — 26.12.2026.
 - [x] Niezawodność: kopie zapasowe bazy, limit prób hasła, odporność pobierania, porządek w kodzie i opisie — 26.12.2026.
 
+## 9. Trzecia recenzja (26.12.2026): wygląd 8/10, klient 8/10, łowca promocji 7/10
+
+- [x] Stokrotka: „przy zakupie 1 szt.: 13,99” i „dwóch 4-paków” dają warunek, a przy dwóch progach (2 i 3 opak.) liczy się właściwy.
+- [x] Stokrotka: najniższa cena z 30 dni przy ofertach na kilka sztuk (rabat nie jest zawyżony), daty banerów na pół strony
+      i naklejek „tylko w dniach”, dwie nazwy w jednej linii, cena sąsiada przy „SUPERCENA”.
+- [x] Okazje: Dino i świeże mięso ze Stokrotki; bez „−35%” przy nazwach bez marki; cytryny i cytryna to ten sam towar.
+- [x] Dino: stara cena bez plakietki „−N%” i bez najniższej z 30 dni, z której wychodzi ponad 20% obniżki, jest źle odczytana, więc jej nie ma.
+- [x] Dobór: „pietruszkę”, „jogurty dla dzieci”, „kurczaka całego”, „2x parówki”, „2 tabl.”, paluszki rybne to nie paluszki.
+- [x] Plan: „zwykła cena” to cena regularna, a nie najniższa z 30 dni; uwaga o sklepach bez nowej gazetki także bez wybranych sklepów.
+- [x] Wyszukiwarka nie zapętla się przy poprawianiu literówek.
+- [ ] Zdjęcia Netto (same kafelki) i kilka złych wycięć.
+- [ ] Stokrotka: Nescafé 3w1 bez ceny (gazetka podaje złą gramaturę), mozzarella Galbani, erytrytol; Złote Lwy 5,85 zamiast 4,95.
+- [ ] „Schab bez kości” nie znajduje schabu O!mięso (nazwa nie mówi, że jest bez kości).
+- [ ] Ceny „od” dzielone przez największe opakowanie (Żabka, Jacobs: 63,96 zł/kg zamiast 99,96).
+
 ## Pomysły na później
 
 - [x] Zdjęcia dla większej części ofert (84% zamiast 55%, także Aldi) — 25.12.2026.

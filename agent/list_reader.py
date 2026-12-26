@@ -21,7 +21,7 @@ NUMBER_WORDS = {
 # Naczynia i opakowania: 'karton mleka', 'główka sałaty', '3 puszki tuńczyka'
 CONTAINER = (r"karton(?:y|ów|ow|ik|iki)?|kostk(?:a|i|ę|e)|kostek|g[łl][óo]wk(?:a|i|ę|e)|g[łl][óo]wek|p[ęe]czk(?:i|a)|p[ęe]czek|tack(?:a|i|ę|e)|"
              r"tacek|s[łl]oik(?:i|a|ów|ow)?|s[łl]oicz(?:ek|ki)|butelk(?:a|i|ę|e)|butelek|butl(?:a|i|ę|e)|puszk(?:a|i|ę|e)|puszek|bochen(?:ek|ki|ka)|"
-             r"siatk(?:a|i|ę|e)|siatek|tabliczk(?:a|i|ę|e)|tabliczek|torebk(?:a|i|ę|e)|torebek|wor(?:ek|ki|ka)|worecz(?:ek|ki)|"
+             r"siatk(?:a|i|ę|e)|siatek|tabliczk(?:a|i|ę|e)|tabliczek|tabl\.?|torebk(?:a|i|ę|e)|torebek|wor(?:ek|ki|ka)|worecz(?:ek|ki)|"
              r"kub(?:ek|ki|ka)|kubecz(?:ek|ki)|pude[łl]k(?:o|a)|pude[łl]ek|wi[ąa]zk(?:a|i|ę|e)|doniczk(?:a|i|ę|e)|bukiet|blok|tubk(?:a|i|ę|e)|"
              r"saszetk(?:a|i|ę|e)|saszetek|ki[śs][ćc](?:i|mi)?|p[ęe]t(?:o|a|ko|ka)|ga[łl][ąa]zk(?:a|i|ę|e)|wianusz(?:ek|ki)|la[sk]k(?:a|i|ę|e)")
 # Miary z przepisu: ile by ich nie było, kupuje się jedno opakowanie

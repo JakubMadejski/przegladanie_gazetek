@@ -935,7 +935,7 @@
       [/kurcz|filet|udk|skrzyd/, '🍗'], [/schab|kark|mi[eę]s|wo[łl]ow|wieprz/, '🥩'], [/par[oó]w|kie[łl]bas|berlin|hot dog/, '🌭'],
       [/makaron|spaghet|penne/, '🍝'], [/banan/, '🍌'], [/mandaryn|pomara[nń]cz|klement/, '🍊'], [/cytry|limonk/, '🍋'], [/winogron/, '🍇'], [/gruszk/, '🍐'], [/jab[łl]/, '🍎'], [/pomidor/, '🍅'], [/ziemniak|chips|lay/, '🥔'], [/og[oó]r/, '🥒'],
       [/czekolad|milka|wedel/, '🍫'], [/ciast|herbatnik/, '🍪'], [/olej|oliw/, '🫒'], [/chleb|bu[łl]k/, '🍞'], [/(?<!\p{L})(cukier|cukr)/u, '🍬'], [/(?<!\p{L})(sól|soli)(?!\p{L})/u, '🧂'], [/(?<!\p{L})ryż/u, '🍚'], [/mąk|kasz|płatki/, '🌾'], [/miód|miod/, '🍯'], [/pizz/, '🍕'], [/lod[yó]/, '🍨'], [/frytk/, '🍟'],
-      [/papier/, '🧻'], [/prosz|kapsu|ariel|persil|p[łl]yn/, '🧺']
+      [/papier/, '🧻'], [/prosz(?!ek do piecz)|kapsu|ariel|persil|p[łl]yn/, '🧺']
     ].map(([re, icon]) => [new RegExp(`(?<!\\p{L})(?:${re.source})`, 'u'), icon]);   // od początku słowa: „Ludwina” to nie wino
     const CAT_ICONS = {
       'Mięso': '🥩', 'Wędliny': '🥓', 'Ryby': '🐟', 'Ryby wędzone i konserwy': '🐟', 'Nabiał': '🧀', 'Jaja': '🥚',
@@ -1578,7 +1578,10 @@
     function lowestOffers(deals) {
       const sorted = [...deals].sort((a, b) => a.promo_price - b.promo_price), sure = sorted.filter(d => !d.unconfirmed);
       const best = (sure.length ? sure : sorted)[0];
-      return { best, plain: best && condText(best) ? (sure.length ? sure : sorted).find(d => !condText(d)) : null };
+      // „8,99 przy 2 szt., 1 szt. za 9,99”: bez warunku też można kupić, za zwykłą cenę
+      const single = (sure.length ? sure : sorted).map(d => !condText(d) ? d : d.regular_price ? { ...d, promo_price: d.regular_price, conditions: '' } : null)
+        .filter(Boolean).sort((a, b) => a.promo_price - b.promo_price)[0];
+      return { best, plain: best && condText(best) ? single : null };
     }
     const lowestText = (d) => `${money(d.promo_price)} ${inStore(d.store)}${condText(d) ? ` (${condText(d)})` : ''}`;
     // „30 ofert w 5 sklepach”, „2 oferty w Stokrotce”
@@ -2040,7 +2043,8 @@
       const appToggle = `<label class="toggle"><input type="checkbox" id="basketNoApp" ${state.basketNoApp ? 'checked' : ''}> Bez aplikacji i kart</label>`;
       const title = `<div class="results-head plan-title"><h2>Plan zakupów ${esc(whenText())}</h2></div>`;
       const note = data.day_note ? notice(esc(data.day_note), 'warn') : '';
-      const status = !trips.length || state.settings.my_stores.length ? storesNote(data.store_status || state.storeStatus) : '';
+      // Wybrane sklepy bez gazetki: na górze; przy wszystkich sklepach wystarczy cicha linijka pod planem
+      const all = !state.settings.my_stores.length, status = storesNote(data.store_status || state.storeStatus, all ? 'low' : '');
 
       const missing = plan.map((p, i) => p.choice ? -1 : i).filter(i => i >= 0);
       const reg = data.regular_stores || [];
@@ -2095,7 +2099,7 @@
         <div class="plan-grid">
           <div class="plan-side">${receipt}
             <div class="plan-act"><button class="btn" type="button" data-phone="1">Lista do sklepu</button><button class="link wide" type="button" data-print="1">Wydrukuj</button></div></div>
-          <div class="plan-list">${status}${cards}${missingCard}</div>
+          <div class="plan-list">${all ? '' : status}${cards}${missingCard}${all ? status : ''}</div>
         </div>
         <div class="plan-tools">${apps || state.basketNoApp ? appToggle : ''}${whyHtml(data)}${matrixHtml(data)}</div>`);
     }
@@ -2182,7 +2186,7 @@
           <p>Zeskanuj kod aparatem w domowej sieci Wi-Fi. Lista jest wspólna: domownicy widzą, co już jest w koszyku.</p>
           <div class="qr">${data.qr_svg}</div>
           <div class="purl"><input class="input" readonly value="${esc(data.url)}" aria-label="Link do listy"><button class="btn btn-ghost" type="button" data-copy="${esc(data.url)}">Kopiuj link</button></div>` : `
-          <p>Teraz listę widać tylko na tym urządzeniu. Aby otworzyć ją na telefonie, trzeba włączyć GazetkoAgent dla całej domowej sieci. Zrobi to osoba, która go uruchamia (opis jest w pliku README).</p>`}`;
+          <p>Teraz listę widać tylko na tym urządzeniu. Aby otworzyć ją na telefonie, trzeba włączyć GazetkoAgent dla całej domowej sieci. Pomoże osoba, która go zainstalowała.</p>`}`;
         $('phoneDialog').showModal();
         $('phoneOpen').focus();
       } catch (err) {

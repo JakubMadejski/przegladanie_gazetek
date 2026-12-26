@@ -268,6 +268,10 @@ class PageDates:
 
     def assign_stickers(self, tiles: Dict[int, List[Tuple[int, int, int, int]]]) -> Dict[int, DateBanner]:
         """Naklejka → kafelek (klucz z `tiles`). Naklejka stoi zwykle nad ceną albo na zdjęciu, rzadko pod ceną."""
+        only = [b for b in self.banners if b.kind == "sticker" and any(
+            "tylko w dniach" in _norm(l.text) for l in self.page.lines if l.x < b.x2 and l.x2 > b.x and -0.5 * l.h < b.y2 - l.y2 < 3 * l.h)]
+        if only and len(only) < 0.8 * len(tiles) and self.page_range in [(b.start, b.end) for b in only]:
+            self.page_range = None       # "TYLKO W DNIACH 29-31.12" na kilku kafelkach: pozostałe mają termin gazetki
         out: Dict[int, Tuple[float, DateBanner]] = {}
         limit = 0.13 * self.page.height
         for b in (b for b in self.banners if b.kind == "sticker"):
@@ -287,11 +291,20 @@ class PageDates:
             dy = 0.08 * self.page.height + 2.5 * (b.y - y2)
         return (dx * dx + dy * dy) ** 0.5
 
-    def section_for(self, x: float, y: float) -> Optional[DateBanner]:
+    def _beside(self, b: DateBanner, x: float, x2: float) -> bool:
+        """Czy obok banera, w kolumnie (x, x2), stoi już opis innego kafelka: baner nie idzie wtedy przez całą stronę."""
+        h = b.y2 - b.y                   # większy napis obok to hasło działu ("SUPER OKAZJE"), a nie nazwa produktu
+        return (x2 < b.x or x > b.x2) and any(
+            l.x < x2 and l.x2 > x and l.y < b.y2 + 0.5 * h and l.y2 > b.y - 0.2 * h and (l.x2 < b.x or l.x > b.x2)
+            and l.h < 0.8 * h and re.search(r"[^\W\d_]{4,}", l.text) for l in self.page.lines)
+
+    def section_for(self, x: float, y: float, left: Optional[float] = None, right: Optional[float] = None) -> Optional[DateBanner]:
         """Ostatni baner nad tym miejscem; gdy w jednym rzędzie jest kilka (kolumny) — ten nad naszą kolumną."""
         above = [b for b in self.sections if b.y <= y]
         if not above:
             return None
+        if left is not None:
+            above = [b for i, b in enumerate(above) if not i or not self._beside(b, left, right)]
         last = above[-1]
         row = [b for b in above if last.y - b.y < 0.04 * self.page.height]
         # Baner kończący się nad inną kolumną nie dotyczy tej, jeśli wyżej jest baner obejmujący nasze miejsce
@@ -300,7 +313,7 @@ class PageDates:
     def at(self, box: Tuple[int, int, int, int], sticker: Optional[DateBanner] = None) -> DateRange:
         """(od, do) dla prostokąta oferty; None oznacza "jak w całej gazetce"."""
         x, y, x2, y2 = box
-        section = self.section_for((x + x2) / 2, (y + y2) / 2)
+        section = self.section_for((x + x2) / 2, (y + y2) / 2, x, x2)
         base: DateRange = self.page_range or (None, None)
         for b in (section, sticker):
             if b is None:
