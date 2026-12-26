@@ -37,6 +37,9 @@ _BUY_BEFORE_RE = re.compile(rf"przy zakupie\s*(\d{{1,2}})\s*(?:szt|opak)\w*\.?:?
 _BUY_AFTER_RE = re.compile(r"^[ \t]*z?[l1t]?[ \t]*przy zakupie\s*(\d{1,2})\s*(?:szt|opak)")
 _SINGLE_RE = re.compile(rf"przy zakupie\s*1\s*(?:szt|opak)\w*\.?\s*[:-]?\s*({_NUM})(?!\s*z?[l1t]?\s*/\s*(?:100|kg|l))")
 
+# Żabka: "cena: 8,99-9,99 zł" pod nazwą kilku wariantów; na metce stoi najniższa ("od 8,99")
+_FROM_RE = re.compile(rf"^\s*cena\s*:\s*({_NUM})\s*-\s*({_NUM})\s*z", re.M)
+
 # Cyfry, które OCR myli w cenach: ozdobne "1" i "7", "3" i "8", "5" i "6"
 CONFUSED = {"1": "7", "7": "1", "3": "8", "8": "3", "5": "6", "6": "5"}
 
@@ -75,12 +78,15 @@ class PriceFacts:
     lowest: Optional[float] = None             # "najniższa cena z 30 dni" — bywa niższa od promocyjnej
     lowest_unit: Optional[float] = None        # ta sama za kg/l, gdy nie wiemy, za ile towaru jest cena
     single: Optional[float] = None             # "Przy zakupie 1 szt.: 6,99 zł"
+    lowest_variant: Optional[float] = None     # "cena: 8,99-9,99 zł": na metce stoi 8,99
     percent: Optional[int] = None
     by_weight: bool = False                    # brak gramatury: cena w dużym druku może być za kg albo za 100 g
     loose_goods: bool = False                  # rodzaj towaru z lady (mięso, ryby, owoce) — szersza tolerancja
 
     def expected(self, weak: bool = False) -> List[float]:
         """Ceny opakowania wynikające z gramatury i ceny jednostkowej."""
+        if self.lowest_variant:
+            return [] if weak else [self.lowest_variant]
         multi = any(u.qty and u.qty > 1 for u in self.unit_prices)
         out = []
         for u in self.unit_prices:
@@ -94,9 +100,16 @@ class PriceFacts:
                 out += [size * v for size in sizes for v in u.values]
         return out
 
+    def targets(self) -> List[float]:
+        """Ceny, które mogą stać na metce: opakowania z gramatury, a towaru z lady za kg i za 100 g."""
+        by_kg = [v for u in self.unit_prices if u.unit == "kg" and not u.weak for v in u.values] if self.by_weight else []
+        return self.expected() + [v / 10 for v in by_kg if self.loose_goods] + by_kg
+
     def check(self, price: float) -> int:
         """2 = cena potwierdzona rachunkiem, 1 = zgodna z niepewnym drobnym drukiem, 0 = nie wiadomo, -1 = sprzeczna."""
         strong, weak = self.expected(), self.expected(weak=True)
+        if self.lowest_variant:
+            return 2 if abs(price - self.lowest_variant) < 0.005 else -1
         if any(_close(price, e) for e in strong) or self._by_weight_match(price) or self._percent_match(price):
             return 2
         if any(_close(price, e) for e in weak):
@@ -316,6 +329,9 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
     m = _SINGLE_RE.search(text)
     if m:
         facts.single = _num(m.group(1))
+    m = _FROM_RE.search(text)
+    if m and _num(m.group(1)) < _num(m.group(2)):
+        facts.lowest_variant = _num(m.group(1))
     m = _PERCENT_RE.search(text)
     if m:
         facts.percent = int(m.group(1))

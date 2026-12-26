@@ -34,7 +34,7 @@ _FRAME_RE = re.compile(r"(?:cena )?przy za[kr]upie|\d{1,2} ?(?:sztuk|opak\w*|kpl
                        r"|cena(?: bez)?|bez|promocj\w|cena bez promocj\w|supercena|nowosc\W*|/? ?1? ?(?:kg|szt)\.?|\W*nie laczy sie.*", re.I)
 _PIECES_RE = re.compile(r"\b\d{1,3} ?(?:szt|opak|strza)")
 _ALSO_RE = re.compile(r"dost\w{3,5}\s+r[o0]wn", re.I)            # "DOSTĘPNE RÓWNIEŻ: 0,2 l - 13,39": inne pojemności
-_UNIT_PRICE_RE = re.compile(r"(?<![\d,.])(\d{1,4})[.,](\d{2})\s*(?:z\w?|\s2\w)\s*/\s*(kg|l|1|!|\|)(?![\d\w])", re.I)
+_UNIT_PRICE_RE = re.compile(r"(?<![\d,.])(\d{1,4})[.,](\d{2})\s*(?:z\w?|\s2\w)\s*/\s*(?:(kg|l|1|!|\|)(?![\d\w])|$)", re.I)
 _SIZE_RANGE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:kg|g|ml|l)?\s*[-–/]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b", re.I)
 # Cyrylica zamiast takich samych liter łacińskich: "3 opаk." i "З ОРАК." to 3 opakowania
 _CYRILLIC = str.maketrans("АВЕКМНОРСТХУаеорсхукЗ", "ABEKMHOPCTXYaeopcxyk3")
@@ -276,6 +276,11 @@ def _plausible(tile: Tile, line: OcrLine) -> bool:
     return not regular or regular / 3.5 <= value <= regular + 0.005 or _misread(_code(regular), _code(value))
 
 
+def _on_card(line: OcrLine, price: OcrLine, page: OcrPage) -> bool:
+    """Czy linia to plakietka metki: tuż nad dużą ceną."""
+    return price.y - page.height * 0.075 < line.cy < price.y + price.h * 0.3 and price.x - price.w < line.cx < price.x2 + price.w * 0.6
+
+
 def _attach_prices(page: OcrPage, tiles: List[Tile]) -> None:
     """Każdemu opisowi — jego duża cena (najbliższa; jedna cena należy do jednego opisu)."""
     big = [l for l in page.lines if l.h > page.width * 0.035 and not re.search(r"\d\s?(?:g|ml|kg|l|%)\W*$", l.text, re.I) and re.fullmatch(r"\D{0,2}\d{1,3}[.,]?\d{2}\D{0,2}", l.text.strip())]
@@ -302,7 +307,7 @@ def _attach_prices(page: OcrPage, tiles: List[Tile]) -> None:
         for l in page.lines:
             text = l.text.strip()
             m, g = _BADGE_COUNT_RE.match(text), _GRATIS_RE.match(text)
-            near = p.y - page.height * 0.075 < l.cy < p.y + p.h * 0.3 and p.x - p.w < l.cx < p.x2 + p.w * 0.6
+            near = _on_card(l, p, page)
             if near and (m or g):
                 t.badge_count = int(m.group(1)) if m else int(g.group(1)) + int(g.group(2))
                 t.free = (int(g.group(1)), int(g.group(2))) if g else t.free
@@ -415,7 +420,7 @@ def match_tile(page: OcrPage, tiles: List[Tile], name: str, price: float,
             if any(n > 1 and _code(p) == _digits(t.price_line) for n, p in t.tiers.items()):
                 unclear = False                     # opis i duża cena mówią to samo, więc to inny produkt
             limit = 0.45 if similar >= 0.75 and unclear else 0
-            if _fits_unit_price(t, price) and similar >= 0.6:
+            if fits_unit_price(t, price) and similar >= 0.6:
                 limit = 9                           # cena za kg przy gramaturze potwierdza źle odczytaną dużą cenę
         if dist >= limit:
             continue
@@ -437,19 +442,35 @@ def printed_price(tile: Tile, reread: Optional[float] = None) -> Optional[float]
         return tier if big and abs(big - tile.tiers.get(1, 0)) < 0.005 else None
     if tier:
         return tier if big and abs(big - tier) < 0.005 else None
-    return big if big and not tile.tiers and (_fits_unit_price(tile, big) or big == reread) else None
+    return big if big and not tile.tiers and (fits_unit_price(tile, big) or big == reread) else None
 
 
-def _fits_unit_price(tile: Tile, price: float) -> bool:
+def fits_unit_price(tile: Tile, price: float) -> bool:
     return bool(tile.unit_price) and any(abs(s * tile.unit_price - price) <= 0.006 + 0.006 * s for s in tile.sizes)
 
 
 def price_confirmed(tile: Tile, price: float, count: Optional[int]) -> bool:
     """Czy gazetka podaje tę cenę i wiadomo, od ilu sztuk działa. count: próg odczytany przez tile_terms."""
-    if not (confirms_price(tile, price) or _fits_unit_price(tile, price)):
+    if not (confirms_price(tile, price) or fits_unit_price(tile, price)):
         return False
     more = (tile.badge_count or 1) > 1 or any(n > 1 for n in tile.tiers) or "za szt" in _norm(" ".join(l.text for l in tile.lines))
     return bool(count) or not more or _code(tile.tiers.get(1, 0)) == _code(price)
+
+
+def price_beside_name(page: OcrPage, name: str, price: float) -> bool:
+    """Czy przy dużej cenie takiej jak w danych strony stoi nazwa tego produktu: ostatnia próba, gdy opisu nie dało się złożyć
+    albo dostał cenę sąsiada. Dwa niezależne źródła podają wtedy to samo."""
+    lines = [l for l in page.lines if l.h > page.width * 0.035 and _digits(l) == _code(price) and re.fullmatch(r"\D{0,2}\d+[.,]?\d*\D{0,2}", l.text.strip())]
+    want = set(_tokens(name))
+    if len(lines) != 1 or not want:
+        return False
+    card = Tile([lines[0]])
+    near = [l for l in page.lines if l is not lines[0] and card.gap(l) < 0.14 * page.width]
+    if any(_on_card(l, lines[0], page) and (_BADGE_COUNT_RE.match(l.text.strip()) or _GRATIS_RE.match(l.text.strip())) for l in near):
+        return False                       # cena od kilku sztuk, a nie wiadomo, od ilu
+    have = _tokens(" ".join(l.text for l in near))
+    found = sum(any(a == b or len(a) >= 5 and a[:5] == b[:5] for b in have) for a in want)
+    return found >= max(1, 0.4 * len(want)) and (found > 1 or len(want) == 1)
 
 
 def settle_prices(tile: Tile, price: float, read: Callable[[int], List[OcrLine]]) -> None:
@@ -549,7 +570,7 @@ def lowest_price(tile: Tile, price: float) -> Optional[float]:
 def net_unit_price(tile: Tile, price: float) -> Optional[float]:
     """Cena za kg z gazetki, gdy podano dwie gramatury: "500 / 450 g, 44,42 zł/kg" liczy masę bez glazury."""
     both = _SIZE_RANGE_RE.search(tile.name)
-    return tile.unit_price if both and "/" in both.group(0) and _fits_unit_price(tile, price) else None
+    return tile.unit_price if both and "/" in both.group(0) and fits_unit_price(tile, price) else None
 
 
 def same_product(name: str, tile: Tile) -> bool:

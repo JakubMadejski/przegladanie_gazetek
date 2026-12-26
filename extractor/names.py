@@ -45,7 +45,7 @@ lewiatan lowicz krolewskie lezajsk zywiec kielecki kinder nimm2 dreamies felicja
 _KNOWN = """łaciate łaciata łaciaty łowicz łowicka łomża leżajsk żywiec żubr okocim piątnica sokołów tarczyński mlekovita olewnik wedel
 żółty żółta żółte świeży świeża świeże świąteczny świąteczna świąteczne świątecznym śliwka śliwki śliwką śliwkowy śliwkowa śliwkowe śliwkowymi
 żurawina żurawiną żelatyna krążki pączek pączki łagodny łagodna łagodne mrożony mrożona mrożone wędzony wędzona wędzone truskawka mandarynka
-mandarynki słodka słodki słodkie białe biała biały masło jabłka jabłko płatki płatkami kapsułki śledzie łosoś pełne śląska śląskie żeberka""".split()
+mandarynki wędliniarnia mięsne wkład słoik śmietankowy słodka słodki słodkie białe biała biały masło jabłka jabłko płatki płatkami kapsułki śledzie łosoś pełne śląska śląskie żeberka""".split()
 # Marki z kilku słów; każde z osobna to zwykłe słowo
 _PHRASES = {tuple(strip_accents(w) for w in p.split()): p.split() for p in (
     "Kraina Wędlin", "Kraina Mięs", "Nasza Spiżarnia", "Plony Natury", "Mroźna Kraina", "Farm Milk", "Well Done", "Prince Polo", "Activ Pet",
@@ -121,6 +121,32 @@ class NameFixer:
             return token
         return fixed.upper() if _is_caps(token) else fixed.capitalize() if token[0].isupper() else fixed
 
+    # --- odstępy ---
+
+    def _known(self, word: str) -> bool:
+        return self.trusted[self._letters(word.lower())] >= 2
+
+    def spaces(self, name: str) -> str:
+        """"z jagnięciną iwarzywami", "trady cyjny": odstęp zgubiony albo dodany przez OCR, gdy same słowa są pewne."""
+        def split(m: "re.Match") -> str:
+            word, rest = m.group(0), m.group(0)[1:]
+            if word[-1].lower() in "zw" and len(word) > 5 and not self._known(word) and self.seen[word.lower()] < 3 and self.trusted[word[:-1].lower()] >= 2:
+                return f"{word[:-1]} {word[-1]}"             # "Serwetkiz motywem"
+            if len(rest) < 5 or word[0].lower() not in "izw" or self.trusted[word.lower()] or self._known(word) or not (self._known(rest) or self.trusted[rest.lower()] or self.seen[rest.lower()] >= 3):
+                return word
+            return f"{word[0]} {rest}"
+
+        words = WORD_RE.sub(split, name).split(" ")
+        out = words[:1]
+        for w in words[1:]:
+            a, known = out[-1], self._known(out[-1] + w)
+            if known and a.isalpha() and w.isalpha() and min(len(a), len(w)) > 1 and a.isupper() == w.isupper() \
+                    and not (self.trusted[a.lower()] and self.trusted[w.lower()]):
+                out[-1] = a + w
+            else:
+                out.append(w)
+        return " ".join(out)
+
     # --- wielkie litery ---
 
     def _case(self, m: "re.Match", first: bool) -> str:
@@ -156,7 +182,7 @@ class NameFixer:
         fixed = drop_package_text(re.sub(r"\s+", " ", fixed).strip(" .,;:/"))
         if len(WORD_RE.findall(fixed)) < 1 or len(fixed) < 3:
             fixed = name
-        fixed = self.sentence_case(WORD_RE.sub(lambda m: self.word(m.group(0)), fixed))
+        fixed = self.sentence_case(WORD_RE.sub(lambda m: self.word(m.group(0)), self.spaces(fixed)))
         return fixed[:1].upper() + fixed[1:]
 
 
@@ -183,7 +209,7 @@ def drop_package_text(name: str) -> str:
 
 
 # Co OCR czyta zamiast "ł" i samogłosek z ogonkiem
-_CONFUSED = {frozenset(p) for p in ("tł", "lł", "rł", "fł", "kł", "ił", "oa", "aą", "oą", "eę", "cę", "qą", "uü", "lj")}
+_CONFUSED = {frozenset(p) for p in ("tł", "lł", "rł", "fł", "kł", "ił", "il", "oa", "aą", "oą", "eę", "cę", "qą", "uü", "lj")}
 
 
 def _one_misread(read: str, word: str) -> bool:
