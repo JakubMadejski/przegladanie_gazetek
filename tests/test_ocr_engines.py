@@ -107,6 +107,26 @@ class OcrCacheTest(unittest.TestCase):
         with env("rapidocr"):
             self.assertEqual(ocr_region(self.image, (0, 0, 5, 5)), [])
 
+    def test_region_is_read_once(self):
+        """Kolejne odświeżenie tej samej gazetki nie powtarza OCR wycinków, a wynik strony zostaje bez zmian."""
+        self.write("stary")
+        line = OcrLine(1, 2, 3, 4, "7,99", 1.0)
+        with mock.patch("extractor.ocr._read_region", return_value=[line]) as read:
+            for _ in range(2):
+                self.assertEqual(ocr_region(self.image, (0, 0, 5, 5), 2), [line])
+            ocr._crops.clear()                       # nowe uruchomienie programu
+            self.assertEqual(ocr_region(self.image, (0, 0, 5, 5), 2), [line])
+            self.assertEqual(read.call_count, 1)
+            ocr_region(self.image, (0, 0, 5, 5), 3)
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual(self.read("vision"), ("stary", False))
+        self.assertEqual([f.name for f in self.image.parent.glob("*.part")], [])
+
+    def test_region_of_other_picture_is_not_saved(self):
+        with mock.patch("extractor.ocr._read_region", return_value=[]):
+            self.assertEqual(ocr_region(self.image, (0, 0, 5, 5)), [])
+        self.assertFalse(self.cache.exists())
+
 
 class RapidOcrPricesTest(unittest.TestCase):
     """Przykłady z prawdziwych gazetek: (model ogólny, model cen) → cena wydrukowana na stronie."""

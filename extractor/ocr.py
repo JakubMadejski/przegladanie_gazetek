@@ -3,17 +3,18 @@
 Bez kluczy API i opłat. Silnik wybiera zmienna GAZETKI_OCR: auto (domyślnie), vision albo rapidocr.
 
 Wynik dla każdego obrazu jest zapisywany obok niego jako <obraz>.ocr.json razem z nazwą silnika, więc
-ponowne przetwarzanie tej samej gazetki nie powtarza OCR. Plik bez nazwy silnika pochodzi z Vision.
+ponowne przetwarzanie tej samej gazetki nie powtarza OCR. Są tam też odczyty powiększonych wycinków ("crops"). Plik bez nazwy silnika pochodzi z Vision.
 """
 import importlib.util
 import json
 import logging
 import os
 import sys
+import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import tempfile
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 log = logging.getLogger(__name__)
 
@@ -175,14 +176,61 @@ def ocr_image(path: Path, use_cache: bool = True) -> OcrPage:
     return page
 
 
+# Odczyty powiększonych wycinków stron: ta sama gazetka przy kolejnym odświeżeniu nie czeka na nie drugi raz
+_crops: Dict[Path, dict] = {}
+_crops_lock = threading.Lock()
+
+
+def _page_cache(path: Path) -> Optional[dict]:
+    """Zapisany wynik OCR strony (razem z wycinkami) albo None, gdy obraz nie jest odczytaną stroną gazetki."""
+    cache = path.with_name(path.name + ".ocr.json")
+    try:
+        stamp = cache.stat().st_mtime_ns
+        if path not in _crops or _crops[path]["stamp"] != stamp:
+            if len(_crops) > 20:
+                _crops.clear()
+            _crops[path] = {"stamp": stamp, "data": json.loads(cache.read_text(encoding="utf-8"))}
+    except (OSError, ValueError):
+        return None
+    return _crops[path]
+
+
 def ocr_region(path: Path, box: Tuple[int, int, int, int], scale: int = 3) -> List[OcrLine]:
     """OCR powiększonego wycinka obrazu (x1, y1, x2, y2) — drobne/ozdobne cyfry czyta pewniej."""
+    path = Path(path)
+    key = ",".join(str(int(v)) for v in (*box, scale))
+    with _crops_lock:
+        saved = _page_cache(path)
+        ready = saved["data"].get("crops", {}).get(key) if saved else None
+    if ready is not None:
+        return [OcrLine(*l) for l in ready]
+    lines = _read_region(path, box, scale)
+    if lines is None:
+        return []
+    with _crops_lock:
+        saved = _page_cache(path)
+        if saved:
+            saved["data"].setdefault("crops", {})[key] = [[l.x, l.y, l.w, l.h, l.text, l.conf] for l in lines]
+            cache = path.with_name(path.name + ".ocr.json")
+            part = cache.with_name(f"{cache.name}.{os.getpid()}.part")
+            try:
+                part.write_text(json.dumps(saved["data"], ensure_ascii=False), encoding="utf-8")
+                part.replace(cache)
+                saved["stamp"] = cache.stat().st_mtime_ns
+            except OSError as e:         # brak miejsca albo praw do zapisu: wycinek przeczytamy następnym razem
+                log.warning("Nie zapisuję wycinka strony %s: %s", path.name, e)
+                part.unlink(missing_ok=True)
+                _crops.pop(path, None)
+    return lines
+
+
+def _read_region(path: Path, box: Tuple[int, int, int, int], scale: int) -> Optional[List[OcrLine]]:
     from PIL import Image
 
     if engine_name() == "rapidocr":
         # RapidOCR czyta ceny dwoma modelami już na całej stronie; na wycinkach mylił się o rząd wielkości
         # ("199" → 19,99), więc parser zostaje przy pierwszym odczycie
-        return []
+        return None
     with Image.open(path) as im:
         crop = im.crop(box).convert("L")
         crop = crop.resize((max(1, crop.width * scale), max(1, crop.height * scale)))

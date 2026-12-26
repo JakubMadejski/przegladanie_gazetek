@@ -15,14 +15,16 @@ import math
 import re
 import statistics
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
+from difflib import SequenceMatcher
 from typing import Callable, Collection, Dict, List, Optional, Sequence, Tuple
 
 from .normalizer import strip_accents
 from .taxonomy import classify
 from .leaflet_dates import DATE_RANGE_RE, PageDates, _is_date_only, find_date_banners, page_date_range  # noqa: F401
 from .ocr import OcrLine, OcrPage, ocr_region
+from .name_reread import better_line, missing_first_line
 from .page_conditions import is_points_bar, page_conditions, points_bars, points_in_price
 from .price_reread import broken_price, fits_width, reread_price
 from .price_facts import PriceFacts, digit_variants, fold, parse_facts, percent_matches, size_from_unit_price
@@ -1247,6 +1249,8 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
         for p in priced:
             if not p.size and not p.facts.unit_prices and not p.beside_tile and classify(p.name) not in (None, "dom"):
                 p.size = _search_size(p, page, median_h)
+        for p in priced:
+            _reread_name(p, page, median_h, caps)
     dates = PageDates(page, banners=banners)
     tiles: Dict[int, List[Tuple[int, int, int, int]]] = {
         -1 - j: [(t.line.x, t.line.y, t.line.x2, t.line.y2)] for j, t in enumerate(tokens) if not t.used}
@@ -1359,6 +1363,31 @@ def _price_like(text: str, facts: PriceFacts, targets: Sequence[float]) -> Optio
     if value and facts.check(value) >= (1 if _typical_cents(value) else 2):
         return value
     return next((v for v in targets if _same_zlotys(text, v)), None)
+
+
+def _reread_name(p: Product, page: OcrPage, median_h: float, caps_names: bool) -> None:
+    """Nazwa z ogonkami i zgubioną pierwszą linią, przeczytana jeszcze raz z powiększonego opisu."""
+    b, pad = p.block, int(median_h)
+    lines = [l for l in b.lines if l.y2 > p.name_top][:5]
+    if not lines or not any(w in p.name for l in lines for w in l.text.split()):
+        return
+    zone = (max(0, b.x - pad), max(0, int(p.name_top - 1.6 * lines[0].h)), min(page.width, b.x2 + pad),
+            min(page.height, max(l.y2 for l in lines) + pad))
+    reads = [r for r in (_region_lines(page, zone, 3), _region_lines(page, zone, 2)) if r]
+    if not reads:
+        return
+    for r in reads:
+        for l in r:
+            l.text = l.text.translate(HOMOGLYPHS)
+    fixed = [replace(l, text=better_line(l, reads)) if l in lines else l for l in b.lines]
+    top = missing_first_line(lines[0], page.lines, reads) if len(reads) > 1 else None
+    if top and (_is_name_line(top.text) or len(top.text) == 3 and caps_names) and _norm(top.text) not in BADGES:
+        fixed.append(top)
+    if [l.text for l in fixed] == [l.text for l in b.lines]:
+        return
+    again = block_to_product(Block(fixed), median_h, caps_names, require_size=False)
+    if again and (top or SequenceMatcher(None, strip_accents(again.name), strip_accents(p.name)).ratio() > 0.7):
+        p.name = again.name
 
 
 def _region_lines(page: OcrPage, zone: Tuple[int, int, int, int], scale: int) -> List[OcrLine]:
