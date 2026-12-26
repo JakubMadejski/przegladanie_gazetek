@@ -21,6 +21,8 @@ from .taxonomy import classify
 
 PER_100G_RE = re.compile(r"(\d+[,.]\d{2})\s*(?:z[łl1])?\s*/\s*100\s*g", re.I)
 BARE_KG_RE = re.compile(r"(?<![\w/])(?<!\d )(?<!\d)kg\.?\s*$")   # Dino: "Pomidor malinowy kg"
+_PRICE_RANGE_RE = re.compile(r"cena:\s*\d+,\d{2}\s*-\s*\d+,\d{2}")
+_UNIT_RANGE_RE = re.compile(r";\s*(\d{1,3},\d{2})\s*-\s*\d{1,3},\d{2}\s*z\S{0,2}\s*/\s*(kg|l)\b")
 PER_100G_IN_NAME_RE = re.compile(r"\s*\)?\d*[,.]?\d+\s*z[łl1]\s*/\s*100\s*g.*$", re.I)
 
 
@@ -269,6 +271,10 @@ class DealParser:
         unit_price = raw_data.get("unit_price")
         if unit_price is None and qty > 0 and unit in ["kg", "l"]:
             unit_price = round(promo_price / qty, 2)
+            # "cena: 15,99-32,99 zł, 52-250 g; 99,96-307,50 zł/kg": najniższa cena nie należy do największego opakowania
+            printed = _UNIT_RANGE_RE.search(raw_text) if _PRICE_RANGE_RE.search(raw_text) else None
+            if printed and printed.group(2) == unit and parse_price(printed.group(1)) > 1.1 * unit_price:
+                unit_price = parse_price(printed.group(1))
 
         # "Płat z karpia; 19,80 zł/kg" za 1,98 zł — parser gazetki potwierdził cenę za 100 g rachunkiem
         per_kg = (round(unit_price, 2) if raw_data.get("per_100g") and unit_price

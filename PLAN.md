@@ -80,8 +80,8 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 - [x] Wyszukiwarka nie zapętla się przy poprawianiu literówek.
 - [ ] Zdjęcia Netto (same kafelki) i kilka złych wycięć.
 - [ ] Stokrotka: Nescafé 3w1 bez ceny (gazetka podaje złą gramaturę), mozzarella Galbani, erytrytol; Złote Lwy 5,85 zamiast 4,95.
-- [ ] „Schab bez kości” nie znajduje schabu O!mięso (nazwa nie mówi, że jest bez kości).
-- [ ] Ceny „od” dzielone przez największe opakowanie (Żabka, Jacobs: 63,96 zł/kg zamiast 99,96).
+- [x] Ceny „od” nie są dzielone przez największe opakowanie (Żabka, Jacobs: 99,96 zł/kg zamiast 63,96).
+- „Schab bez kości” nie znajduje schabu O!mięso: gazetka nie pisze, że jest bez kości (widać to tylko na zdjęciu), więc zostaje.
 
 ## Pomysły na później
 

@@ -8,6 +8,7 @@ from extractor.dino_tiles import settle_prices
 from extractor.leaflet_dates import PageDates
 from extractor.leaflet_parser import _two_names, detect_offer_conditions
 from extractor.ocr import OcrLine, OcrPage
+from extractor.parser import DealParser
 from extractor.synonyms import canonical
 from extractor.taxonomy import classify
 from models import ProductDeal, StoreName
@@ -46,6 +47,12 @@ class TestConditions(unittest.TestCase):
                                  (100, 245, 60, 18, "1 l"), (100, 267, 260, 18, "Przy zakupie 1 szt.: 20,99 zł")])
         [o] = got.values()
         self.assertEqual((o["regular_price"], o["low_30"]), (20.99, 14.99))
+
+
+    def test_from_price_is_not_for_the_biggest_pack(self):
+        raw = {"name": "Kawa Jacobs", "promo_price": 15.99, "unit_info": "0.25 kg",
+               "raw_text": "Kawa Jacobs cena: 15,99-32,99 zł 52-250 g; 99,96-307,50 zł/kg"}
+        self.assertEqual(DealParser.parse_raw_deal(raw, "l", StoreName.ZABKA).unit_price, 99.96)
 
 
 class TestPageLayout(unittest.TestCase):
