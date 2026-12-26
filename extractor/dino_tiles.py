@@ -484,7 +484,8 @@ def settle_prices(tile: Tile, price: float, read: Callable[[int], List[OcrLine]]
         return bool(prices[1] and not tile.percent and not tile.free and not tile.tiers and min(prices[1], prices[2] or prices[1]) > price / 0.805)
 
     for scale in (2, 3, 4, 5, 6):
-        if scale > 4 and not any(suspicious((None, v, None)) and not (first[2] and first[2] < v) for v in votes[1]):
+        higher = votes[1] and votes[2] and max(votes[1]) < min(votes[2])        # najniższa cena wyższa niż przed obniżką: któraś jest źle odczytana
+        if scale > 4 and not higher and not any(suspicious((None, v, None)) and not (first[2] and first[2] < v) for v in votes[1]):
             break
         lines = _own_rows(read(scale), tile, scale)
         if not lines:
@@ -513,6 +514,8 @@ def settle_prices(tile: Tile, price: float, read: Callable[[int], List[OcrLine]]
         tile.tiers.pop(1, None)
     # "Najniższa cena z 30 dni przed obniżką" bez "30 dni" w którymś odczycie to nadal nie cena przed obniżką
     tile.before = top[1] if first[1] or top[1] != tile.lowest else None
+    if not top[1] and not top[0] and len(before) > 1 and tile.lowest in before:
+        tile.lowest = None                 # "5,49" i "6,49" po równo w cenie przed obniżką: najniższa to ta sama liczba
     if suspicious((None, tile.before, tile.lowest)) and not tile.lowest:
         tile.before, tile.unclear = None, True      # "Cena przed obniżką: 6,99" przy 5,39 i bez "-23%": w gazetce jest 5,99
 

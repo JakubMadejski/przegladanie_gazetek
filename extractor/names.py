@@ -40,7 +40,7 @@ oskroba oyakata palmolive pastani paweta pedigree pepsi perlage peroni persil pe
 president primavera princessa prymat pudliszki pur purina queen supreme raffaello rama rexona roleski sidolux siedlce sielski smakowita
 laciata laciate laciaty sokolow snickers mars orbit somat spellbound sprite studentska suempol superfish tabasco tarczynski teekanne tesori tiger turek twix tymbark
 urquell valbon vegeta velvet vizir vifon warka weda wedel wedla winiary witt wloclawek woolite woseba wyborowa yuzu zewa zlaty zott
-lewiatan lowicz krolewskie lezajsk zywiec kielecki kinder nimm2 dreamies felicja amarena
+lewiatan lowicz krolewskie lezajsk zywiec kielecki kinder nimm2 dreamies felicja amarena garnier gardinia balcerzak rolnik ducali naturo pampers miedzychod
 """.split())
 # Pisownia, której w danych Dino i Netto z danego tygodnia może zabraknąć
 _KNOWN = """łaciate łaciata łaciaty łowicz łowicka łomża leżajsk żywiec żubr okocim piątnica sokołów tarczyński mlekovita olewnik wedel
@@ -49,7 +49,7 @@ _KNOWN = """łaciate łaciata łaciaty łowicz łowicka łomża leżajsk żywiec
 mandarynki wędliniarnia mięsne wkład słoik śmietankowy słodka słodki słodkie białe biała biały masło jabłka jabłko płatki płatkami kapsułki śledzie łosoś pełne śląska śląskie żeberka""".split()
 # Marki z kilku słów; każde z osobna to zwykłe słowo
 _PHRASES = {tuple(strip_accents(w) for w in p.split()): p.split() for p in (
-    "Kraina Wędlin", "Kraina Mięs", "Nasza Spiżarnia", "Plony Natury", "Mroźna Kraina", "Farm Milk", "Well Done", "Prince Polo", "Activ Pet",
+    "Alpen Gold", "Kraina Wędlin", "Kraina Mięs", "Nasza Spiżarnia", "Plony Natury", "Mroźna Kraina", "Farm Milk", "Well Done", "Prince Polo", "Activ Pet",
     "Daily Cup", "Bella Italia", "Bake Rolls", "Święty Spokój", "Czarna Perła", "Polski Karp", "Jak Dawniej")}
 
 

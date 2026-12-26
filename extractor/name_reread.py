@@ -17,7 +17,7 @@ _MARKED = set("ąćęńóśźż")
 # Znaki spoza polskiego: liczą się tylko, gdy żaden odczyt nie jest polski
 _FOREIGN = str.maketrans("žŽşŞšŠåẹẸẠạ", "żŻśŚśŚaęĘĄą")
 # Przyimki i spójniki: mogą stać osobno, więc nie sklejamy ich z następnym słowem
-_SHORT_WORDS = {"i", "a", "o", "u", "w", "z", "na", "do", "ze", "we", "po", "za", "od", "ku"}
+_SHORT_WORDS = {"i", "a", "o", "u", "w", "z", "na", "do", "ze", "we", "po", "za", "od", "ku", "ipa", "apa"}
 
 
 def _skeleton(word: str) -> str:
@@ -56,6 +56,8 @@ def _only_big_is_word(page: str, big: Sequence[str]) -> bool:
 def pick_word(page: str, big: Sequence[str]) -> str:
     """Słowo ze strony i te same słowa z powiększeń → najpewniejsza pisownia."""
     reads = [r for r in (page, *big) if r]
+    if re.fullmatch(r"\d+/\d+", page) and len(big) > 1 and len(set(big)) == 1 and re.fullmatch(re.escape(page) + r"\d", big[0]):
+        return big[0]                                        # wymiar świecy "40/6" i dwa razy "40/60"
     if len(set(reads)) == 1 or re.search(r"\d", page):
         return page                                          # liczbami zajmuje się odczyt gramatury i ceny
     if len(big) > 1 and len({_skeleton(r) for r in big}) == 1 and _skeleton(big[0]) != _skeleton(page) and _only_big_is_word(page, big):

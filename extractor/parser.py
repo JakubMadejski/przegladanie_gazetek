@@ -42,7 +42,7 @@ def _pack_size_kg(norm_name: str) -> Optional[float]:
 
 NAME_NOISE_RE = re.compile(
     r"^(?:(?:szukaj\s+(?:na\s+standzie|przy\s+kasie|w\s+lod[óo]wce|w\s+zamra[żz]arce)|tak[żzźž]e\s+na\s+lidl\.pl"
-    r"|tylko\s+na\s+lidl\.pl|produkt\s+polski)[\s:,.\-]*)+", re.I)
+    r"|tylko\s+na\s+lidl\.pl|w\s+lidlu|produkt\s+polski)[\s:,.\-]*)+", re.I)
 
 
 def trim_after_size(name: str) -> str:

@@ -84,6 +84,7 @@ class PriceFacts:
     lowest_variant: Optional[float] = None     # "cena: 8,99-9,99 zł": na metce stoi 8,99
     without_return: Optional[float] = None     # "Cena bez ekorabatu: 4,49 zł" (Żabka): bez zwrotu butelek
     percent: Optional[int] = None
+    implied: Optional[Tuple[str, float]] = None    # wielkość policzona z "cena poza zestawem: 7,99 zł; 19,98 zł/l"
     by_weight: bool = False                    # brak gramatury: cena w dużym druku może być za kg albo za 100 g
     loose_goods: bool = False                  # rodzaj towaru z lady (mięso, ryby, owoce) — szersza tolerancja
 
@@ -115,6 +116,8 @@ class PriceFacts:
         if self.lowest_variant:
             return 2 if abs(price - self.lowest_variant) < 0.005 else -1
         if any(_close(price, e) for e in strong) or self._by_weight_match(price) or self._percent_match(price):
+            return 2
+        if self.other_size(price):
             return 2
         if any(_close(price, e) for e in weak):
             return 1
@@ -156,6 +159,14 @@ class PriceFacts:
         if self.regular and self.percent and abs(1 - price / self.regular - self.percent / 100) > 0.04:
             return -1
         return 0
+
+    def other_size(self, price: float) -> Optional[Tuple[str, float]]:
+        """Wielkość, gdy gazetka podaje złą ("330 ml; 14,98 zł/l" przy piwie 0,4 l za 5,99 zł), a obie pary cen mówią to samo."""
+        if not self.implied or any(_close(price, e) for e in self.expected()):
+            return None
+        unit, size = self.implied
+        fits = any(abs(price - size * v) < 0.006 + 0.005 * size for u in self.unit_prices if u.unit == unit and not u.weak for v in u.values)
+        return self.implied if fits and any(u == unit for u, _ in self.sizes) else None
 
     def misprinted(self, price: float) -> bool:
         """Czy cena jednostkowa z opisu różni się od policzonej z ceny jedną cyfrą."""
@@ -268,6 +279,12 @@ def parse_facts(lines: Sequence[str], size_hint: Optional[Tuple[str, float]] = N
             found.append((rank, *_to_base(value, float(after.group(1) or 1), after.group(2))))
         else:
             found.append((rank, None, value))
+            also = re.match(rf"\s*z?[l1t]?\s*;\s*({_NUM})\s*z?[l1t]?\s*/\s*(100)?\s*{_UNIT}", text[m.end() + price.end():])
+            if also and _num(also.group(1)) > 0:
+                unit, per = _to_base(_num(also.group(1)), float(also.group(2) or 1), also.group(3))
+                nice = round(value / per, 2)
+                if unit != "szt" and nice and abs(value / per / nice - 1) < 0.004:
+                    facts.implied = (unit, nice)
         zones.append((m.start(), _line_end(text, m.end() + price.end())))
 
     # Żabka: duża cena jest już po rabacie za butelki, a "Cena bez ekorabatu: 4,49 zł; 8,98 zł/l" to cena bez ich zwrotu

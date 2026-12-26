@@ -85,11 +85,13 @@ Lista rzeczy do poprawy po drugiej rundzie recenzji (25.12.2026). Oceny: klient 
 - [x] Ta sama oferta raz z gramaturą w nazwie, raz bez („Żelki Bebeto” i „Żelki Bebeto 400 g”) jest na liście jeden raz — 26.12.2026.
 - [x] Gazetki od 28.12 z Lidla (61 stron) i Biedronki (24 strony) to fajerwerki, narzędzia i sport: słusznie pominięte.
       Pełnych gazetek z jedzeniem na nowy tydzień te sklepy jeszcze nie wydały — sprawdzone 26.12.2026.
-- [ ] Pojedyncze oferty, których program nadal nie czyta: Stokrotka — szynka od szwagra 2,49, Danio 1,99, kiełbasa krakowska 2,59,
-      mix sałat 6,99, Alpen Gold 6,99, świeca w słoiku 9,99; POLOmarket — płyn do toalet Domestos 9,89, Fontanna 24,99;
-      Żabka — bułka pszenna XXL 0,79, Desperados 5,99.
-- [ ] Drobne błędy: POLOmarket „Zawieszka” bez „do WC Domestos”, awokado za sztukę pokazane jako 1 kg; Dino Teekanne — najniższa
-      cena 6,49 zamiast 5,49; Haribo 7,69 zamiast 7,70; napój Tymbark 3,99 zamiast 4,19; „spokojipa”; świeca „40/6” zamiast „40/60”.
+- [x] Pojedyncze oferty, których program nie czytał (kiełbasa krakowska, mix sałat, Alpen Gold, płyn do toalet Domestos, Fontanna,
+      bułka XXL, Desperados i inne) — 26.12.2026. Ponad 20 ofert Stokrotki program czytał dobrze, ale wyrzucał je na końcu jako „śmieci”,
+      bo nazwa była pisana wielkimi literami i nie było jej w słowniku produktów.
+- [x] Drobne błędy: „Zawieszka do WC Domestos”, awokado za sztukę, Teekanne z ceną sprzed promocji 5,49, Haribo 7,70, Tymbark 3,99 z aplikacją
+      — 26.12.2026.
+- [ ] Zostały same nazwy: Aldi, strona 27 — piwo jako „puszka 0,5 l”; Biedronka, strona 33 — „z Naszej Kuchni, 450 g”; Lidl, strona 6 — „PILOS”.
+      Świeca „40/6”, świeca w słoiku i „spokojipa” są z gazetki Stokrotki, którą sklep już zdjął; znikną same 28.12.
 - [x] Ceny „od” nie są dzielone przez największe opakowanie (Żabka, Jacobs: 99,96 zł/kg zamiast 63,96).
 - „Schab bez kości” nie znajduje schabu O!mięso: gazetka nie pisze, że jest bez kości (widać to tylko na zdjęciu), więc zostaje.
 

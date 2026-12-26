@@ -190,7 +190,7 @@ def find_price_tokens(page: OcrPage, median_h: float, skip: Sequence[OcrLine] = 
     skipped = {id(l) for l in skip}
     big = [l for l in page.lines if l.h >= 2.1 * median_h and id(l) not in skipped]
     for l in big:
-        t = l.text.strip()
+        t = re.sub(r"^O(?=\d{2}\W?$)", "0", l.text.strip())      # "O79*" to 0,79, nie 7,99
         if "%" in t or "+" in t or re.fullmatch(r"\D{0,2}\d+\s?(?:kg|g|ml|l|cl)\W*", t, re.I) or re.search(r"\d{1,2}\.\d{1,2}\b", t) and "," not in t and len(t) > 6:
             continue
         m = PRICE_COMMA_RE.search(t)
@@ -239,6 +239,10 @@ def find_price_tokens(page: OcrPage, median_h: float, skip: Sequence[OcrLine] = 
                 t.alts += [int(digits[:3]) / 100, int(digits[0] + digits[2:]) / 100]    # "1999" z wąskiego napisu to 1,99
     for t in tokens:
         t.value = round(t.value, 2)
+    if store in PRICE_BELOW_NAME:
+        # Metka "2,59 / 100 g / 2,99": pod jednostką stoi już tylko przekreślona cena (samą 2,59 OCR czasem gubi)
+        units = [l for l in page.lines if re.fullmatch(r"[-/ ]{0,2}[-/] ?100 ?g?", l.text.strip())]
+        tokens = [t for t in tokens if not any(_overlap_x(t.line, u) and -0.3 * u.h < t.line.y - u.y2 < u.h for u in units)]
     return [t for t in tokens if 0.05 <= t.value <= 999]
 
 
@@ -523,7 +527,7 @@ def block_to_product(block: Block, median_h: float, caps_names: bool = False,
     if caps_names:
         first = _above_size(block, median_h) or first
     # "KOC / ŚWIĄTECZNY", "Ser / pleśniowy", "ŻEL DO WC / CILLIT BANG": pierwsza linia nazwy bywa z samych krótkich słów
-    short = next((l for l in block.lines if re.fullmatch(r"[^\W\d_]{3}(?: [^\W\d_]{2,3}){0,2}", l.text.strip()) and _norm(l.text) not in BADGES and 0.7 < l.h / first.h < 1.4
+    short = next((l for l in block.lines if re.fullmatch(r"[^\W\d_]{3}(?: [^\W\d_]{2,3}){0,2}|Sok 100 ?%", l.text.strip()) and _norm(l.text) not in BADGES and 0.7 < l.h / first.h < 1.4
                   and (l.text == "BIO" or l.text.isupper() <= first.text.isupper()) and not first.text.startswith(l.text)
                   and 0 < first.cy - l.cy < 1.7 * max(l.h, first.h) and min(abs(l.x - first.x), abs(l.x2 - first.x2)) < median_h), None)
     if short:
@@ -551,6 +555,9 @@ def block_to_product(block: Block, median_h: float, caps_names: bool = False,
             elif name_parts and _is_description(l, name_parts, sizes):
                 break
             name_parts.append(l.text)
+            sizes.append(_font_size(l))
+        elif name_parts and re.fullmatch(r"(?:do|dla) \w{2,3}", l.text.strip(), re.I) and 0.7 < l.h / first.h < 1.4:
+            name_parts.append(l.text)    # "Zawieszka / do WC / Domestos"
             sizes.append(_font_size(l))
         elif name_parts:
             # Pierwsza linia nie-nazwy kończy nazwę, ale gramatura bywa w osobnej linii
@@ -655,6 +662,8 @@ def _typical_cents(value: float) -> bool:
 
 def _round_price(value: float) -> float:
     """6.992 → 6.99; 11.983 → 11.99 (ceny w sklepach prawie zawsze kończą się na 9)."""
+    if abs(value - round(value, 1)) < 0.002:
+        return round(value, 1)           # 150 g po 51,33 zł/kg to 7,70, a nie 7,69
     nine = int(value * 10) / 10 + 0.09
     return round(nine if abs(nine - value) <= 0.02 else value, 2)
 
@@ -835,9 +844,10 @@ def _fix_struck(value: float, t: PriceToken) -> Optional[float]:
 
 
 def _describe_tokens(page: OcrPage, tokens: List[PriceToken], loose: List[OcrLine], median_h: float,
-                     separate_mechanics: bool = False, deals: Sequence[PriceToken] = ()) -> None:
+                     separate_mechanics: bool = False, deals: Sequence[PriceToken] = (), terms_below: bool = False) -> None:
     """separate_mechanics: "−30%" i "1+1 GRATIS" nigdy nie stoją przy cenie, tylko zamiast niej (Stokrotka).
 
+    terms_below: "PRZY ZAKUPIE 3 SZT." stoi zawsze pod ceną (Żabka), a nad ceną jest już z kafelka wyżej.
     Przypisuje odznaki do najbliższych cen i czyta to, co stoi przy samej cenie (przekreślona cena, rola)."""
     # Kafelek "1+1 GRATIS" bez ceny też zbiera swoje odznaki, inaczej trafiłyby do sąsiada z ceną
     mechanics = [l for l in page.lines if l.h >= 2.1 * median_h and _MECHANIC_RE.search(l.text)
@@ -854,6 +864,8 @@ def _describe_tokens(page: OcrPage, tokens: List[PriceToken], loose: List[OcrLin
         dy = max(anchor.y - tag.y2, 0) if tag.cy < anchor.cy else 1.5 * max(tag.y - anchor.y2, 0)
         if tag.cy > anchor.cy and abs(tag.x - anchor.x) < 2 * median_h and _norm(tag.text).startswith("limit"):
             dy *= 0.5                    # "Limit dzienny 6 szt. na kartę" na dole kafelka, równo z jego lewym brzegiem
+        if terms_below and tag.cy < anchor.cy and dy and (_BUY_HEAD_RE.match(_norm(tag.text)) or _BUY_COUNT_RE.fullmatch(_norm(tag.text).strip())):
+            dy *= 2
         return math.hypot(1.5 * dx, dy)
 
     for t in tokens:
@@ -1158,7 +1170,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
         id(l) for p in strangers if any(_is_detail_line(l.text) for l in p.block.lines) for l in p.block.lines}
     loose = [l for l in page.lines if id(l) not in described and len(l.text) <= 45 and l.w < 0.5 * page.width]
     deals = _find_deals(page, tokens, median_h)
-    _describe_tokens(page, tokens, loose, median_h, separate_mechanics=store in PRICE_BELOW_NAME, deals=deals)
+    _describe_tokens(page, tokens, loose, median_h, separate_mechanics=store in PRICE_BELOW_NAME, deals=deals, terms_below=store == "Żabka")
     for p in products:
         _regular_near_label(p, page, median_h, products)
     _second_item_prices(page, products, tokens, max_dist)
@@ -1373,7 +1385,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
             continue
         near = [t for t in promo if not t.used and not foreign(p, t) and not t.unsure and not t.partial and not (below and page_number > 1 and _place(p, t.line).startswith("above"))
                 and _evidence(p, t, t.value) >= 0
-                and (_distance(b, t.line) < 1.5 * median_h or _touches_through_tags(b, t, median_h))]
+                and (_distance(b, t.line) < 1.6 * median_h or _touches_through_tags(b, t, median_h))]
         if near:
             t = min(near, key=lambda t: _distance(b, t.line))
             t.used = True
@@ -1409,7 +1421,7 @@ def extract_offers(page: OcrPage, store: str, page_number: int = 1, ref: Optiona
     bars = points_bars(page, {i: [(p.block.x, p.block.y, p.block.x2, p.block.y2)] + [
         (t.line.x, t.line.y, t.line.x2, t.line.y2) for t in p.prices] for i, p in enumerate(priced)})
     for i, p in enumerate(priced):
-        base = _base_offer(p, page, page_number)
+        base = _base_offer(p, page, page_number, caps)
         if ref:
             t = p.prices[0].line
             start, end = dates.at((min(t.x, p.block.x), min(t.y, p.name_top), t.x2, max(t.y2, p.name_top)), stickers.get(i))
@@ -1502,7 +1514,7 @@ def _missing_prices(page: OcrPage, products: List[Product], tokens: List[PriceTo
         wide, near = (_zone(page, b, 0.25, under), _zone(page, b, 0.16, under if below else 0.09))
         inside = [l for l in page.lines if l.h >= 2.1 * median_h and wide[0] < l.cx < wide[2] and wide[1] < l.cy < wide[3]]
         seen = [(l, v) for l in inside if known and free(l, p) for v in [_price_like(l.text, p.facts, targets)] if v]
-        if not known and (any(_MECHANIC_RE.search(l.text) for l in inside) or re.search(r"gratis|rabat", _norm(b.text))):
+        if not known and (any(_MECHANIC_RE.search(l.text) and not (below and (l.cy < b.y or l.x2 < b.x or l.x > b.x2 + 0.08 * page.width)) for l in inside) or re.search(r"gratis|rabat", _norm(b.text))):
             continue
         if not seen and page.path is not None:
             def read(zone: Tuple[int, int, int, int], scale: int) -> List[Tuple[OcrLine, float]]:
@@ -1516,6 +1528,10 @@ def _missing_prices(page: OcrPage, products: List[Product], tokens: List[PriceTo
                          (max(0, b.x - 60), max(0, int(b.y - 0.3 * page.height)), min(page.width, b.x2 + 60), b.y)]     # pod, z lewej, z prawej, nad
                 parts += [(max(0, l.x - 4 * l.h), max(0, l.y - 4 * l.h), min(page.width, l.x2 + 3 * l.h), min(page.height, l.y2 + 2 * l.h))
                           for l in orphans if l.cy > b.y2 and l.cy - b.y2 < 0.3 * page.height and l.x2 > b.x and l.x - b.x2 < 0.25 * page.width]
+                # Mała przekreślona cena w rogu metki nad nazwą: duża stoi tuż nad nią, z lewej
+                parts += [(max(0, int(b.x - side * l.h)), max(0, int(l.y - up * l.h)), l.x2 - l.h, int(l.y - 0.1 * l.h))
+                          for l in page.lines for side, up in ((0, 3.5), (1.8, 4.4))
+                          if not below and l.h < 2.1 * median_h and _bare_price(l.text) and l.x > b.x and 0 < p.name_top - l.y2 < 2 * l.h and l.x < b.x2]
                 seen = next((r for zone, scale in [(near, 2), (wide, 2), (near, 3), (wide, 3), *((z, 2) for z in parts), *((z, 3) for z in parts)]
                              if zone[2] - zone[0] > 60 and zone[3] - zone[1] > 60 for r in [read(zone, scale)] if r), [])
             else:
@@ -1528,7 +1544,26 @@ def _missing_prices(page: OcrPage, products: List[Product], tokens: List[PriceTo
             top = max(l.h for l, _ in seen)              # mniejsza bywa cena bez aplikacji
             l, v = min((x for x in seen if x[0].h >= 0.7 * top), key=lambda x: _distance(b, x[0]))
             found.append((OcrLine(l.x, l.y, l.w, max(l.h, int(2.5 * median_h)), f"{v:.2f}", 1.0), b))
+            app = _price_with_app(p, l, v, page, targets) if page.path is not None else None
+            if app:                      # "3,99 z aplikacją", a pod nią "bez aplikacji 4,19": liczy się ta pierwsza
+                found[-1] = (OcrLine(app.x, app.y, app.w, max(app.h, int(2.5 * median_h)), app.text, 1.0), b)
     return found
+
+
+def _price_with_app(p: Product, l: OcrLine, value: float, page: OcrPage, targets: Sequence[float]) -> Optional[OcrLine]:
+    """Duża cena z aplikacją nad znalezioną małą ceną "bez aplikacji"; zgodna z opisem w dwóch powiększeniach."""
+    tag = next((o for o in page.lines if _norm(o.text).strip(" .") == "bez aplikacji" and _overlap_x(o, l) and 0 < l.cy - o.cy < 3 * o.h), None)
+    lower = [v for v in targets if v < value - 0.005]
+    if not tag or not lower:
+        return None
+    zone = (max(0, tag.x - 2 * tag.h), max(0, tag.y - 5 * tag.h), min(page.width, tag.x2 + 2 * tag.h), tag.y - tag.h)
+    reads = [{v: o for o in _region_lines(page, zone, scale) for v in [_price_like(o.text, p.facts, lower)] if v and v < value and o.h > 1.5 * l.h}
+             for scale in (2, 3, 4)]
+    votes = Counter(v for r in reads for v in r)
+    best = max(votes, key=lambda v: votes[v], default=None)
+    if not best or votes[best] < 2:
+        return None
+    return replace(next(r[best] for r in reads if best in r), text=f"{best:.2f}")
 
 
 def _after_return(p: Product, t: PriceToken) -> Optional[Tuple[OcrLine, float]]:
@@ -1614,6 +1649,13 @@ def _listed_products(page: OcrPage, promo: List[PriceToken]) -> List[Product]:
 
 def _touches_through_tags(b: Block, t: PriceToken, median_h: float) -> bool:
     """Między ceną a nazwą stoi tylko jej własna odznaka ("/ 1 szt.")."""
+    own = [tag for tag in t.tags if tag.y >= t.line.cy and tag.y2 <= b.y + 2 and _PCT_OFF_RE.match(_norm(tag.text)) and _overlap_x(tag, t.line)]
+    if own:                              # "-1% OD 9,99 ZŁ - NAJNIŻSZEJ / CENY Z OSTATNICH / 30 DNI PRZED OBNIŻKĄ" pod ceną
+        low = own[0]
+        for tag in sorted((x for x in t.tags if x.y > low.y and x.y2 <= b.y + 2), key=lambda x: x.y):
+            low = tag if tag.y - low.y2 < 0.5 * median_h and _overlap_x(tag, low) else low
+        if b.y - low.y2 < 1.5 * median_h and own[0].y - t.line.y2 < 2 * median_h and abs(b.x - low.x) < 3 * median_h:
+            return True
     return _distance(b, t.line) < 3.5 * median_h and any(
         _gap(tag, t.line) < median_h and _distance(b, tag) < 1.5 * median_h and _overlap_x(tag, t.line) for tag in t.tags)
 
@@ -1626,7 +1668,7 @@ def _tile_offset(b: Block, t: PriceToken, median_h: float) -> Optional[float]:
     """Jak krzywo stoi przy metce nazwa pisana jednym krojem: pod nią, równo z jej brzegiem, albo tuż obok; None = nie przy metce."""
     names = [x for x in b.lines if _is_name_line(x.text)]
     names = [x for x in names if x.text.isupper()] or names
-    if not names or t.line.h < 2.5 * median_h or max(x.h for x in names) > 1.6 * min(x.h for x in names):
+    if not names or t.line.h < 2.5 * median_h or max(x.h for x in names) > 1.7 * min(x.h for x in names):
         return None
     return _beside(b, t.line)
 
@@ -1775,21 +1817,28 @@ def _unconfirmed(p: Product, t: PriceToken, page: Optional[OcrPage] = None) -> b
     return t.unsure or any(_typical_cents(a) and same_width(a) for a in t.alts) and not _seen_again(t, page)
 
 
-def _base_offer(p: Product, page: OcrPage, page_number: int) -> Dict:
+def _base_offer(p: Product, page: OcrPage, page_number: int, caps_names: bool = False) -> Dict:
     main = p.prices[0]
     per_100g_tag = any(re.fullmatch(r"/\s?100\s?g\.?", fold(l.text).strip()) for l in main.tags)
     size = p.size
     if not size or size[0] == "szt":
         size = size_from_unit_price(p.facts, main.value, main.struck) or size
+    size = p.facts.other_size(main.value) or size
+    # "Awokado / 1 kg" przy metce "/ 1 szt." i cenie regularnej "5,99 zł/szt.": kilogram to pomyłka w gazetce
+    by_piece = size == ("kg", 1.0) and classify(p.name) == "owoce_warzywa" and re.search(r"\d ?z[lł1t] ?/ ?szt", _norm(p.block.text)) and not re.search(r"/ ?kg", _norm(p.block.text)) and any(
+        re.fullmatch(r"/ ?1 ?szt\.?", _norm(l.text).strip()) for l in main.tags)
+    if by_piece:
+        size = ("szt", 1.0)
     base = {
-        "name": p.name,
+        "name": re.sub(r" 1 ?kg$", "", p.name) if by_piece else p.name,
         "unit_info": f"{size[1]:g} {size[0]}" if size else "",
         "page_number": page_number,
         # "/100 g" z metki należy do ceny, a DealParser szuka go na początku opisu
-        "raw_text": ("/100 g " if per_100g_tag else "") + p.block.text[:400],
+        "raw_text": ("/100 g " if per_100g_tag else "") + (re.sub(r"\b1 ?kg\b", "1 szt.", p.block.text) if by_piece else p.block.text)[:400],
         "box": _offer_box(p, page),
     }
-    if p.beside_tile:
+    # Stokrotka pisze tak każdą nazwę: "ERYTRYTOL, KSYLITOL NATURO / 500 g; 23,98 zł/kg" to nie napis z opakowania
+    if p.beside_tile or caps_names and (size or p.facts.unit_prices):
         base["real_name"] = True
     per_kg = p.facts.per_kg_for(main.value) if p.facts.by_weight and not p.size else None
     if per_kg:

@@ -100,6 +100,8 @@ MARKED = {
     "czosn": r"niedzwiedzi",
     "jabl": r"\d+ ?ml\b|\d ?l\b",          # "Świąteczne Jabłko 750 ml" to napój
     "zurawin": r"do mies",
+    r"salat[ay]?\b": r"mix\b",             # główka sałaty to nie mieszanka krojonych liści
+    "cynamon": r"lask",
     # sypkie, dodatki
     "cuk(?:ier(?!k)|r)": r"puder|smakow|wanil|trzcin|brazow|kokosow|brzozow|zeluj",
     r"mak[aie]\b": r"ziemniacz|kukurydz|ryzow|kokosow|migdal|zytni|orkisz|pelnoziarn|gryczan|owsian",

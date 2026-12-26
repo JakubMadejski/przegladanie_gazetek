@@ -61,6 +61,12 @@ class TestDinoSmallPrint(unittest.TestCase):
         settle_prices(tile, 4.35, crops(tile, *[text.format(v).split("|") for v in ("-", "5,99", "6,99")]))
         self.assertEqual((tile.before, tile.unclear), (None, True))
 
+    def test_lowest_price_as_unclear_as_the_old_price(self):
+        text = "Herbatka owocowa Teekanne|20 torebek x 2 g|122,25 zł/kg|Cena przed obniżką: {} zł|Najniższa cena z 30 dni|przed obniżką: {} zł"
+        tile = dino_tile(*text.format("€,49", "€,49").split("|"))
+        settle_prices(tile, 4.89, crops(tile, *[text.format(*v).split("|") for v in (("5,49", "6,49"), ("5,49", "5,49"), ("6,49", "6,49"), ("6,49", "6,49"))]))
+        self.assertEqual((tile.before, tile.lowest), (None, None))
+
     def test_badge_decides_between_readings(self):
         text = "Smoczy owoc suszony|150 g|53,27 zł/kg|Cena przed obniżką: {} zł"
         tile = dino_tile(*text.format("2,99").split("|"))

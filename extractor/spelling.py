@@ -56,6 +56,10 @@ def with_marks(low: str, known: Known) -> str:
 def unglued(word: str, known: Known) -> Optional[Tuple[str, str]]:
     """"zkurczaka" → ("z", "kurczaka"), "Olejz" → ("Olej", "z")."""
     low = word.lower()
+    if low[-3:] in ("ipa", "apa") and len(low) > 7 and not is_word(low, known):      # piwo "SPOKÓJIPA"
+        first = with_marks(low[:-3], known)
+        if known(first, "pl"):
+            return (first.upper() if word.isupper() else first.capitalize() if word[0].isupper() else first), word[-3:].upper()
     if len(low) < 5 or "z" not in (low[0], low[-1]) or is_word(low, known):
         return None
     if low[0] == "z" and len(low) > 5 and known(low[1:], "pl"):
