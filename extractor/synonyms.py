@@ -264,6 +264,8 @@ def canonical(query: str) -> str:
     # "soku jabłkowego", "wody niegazowanej": przymiotnik do formy z gazetki
     words = query.split()
     words = [w if len(w) < 7 or norm.startswith("cos ") or i and words[i - 1] in _PREPOSITIONS else re.sub(r"(?<=[^\W\d_]{4})ego$", "y", re.sub(r"(?<=[nwtł])ej$", "a", w)) for i, w in enumerate(words)]
+    # "kup pietruszkę": biernik do formy z gazetki, zanim zgubimy ogonek ("pietruszke" pasuje też do "z pietruszką")
+    words = [w[:-1] + "a" if len(w) >= 5 and w.endswith("ę") and w != "trochę" and not (i and words[i - 1] in _PREPOSITIONS) else w for i, w in enumerate(words)]
     # Po przyimku jest skład albo przeznaczenie ("sok z marchewki"), a "ciasteczka" po "lody" to smak
     out = [w if i and strip_accents(words[i - 1]) in _PREPOSITIONS else _WORDS.get(strip_accents(w).strip(".,"), w) for i, w in enumerate(words)]
     return " ".join(out)

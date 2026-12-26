@@ -478,7 +478,14 @@ def settle_prices(tile: Tile, price: float, read: Callable[[int], List[OcrLine]]
     i gubi pierwszą cyfrę. Zostaje cena, którą widać w większości odczytów; gdy nic nie rozstrzyga — żadna."""
     first = _small_prices(tile)
     votes = [Counter({v: 1} if v else {}) for v in first]
-    for scale in (2, 3, 4):
+
+    def suspicious(prices) -> bool:
+        """Od -20% Dino drukuje plakietkę. Bez niej taka obniżka to raczej "6,49" zamiast 5,49."""
+        return bool(prices[1] and not tile.percent and not tile.free and not tile.tiers and min(prices[1], prices[2] or prices[1]) > price / 0.805)
+
+    for scale in (2, 3, 4, 5, 6):
+        if scale > 4 and not any(suspicious((None, v, None)) and not (first[2] and first[2] < v) for v in votes[1]):
+            break
         lines = _own_rows(read(scale), tile, scale)
         if not lines:
             continue
@@ -487,7 +494,7 @@ def settle_prices(tile: Tile, price: float, read: Callable[[int], List[OcrLine]]
         seen = _small_prices(again)
         for slot, value in zip(votes, seen):
             slot.update([value] if value else [])
-        if scale == 2 and seen == first:
+        if scale == 2 and seen == first and not suspicious(first):
             break                          # dwa niezależne odczyty mówią to samo
     if not any(sum(slot.values()) > (v is not None) for slot, v in zip(votes, first)):
         return                             # bez obrazu zostaje pierwszy odczyt
@@ -506,6 +513,8 @@ def settle_prices(tile: Tile, price: float, read: Callable[[int], List[OcrLine]]
         tile.tiers.pop(1, None)
     # "Najniższa cena z 30 dni przed obniżką" bez "30 dni" w którymś odczycie to nadal nie cena przed obniżką
     tile.before = top[1] if first[1] or top[1] != tile.lowest else None
+    if suspicious((None, tile.before, tile.lowest)) and not tile.lowest:
+        tile.before, tile.unclear = None, True      # "Cena przed obniżką: 6,99" przy 5,39 i bez "-23%": w gazetce jest 5,99
 
 
 def _small_prices(tile: Tile) -> Tuple[Optional[float], Optional[float], Optional[float]]:

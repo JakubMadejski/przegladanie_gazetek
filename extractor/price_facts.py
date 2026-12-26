@@ -35,7 +35,7 @@ _LABEL_STOP_RE = re.compile(r"limit|kolejn|szczegol|sprzedawan|przy zakupie [2-9
 _PERCENT_RE = re.compile(r"(?<![\d,.])(\d{1,2})\s?%\s*taniej")
 _BUY_BEFORE_RE = re.compile(rf"przy zakupie\s*(\d{{1,2}})\s*(?:szt|opak)\w*\.?:?\s*(?:{_NUM}\s*z?[l1t]?\s*\(?)?\s*$")
 _BUY_AFTER_RE = re.compile(r"^[ \t]*z?[l1t]?[ \t]*przy zakupie\s*(\d{1,2})\s*(?:szt|opak)")
-_SINGLE_RE = re.compile(rf"przy zakupie\s*1\s*(?:szt|opak)\w*\.?\s*[:-]?\s*({_NUM})(?!\s*z?[l1t]?\s*/\s*(?:100|kg|l))")
+_SINGLE_RE = re.compile(rf"przy zakupie\s*(?:1\s*(?:szt|opak)|jednego \d{{1,2}} ?-? ?pak)\w*\.?\s*[:-]?\s*({_NUM})(?!\s*z?[l1t]?\s*/\s*(?:100|kg|l))")
 
 # Żabka: "cena: 8,99-9,99 zł" pod nazwą kilku wariantów; na metce stoi najniższa ("od 8,99")
 _FROM_RE = re.compile(rf"^\s*cena\s*:\s*({_NUM})\s*-\s*({_NUM})\s*z", re.M)

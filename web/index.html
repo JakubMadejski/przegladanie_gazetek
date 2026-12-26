@@ -20,7 +20,7 @@
       --ink-3: #5f656d;
       --line: #e2e1da;
       --line-2: #edece6;
-      --field: #c9c8c0;       /* ramka pól i przycisków */
+      --field: #8b8981;       /* ramka pól i przycisków */
       --icon: #7d838a;        /* strzałki, puste kółka */
       --brand: #0a7a4a;       /* tekst i ramki */
       --fill: #0a7a4a;        /* tło pod białym tekstem */
@@ -61,7 +61,7 @@
         --ink-3: #a3abb3;
         --line: #333a41;
         --line-2: #2b3137;
-        --field: #56606a;
+        --field: #6f7a85;
         --icon: #8f98a1;
         --brand: #45c98e;
         --fill: #0b7d4d;
@@ -367,8 +367,8 @@
     .receipt a { display: flex; align-items: center; gap: 0 8px; min-height: 44px; padding: 4px 12px; color: var(--ink); text-decoration: none; font-size: 14px; }
     .receipt a:hover { background: var(--surface-2); }
     .receipt a:focus-visible { outline-offset: -2px; }
-    .receipt .rn { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; min-width: 0; }
-    .receipt .rc { color: var(--ink-3); font-size: 13px; white-space: nowrap; }
+    .receipt .rn { white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; font-weight: 650; flex-shrink: 0; }
+    .receipt .rc { color: var(--ink-3); font-size: 13px; line-height: 1.3; }
     .receipt .rv { margin-left: auto; font-weight: 600; white-space: nowrap; }
     .receipt .tot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 9px 12px; background: var(--surface-2); font-size: 14px; }
     .receipt .tot b { font-size: 19px; font-weight: 760; letter-spacing: -.015em; }
@@ -595,11 +595,8 @@
       #results { padding: 18px 0 32px; }
       .results-head { margin-bottom: 10px; }
       .results-head h2 { font-size: 20px; }
-      .results-head { flex-wrap: nowrap; align-items: flex-start; }
-      /* same ikony obok nazwy; pełny tekst czyta czytnik ekranu */
-      .results-head .btns { flex-wrap: nowrap; flex-shrink: 0; }
-      .head-btn { width: 44px; padding: 0; }
-      .head-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      .results-head .btns { width: 100%; }
+      .head-btn { flex: 1; }
       .lowest { margin-bottom: 10px; }
       .toolbar { gap: 8px; margin-bottom: 10px; }
       .seg { width: 100%; }
@@ -644,7 +641,9 @@
 
     /* ---------- Wydruk: sama lista, sklep po sklepie, z kratkami do odhaczania ---------- */
     @page { margin: 14mm; }
+    .on-paper { display: none; }
     @media print {
+      .on-paper { display: block; margin: 0 0 8px; }
       body { background: #fff; font-size: 11pt; }
       .topbar, .hero, footer, .toast, .opts-q, .opts-cap, .opts, .plan-side, .plan-tools, .notice, .stores-note, .btns, .btn, .hint, .toolbar, .shop-progress, #tickCount, .sync, .own-form, .card:has(> #ownRows:empty), .chev, .it .tile, .it-side, .it-more, .icon-btn { display: none !important; }
       .wrap { max-width: none !important; padding: 0; }
@@ -932,12 +931,12 @@
       [/marchew/, '🥕'], [/kukurydz/, '🌽'], [/awokad/, '🥑'], [/bakłażan/, '🍆'], [/ananas/, '🍍'], [/truskaw/, '🍓'], [/kiwi/, '🥝'], [/orzech|orzesz|migda/, '🥜'],
       [/piw/, '🍺'], [/w[oó]dk|vodka|whisk/, '🥃'], [/win[oa](?!g)/, '🍷'], [/kaw(?!ał)/, '☕'], [/herbat/, '🍵'],
       [/energ|monster|red bull|tiger|bepower|kong/, '⚡'], [/col|nap[oó]j|pepsi/, '🥤'], [/wod[ay]|cisowian|żywiec zdr/, '💧'], [/(?<!\p{L})so[kc]/u, '🧃'],
-      [/mas[łl]/, '🧈'], [/(?<!\p{L})(ser|sera|serek) |gouda|mozz?arell/u, '🧀'], [/jogurt|kefir/, '🥣'], [/mlek/, '🥛'], [/jaj/, '🥚'],
+      [/mas[łl]/, '🧈'], [/(?<!\p{L})(ser|sera|serek) |gouda|mozz?arell/u, '🧀'], [/jogurt|kefir/, '🥣'], [/mlek/, '🥛'], [/jaj(?!eczn)/, '🥚'],
       [/kurcz|filet|udk|skrzyd/, '🍗'], [/schab|kark|mi[eę]s|wo[łl]ow|wieprz/, '🥩'], [/par[oó]w|kie[łl]bas|berlin|hot dog/, '🌭'],
       [/makaron|spaghet|penne/, '🍝'], [/banan/, '🍌'], [/mandaryn|pomara[nń]cz|klement/, '🍊'], [/cytry|limonk/, '🍋'], [/winogron/, '🍇'], [/gruszk/, '🍐'], [/jab[łl]/, '🍎'], [/pomidor/, '🍅'], [/ziemniak|chips|lay/, '🥔'], [/og[oó]r/, '🥒'],
       [/czekolad|milka|wedel/, '🍫'], [/ciast|herbatnik/, '🍪'], [/olej|oliw/, '🫒'], [/chleb|bu[łl]k/, '🍞'], [/(?<!\p{L})(cukier|cukr)/u, '🍬'], [/(?<!\p{L})(sól|soli)(?!\p{L})/u, '🧂'], [/(?<!\p{L})ryż/u, '🍚'], [/mąk|kasz|płatki/, '🌾'], [/miód|miod/, '🍯'], [/pizz/, '🍕'], [/lod[yó]/, '🍨'], [/frytk/, '🍟'],
-      [/papier/, '🧻'], [/prosz|kapsu|ariel|persil|p[łl]yn/, '🧺']
-    ];
+      [/papier/, '🧻'], [/prosz(?!ek do piecz)|kapsu|ariel|persil|p[łl]yn/, '🧺']
+    ].map(([re, icon]) => [new RegExp(`(?<!\\p{L})(?:${re.source})`, 'u'), icon]);   // od początku słowa: „Ludwina” to nie wino
     const CAT_ICONS = {
       'Mięso': '🥩', 'Wędliny': '🥓', 'Ryby': '🐟', 'Ryby wędzone i konserwy': '🐟', 'Nabiał': '🧀', 'Jaja': '🥚',
       'Pieczywo': '🍞', 'Owoce i warzywa': '🥕', 'Przetwory i sosy': '🥫', 'Mąka, kasze, makarony': '🌾',
@@ -1579,7 +1578,10 @@
     function lowestOffers(deals) {
       const sorted = [...deals].sort((a, b) => a.promo_price - b.promo_price), sure = sorted.filter(d => !d.unconfirmed);
       const best = (sure.length ? sure : sorted)[0];
-      return { best, plain: best && condText(best) ? (sure.length ? sure : sorted).find(d => !condText(d)) : null };
+      // „8,99 przy 2 szt., 1 szt. za 9,99”: bez warunku też można kupić, za zwykłą cenę
+      const single = (sure.length ? sure : sorted).map(d => !condText(d) ? d : d.regular_price ? { ...d, promo_price: d.regular_price, conditions: '' } : null)
+        .filter(Boolean).sort((a, b) => a.promo_price - b.promo_price)[0];
+      return { best, plain: best && condText(best) ? single : null };
     }
     const lowestText = (d) => `${money(d.promo_price)} ${inStore(d.store)}${condText(d) ? ` (${condText(d)})` : ''}`;
     // „30 ofert w 5 sklepach”, „2 oferty w Stokrotce”
@@ -1611,7 +1613,7 @@
     });
     const ICON = (path) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
     const PLUS = ICON('<path d="M12 5v14M5 12h14"/>'), CHECK = ICON('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), BELL = ICON('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>');
-    // Przyciski przy nazwie wyniku; na telefonie widać z nich same ikony
+    // Przyciski przy nazwie wyniku
     function headBtns(term) {
       const listed = splitList(listText()).some(x => x.toLowerCase() === term.toLowerCase()), seen = isWatched(term);
       return `<div class="btns"><button class="btn btn-ghost head-btn" type="button" ${seen ? 'disabled' : `data-watch="${esc(term)}"`} title="${seen ? 'Obserwujesz' : 'Obserwuj ten produkt'}">${seen ? CHECK : BELL}<span>${seen ? 'Obserwujesz' : 'Obserwuj'}</span></button><button
@@ -1690,7 +1692,8 @@
       const groups = [];
       for (const d of [...deals].sort((a, b) => tokensOf(a.name).length - tokensOf(b.name).length)) {
         const toks = new Set(tokensOf(d.name));
-        const g = groups.find(g => g.key.length >= 3 && g.key.every(t => toks.has(t)));
+        const g = groups.find(g => g.key.length >= 3 && g.key.every(t => toks.has(t))
+          && (toks.size === g.key.length || !g.rows.some(r => r.store === d.store)));   // w jednym sklepie „mini fusilli” to inny produkt niż „fusilli”
         if (g) g.rows.push(d);
         else groups.push({ key: [...toks], rows: [d] });
       }
@@ -1955,7 +1958,7 @@
       const even = Math.abs(m.packs * d.promo_price - m.calculated_price) < 0.015;
       const packs = m.packs > 1 ? (even ? `${m.packs} × ${money(d.promo_price)}` : 'część w zwykłej cenie') : weighed && m.amount !== '1 kg' ? `${money(d.unit_price)}/kg` : '';
       const t = p.bulk_tip, more = t && t.store === m.store && t.total <= m.calculated_price + 0.005
-        ? `<span class="cond multi">${t.quantity} ${t.deal.pack_count > 1 ? 'opak.' : 'szt.'} kosztuje tu mniej: ${money(t.total)}${t.deal.needs_app ? ' z aplikacją' : ''}</span>` : '';
+        ? `<span class="cond multi">${t.quantity} ${t.deal.pack_count > 1 ? 'opak.' : 'szt.'} ${plural(t.quantity, 'kosztuje', 'kosztują', 'kosztuje')} tu mniej: ${money(t.total)}${t.deal.needs_app ? ' z aplikacją' : ''}</span>` : '';
       const alts = p.alternatives.map(a => `<li>${storeTag(a.store)} <span class="num">${money(a.calculated_price)}</span>${isRegular(a.matched_deal) ? ', zwykła cena' : ''}${
         condText(a.matched_deal) ? `, ${esc(condText(a.matched_deal))}` : ''}${/^od /.test(a.matched_deal.history_note || '') ? ` (${esc(a.matched_deal.history_note)})` : ''}</li>`).join('');
       return itemRow({
@@ -2006,7 +2009,7 @@
       for (const a of data.app_savings || []) out.push(`<p>${esc(a.text)}</p>`);
       const apps = data.plan.filter(p => p.choice?.matched_deal.needs_app).length;
       if (apps) out.push(`<p>${apps} ${plural(apps, 'cena wymaga', 'ceny wymagają', 'cen wymaga')} aplikacji lub karty sklepu. Nie masz którejś? <button class="link" type="button" data-settings="1">Zaznacz to w ustawieniach</button></p>`);
-      if (data.savings_vs_regular >= 0.5) out.push('<p>Oszczędność liczymy tylko tam, gdzie gazetka podaje zwykłą cenę, i od niższej z dwóch: zwykłej albo najniższej z 30 dni.</p>');
+      if (data.savings_vs_regular >= 0.5 && (data.options || []).length < 2) out.push('<p>Oszczędność liczymy tylko tam, gdzie gazetka podaje zwykłą cenę, i od niższej z dwóch: zwykłej albo najniższej z 30 dni.</p>');
       return `<details class="fold why" data-key="why"><summary>Dlaczego tak?</summary>${out.join('')}</details>`;
     }
 
@@ -2040,7 +2043,8 @@
       const appToggle = `<label class="toggle"><input type="checkbox" id="basketNoApp" ${state.basketNoApp ? 'checked' : ''}> Bez aplikacji i kart</label>`;
       const title = `<div class="results-head plan-title"><h2>Plan zakupów ${esc(whenText())}</h2></div>`;
       const note = data.day_note ? notice(esc(data.day_note), 'warn') : '';
-      const status = !trips.length || state.settings.my_stores.length ? storesNote(data.store_status || state.storeStatus) : '';
+      // Wybrane sklepy bez gazetki: na górze; przy wszystkich sklepach wystarczy cicha linijka pod planem
+      const all = !state.settings.my_stores.length, status = storesNote(data.store_status || state.storeStatus, all ? 'low' : '');
 
       const missing = plan.map((p, i) => p.choice ? -1 : i).filter(i => i >= 0);
       const reg = data.regular_stores || [];
@@ -2071,7 +2075,8 @@
       }).join('');
 
       const partly = (data.regular_known || 0) < c.promo;
-      const saved = data.savings_vs_regular >= 0.5 ? `<p class="saved">Taniej niż zwykle o ${partly ? 'co najmniej ' : ''}<span class="num">${money(data.savings_vs_regular)}</span></p>` : '';
+      // Każdy wariant ma inne produkty, więc jego oszczędność przeczyłaby różnicom kwot na kartach wyżej
+      const saved = data.savings_vs_regular >= 0.5 && opts.length < 2 ? `<p class="saved">Taniej niż zwykle o ${partly ? 'co najmniej ' : ''}<span class="num">${money(data.savings_vs_regular)}</span></p>` : '';
       const left = missing.filter(i => plan[i].outside_cost != null), rest = left.reduce((a, i) => a + plan[i].outside_cost, 0);
       const around = left.some(i => !plan[i].outside_known) ? '<small>ok.</small> ' : '';
       // Czego nie ma w kwotach: cen tych produktów nie podaje żadna gazetka
@@ -2083,17 +2088,18 @@
         <p class="opts-cap">${opts[0].basket_total ? `Kwota za całą listę${without}. Spoza gazetek liczymy zwykłe ceny.` : 'Kwota za produkty, które mają te sklepy.'}</p>
         <div class="opts" role="group" aria-label="Ile sklepów chcesz odwiedzić">${opts.map(optionHtml).join('')}</div>`;
       // Jeden sklep i nic poza nim: kwota jest już przy nazwie sklepu
-      const line = (to, name, n, sum) => `<li><a href="#${to}" data-jump="${to}"><span class="rn">${name}</span><span class="rc">${things(n)}</span><span class="rv num">${sum}</span></a></li>`;
+      const line = (to, name, n, sum, more = '') => `<li><a href="#${to}" data-jump="${to}"><span class="rn">${name}</span><span class="rc">${things(n)}${more}</span><span class="rv num">${sum}</span></a></li>`;
       const receipt = trips.length < 2 && !rest ? saved : `
         <ol class="receipt ${choice ? 'short' : ''}" aria-label="Z czego składa się kwota">${trips.map((t, i) => line(`trip-${i}`, storeDot(t.store) + esc(t.store), t.item_indexes.length, money(t.total))).join('')}
-          ${rest ? line('trip-rest', 'Przy okazji', left.length, around + money(rest)) : ''}
+          ${rest ? line('trip-rest', 'Przy okazji', missing.length, around + money(rest), blank.length ? `, ${blank.length} bez ceny` : '') : ''}
           <li class="tot"><span>Razem</span><b class="num">${around}${money(data.promo_total + rest)}</b>${saved}</li></ol>`;
       const apps = plan.some(p => p.choice?.matched_deal.needs_app);
-      setResults('basket', `${note}${title}${choice}
+      const onPaper = `<p class="on-paper">Razem ${around}<b>${money(data.promo_total + rest)}</b>${blank.length ? `, ${blank.length} ${plural(blank.length, 'produkt', 'produkty', 'produktów')} bez ceny` : ''}. Sklepy: ${trips.map(t => esc(t.store)).join(', ')}.</p>`;
+      setResults('basket', `${note}${title}${onPaper}${choice}
         <div class="plan-grid">
           <div class="plan-side">${receipt}
             <div class="plan-act"><button class="btn" type="button" data-phone="1">Lista do sklepu</button><button class="link wide" type="button" data-print="1">Wydrukuj</button></div></div>
-          <div class="plan-list">${status}${cards}${missingCard}</div>
+          <div class="plan-list">${all ? '' : status}${cards}${missingCard}${all ? status : ''}</div>
         </div>
         <div class="plan-tools">${apps || state.basketNoApp ? appToggle : ''}${whyHtml(data)}${matrixHtml(data)}</div>`);
     }
@@ -2155,7 +2161,7 @@
     // ---------- Lista na telefon ----------
     function phonePayload() {
       const data = state.basket, plan = data.plan || [], day = data.day || shopDay();   // dzień planu, nie paska
-      const label = (it) => `${qtyLabel(it)} ${it.query}${it.preference ? ` (${it.preference})` : ''}`.trim();
+      const label = (it) => `${qtyLabel(it)} ${it.query}${[it.preference, it.note].map(x => (x ? ` (${x})` : '')).join('')}`.trim();
       const stores = (data.trips || []).map(t => ({
         store: t.store, total: t.total,
         items: t.item_indexes.map(i => {
@@ -2180,7 +2186,7 @@
           <p>Zeskanuj kod aparatem w domowej sieci Wi-Fi. Lista jest wspólna: domownicy widzą, co już jest w koszyku.</p>
           <div class="qr">${data.qr_svg}</div>
           <div class="purl"><input class="input" readonly value="${esc(data.url)}" aria-label="Link do listy"><button class="btn btn-ghost" type="button" data-copy="${esc(data.url)}">Kopiuj link</button></div>` : `
-          <p>Teraz listę widać tylko na tym urządzeniu. Aby otworzyć ją na telefonie, trzeba włączyć GazetkoAgent dla całej domowej sieci. Zrobi to osoba, która go uruchamia (opis jest w pliku README).</p>`}`;
+          <p>Teraz listę widać tylko na tym urządzeniu. Aby otworzyć ją na telefonie, trzeba włączyć GazetkoAgent dla całej domowej sieci. Pomoże osoba, która go zainstalowała.</p>`}`;
         $('phoneDialog').showModal();
         $('phoneOpen').focus();
       } catch (err) {

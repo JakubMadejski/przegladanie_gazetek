@@ -70,7 +70,8 @@ OVERRIDES: List[Tuple[str, str]] = [
                r"finish|domestos|ariel|persil|lenor|vizir|perwoll|coccolino|vanish|ludwik|fairy|glade|bref|cillit|"
                r"sidolux|\bzmywak|gabk|scierk|folia (spoz|aluminiow)|papier do pieczenia|kostka do wc|ocet"),
     ("tluszcze", r"\bdelma\b|\bpro ?activ\b|tluszcz roslinny"),
-    ("ryby_przetw", r"\btatar\w* (?:z )?(?:losos|tunczyk|sledz)|(krajank\w*|koreczki|platy?) sledziow"),
+    ("dania", r"paluszki rybn"),
+    ("ryby_przetw", r"\bsurimi\b|\btatar\w* (?:z )?(?:losos|tunczyk|sledz)|(krajank\w*|koreczki|platy?) sledziow"),
     ("slodycze", r"\bkinder\b|bake rolls|milka|wedel|lindt|raffaello|ferrero|rocher|haribo|prince polo|m&m|snickers|twix|bounty|"
                  r"kitkat|kit kat|toffifee|merci|delicje|princessa|grzeski|mentos|chupa|oreo|alpejskie mleczko|"
                  r"w czekoladzie|z czekolad"),

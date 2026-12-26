@@ -30,7 +30,9 @@ FEATURES = {
     "koktajlowe": (r"pomidor\w*(?: \w+)? (?:koktajl|cherry|daktyl|mini|truskawk)\w*|pomidorki|minipomidor", {"owoce_warzywa"}),
     "mokra": (r"\bmokr\w*|saszet\w*|\b[1-9]\d{1,2} g\b", set()),
     "sucha": (r"\bsuch[aey]\b|(?<![\d,.])\d{1,2} kg\b", set()),
-    "dla dzieci": (r"dla dzieci|\bjunior\b|\bkids\b", {"kosmetyki"}),
+    "dla dzieci": (r"dla dzieci|\bjunior\b|\bkids\b|\bdanonk\w*|\bbakus\w*|\bmonte\b", {"kosmetyki", "nabial"}),
+    # "Elementy z kurczaka" albo filet to nie cały kurczak
+    "w całości": (r"\bcal[yae]\b|\btuszk\w*|^(?:swiez\w* )?(?:kurczak|kaczka|ges|indyk)\b(?!.*\b(?:filet|udk|udzi|skrzyd|element|porcj|mielon|piers|wedzon|pieczon))", set()),
     "niegazowana": (r"\bniegaz\w*|zywiec zdroj|cisowianka(?! perlage)|\bkinga\b|primavera|naleczowianka", set()),
     "gazowana": (r"\bgaz(?:owan\w*|\b\.?)|perlage|nasycon|cechini|muszynian", set()),
     # Gazetka rzadko pisze "żółty": gouda, edam czy tylżycki to ser żółty
@@ -39,6 +41,7 @@ FEATURES = {
 }
 # Cechy, które w haśle poznajemy inaczej niż w nazwie oferty ("ser gouda" to nie prośba o dowolny żółty)
 QUERY_FEATURES = {"gazowana": r"\bgaz(?:owan\w*|\b\.?)", "koktajlowe": r"\bkoktajl\w*|\bcherry\b|\bdaktylow\w*", "niegazowana": r"\bniegaz\w*",
+                  "w całości": r"(?<=kurczak )cal\w*|(?<=kurczaka )cal\w*|(?<=kaczka )cal\w*|(?<=kaczki )cal\w*|(?<=indyk )cal\w*|\bcal\w*(?= (?:kurcza|kacz|indy|ges))",
                   "mokra": r"(?<=karma )mokra|(?<=ta )mokra|(?<=sa )mokra|\bsaszet\w*", "sucha": r"(?<=karma )sucha|(?<=ta )sucha|(?<=sa )sucha",
                   "ser żółty": r"\bzolt\w*(?= ser)|(?<=\bser )zolt\w*|(?<=\bsera )zolt\w*|(?<=\bsery )zolt\w*"}
 # "pampersy 4", "pieluchy rozmiar 5": rozmiar, a nie liczba paczek ani dzieci w kilogramach

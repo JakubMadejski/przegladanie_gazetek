@@ -142,7 +142,7 @@ class TestChoiceAgainstBruteForce(unittest.TestCase):
     def test_random_baskets(self):
         """_choose_stores kontra wszystkie przypisania pozycji do sklepów (gdy limit sklepów i kara za brak ceny też działają)."""
         agent = DealHunterAgent.__new__(DealHunterAgent)
-        agent._usual_cost = lambda item, d: d.promo_price if not d.is_promo else d.regular_price
+        agent._usual_cost = lambda item, d, printed=False: d.promo_price if not d.is_promo else d.regular_price
         stores = [L, B, D, N]
         for seed in range(600):
             rng = random.Random(seed)
