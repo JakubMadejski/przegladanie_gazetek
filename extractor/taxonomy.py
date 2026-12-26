@@ -45,17 +45,18 @@ NON_FOOD = {"chemia", "kosmetyki", "dziecko", "zwierzeta", "dom"}
 OVERRIDES: List[Tuple[str, str]] = [
     ("chemia", r"papier\w* toalet|reczniki? (?:pap\b|papierow)"),       # "3w" to trzy warstwy, a nie waty
     ("zwierzeta", r"dla (psa|psow|kota|kotow|ptakow|gryzoni)|\bkarma\b|zwirek|whiskas|pedigree|sheba|gourmet gold|friskies"),
+    ("slodycze", r"\bpralin"),                                          # "pralinki baileys, guinness"
     ("alkohol", r"\b(lech|tyskie|zywiec(?!\s+zdr)|desperados|budweiser|budvar|kasztelan|tatra|perla|zlaty|warka|harnas|okocim|"
-                r"heineken|carlsberg|jack daniel'?s|jim beam|jameson|captain morgan|tullamore|evan williams|cin&cin|edelkirsch|jagermeister|"
+                r"heineken|carlsberg|guinness|perlenbacher|argus|jack daniel'?s|jim beam|jameson|captain morgan|tullamore|evan williams|cin&cin|edelkirsch|jagermeister|"
                 r"lomza|kozel|porter|aperitivo|martini|(?<!herbatka )grzaniec|spirytus|shot|miod pitny|"
                 r"zestaw piw|ballantine|bacardi|zoladkowa)\b"),
     ("dom", r"\b\d+\s*w\b|silvercrest|parkside|livarno|ernesto|crivit|\bmop\b|odkurzacz|ekspres do kawy|czajnik|toster|blender|"
             r"patelni|garnk|garnek|\blamp|lampki|swiec|znicz|bombk|choinka sztuczn|zabawk|klock|ksiazk|kredki|puzzle|"
             r"posciel|przescierad|reczniki? (?!papier)|skarpet|rajstop|podkolanow|kapcie|pizam|kurtk|bluz|spodnie|koszul|"
-            r"termos|pojemnik|nozyczk|wiertark|bateri|zarowk|figurk(?!.*czekolad)|ozdob|dekorac|\bkwiat|doniczk|ogni|petard|"
+            r"termos|pojemnik|nozyczk|wiertark|bateri|zarowk|(?<!kinder )(?<!kitkat )(?<!kit kat )(?<!milka )figurk(?!.*czekolad)|ozdob|dekorac|\bkwiat|doniczk|ogni(?!sk)|zimny ogien|petard|"
             r"wieszak|koc\b|poduszk|kubek z lodem|lod w kostkach|serwetki|bieznik|drzewko|jodla|swierk|storczyk|"
-            r"gwiazda betlejemska|jemiol|galazka|czapka|dlugopis|naklejki|kolorowank|balon|rekawiczki|termofor|"
-            r"torba|uchwyt|mlynek|pierogownic|rekaw do pieczenia|woreczki|wklad olejowy|linek|led\b|rozdzk"),
+            r"gwiazda betlejemska|jemiol|galazka|czapka|dlugopis|naklejki|kolorowank|\bbalon(?!ow[aey]j?\b)|rekawiczki|termofor|"
+            r"torba|uchwyt|mlynek|pierogownic|rekaw do pieczenia|woreczki|wklad olejowy|\blinek|\bled\b|rozdzk|kalendarz (?!adwent)|terminarz|wyrzutni|pirotechn|wulkan|zestaw rakiet|dzbanek|baner\b|wiszac|sianko na|odmrazacz|do pakowania|minifrytkownic|cisnieniomierz|lopatk\w* do (?:ciast|tort|grill|nales)"),
     ("dziecko", r"gerber|bobovita|\blu ?pilu\b|\bhipp\b|\bniemowl|dla juniora|\bnan optipro|combiotik|mleko nastepne|pieluszk|pieluch|pantsy|chusteczki nawilzane dla dzieci|bebiko|bebilon|mleko modyfikowane"),
     # Mleko zagęszczone/kokosowe to dodatek do ciast i kuchni, nie mleko do picia
     ("przetwory", r"mlek\w* (zageszczon|skondensowan|kokosow)|mleczko kokosowe"),
@@ -63,12 +64,13 @@ OVERRIDES: List[Tuple[str, str]] = [
                   r"szczoteczk|perfum|wody? perfumowan|toaletow(a|e) wod|wod(a|y) toaletow|maszynk|golenia|kosmetyk|odzywka do wlosow|"
                   r"lakier do|farba do wlosow|plyn do higieny|podpaski|tampon|patyczki higien|oral-b|colgate|elmex|nivea|"
                   r"rexona|old spice|elseve|gliss|schauma|ziaja|higieny intymnej|wkladki hig|serum|suplement|(?<!woda )(?<!lemoniada )(?<!napoj )witamin|"
-                  r"tabletki|\btonik\b"),
+                  r"tabletki|\btonik\b|blyszczyk"),
     ("chemia", r"proszek(?! do pieczenia)(?!.*gellwe)|kapsulki do prania|\bzel do prania|plyn do (naczyn|prania|plukania|mycia|szyb|wc)|plyn uniwersal|"
                r"papier toaletow|reczniki? papierow|chusteczk|worki na smieci|zawieszk\w* (do wc|wc|toalet)|odswiezacz|tabletki do zmywar|"
                r"finish|domestos|ariel|persil|lenor|vizir|perwoll|coccolino|vanish|ludwik|fairy|glade|bref|cillit|"
                r"sidolux|\bzmywak|gabk|scierk|folia (spoz|aluminiow)|papier do pieczenia|kostka do wc|ocet"),
-    ("ryby_przetw", r"(krajank\w*|koreczki|platy?) sledziow"),
+    ("tluszcze", r"\bdelma\b|\bpro ?activ\b|tluszcz roslinny"),
+    ("ryby_przetw", r"\btatar\w* (?:z )?(?:losos|tunczyk|sledz)|(krajank\w*|koreczki|platy?) sledziow"),
     ("slodycze", r"\bkinder\b|bake rolls|milka|wedel|lindt|raffaello|ferrero|rocher|haribo|prince polo|m&m|snickers|twix|bounty|"
                  r"kitkat|kit kat|toffifee|merci|delicje|princessa|grzeski|mentos|chupa|oreo|alpejskie mleczko|"
                  r"w czekoladzie|z czekolad"),
@@ -84,7 +86,7 @@ NOUNS: Dict[str, List[str]] = {
               r"skrzydl(a|o|ka)|skrzydelk[ao]", r"udk[ao]|ud(a|o)", r"polędwiczk[ai]|poledwiczk[ai]", r"rostbef", r"antrykot",
               r"ligaw[ay]", r"kotlet(y)?", r"gulasz(owe)?", r"medaliony", r"watrob(ka|ki)", r"zoladki", r"serca",
               r"podgardle", r"szponder", r"wolowe|wieprzowe|drobiowe"],
-    "wedliny": [r"szyn(ka|ki|ek)|szynecz(ka|ki)", r"kielbas(a|y|ki)", r"parow(ki|ka|ek)", r"kabanos(y|ki|ow)?", r"salami", r"pasztet(y)?",
+    "wedliny": [r"minisalami", r"jamon", r"szyn(ka|ki|ek)|szynecz(ka|ki)", r"kielbas(a|y|ki)", r"parow(ki|ka|ek)", r"kabanos(y|ki|ow)?", r"salami", r"pasztet(y)?",
                 r"mielonka", r"baleron", r"krakowska", r"podwawelska", r"slaska", r"wedlin(a|y)", r"salceson", r"kaszanka",
                 r"leberka", r"frankfurter(ki)?", r"polędwica|poledwica", r"bekon", r"pastrami", r"kindziuk", r"mortadel(a|i)",
                 r"chorizo", r"ligaw(ka|ki)", r"pasztetow(a|y)|pasztetow", r"metk(a|i)", r"serdel(ki|ek)", r"winerki",
@@ -98,7 +100,7 @@ NOUNS: Dict[str, List[str]] = {
     "nabial": [r"mlek[oa]", r"ser(a|em|y|ow|ek|ki|ka|kiem)?", r"twarog|twarozek|twarozki", r"jogurt(y|u)?",
                r"smietan(a|ka|y)", r"masl(o|a)", r"kefir(y)?", r"maslank[ai]", r"mozzarell[ai]", r"gorgonzol[ai]", r"brie",
                r"camembert", r"mascarpone", r"feta", r"gouda", r"edamer", r"parmezan", r"ricott[ai]", r"halloumi", r"skyr",
-               r"budyn", r"deser(y)?", r"actimel", r"danio", r"jogobella"],
+               r"budyn", r"deser(y)?", r"actimel", r"danio", r"mullermilch", r"jogobella"],
     "jaja": [r"jaj(a|ka|ko|ek)", r"jajeczk[ai]"],
     "pieczywo": [r"chleb(a|y)?", r"bul(ka|ki|ek|eczki|eczka)", r"kajzer(ka|ki)", r"bagiet(ka|ki)", r"rogal(e|ik|iki)?",
                  r"croissant(y)?", r"ciabatt[ai]", r"chalk[ai]", r"pieczywo", r"tortill[ai]", r"pita", r"grahamk[ai]",
@@ -118,7 +120,7 @@ NOUNS: Dict[str, List[str]] = {
     "przetwory": [r"przecier", r"koncentrat", r"passat(a|y)", r"polpa", r"pelati", r"ketchup", r"majonez", r"musztard(a|y)",
                   r"sos(y)?", r"dzem(y)?", r"konfitur(a|y)", r"powidl(a)", r"miod", r"korniszon(y)?", r"oliwki", r"kapary",
                   r"chrzan", r"konserw(a|y)", r"pesto", r"hummus", r"zupa w proszku", r"przypraw(a|y)", r"aromat",
-                  r"drozdze", r"cukier wanilinowy", r"budyn", r"galaretk(a|i)", r"kisiel", r"mus(y)?", r"zakwas",
+                  r"drozdze", r"tabasco", r"proszek do pieczenia", r"cukier wanilinowy", r"budyn", r"galaretk(a|i)", r"kisiel", r"mus(y)?", r"zakwas",
                   r"cwikl(a|y)", r"bulion", r"zelatyn(a|y)", r"cynamon", r"krem", r"nutella", r"barszcz", r"mieszanka warzywna",
                   r"lukier", r"posypk(a|i)", r"mas(a|y)", r"pieprz(u)?"],
     "sypkie": [r"mak(a|i)", r"cukier|cukru", r"ryz(u)?", r"kasz(a|y|ka)", r"makaron(y|u)?", r"platki", r"musli",
