@@ -172,15 +172,11 @@ class TestOrder(unittest.TestCase):
     def test_guards_are_in_the_right_order(self):
         import api.app as api_module
         names = [m.cls.__name__ for m in api_module.app.user_middleware]
-        self.assertEqual(names, ["SecurityHeaders", SiteGuard.__name__, "BodyLimit", "PasswordMiddleware", "RateLimit"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertEqual(names, ["SecurityHeaders", SiteGuard.__name__, "BodyLimit", "PasswordMiddleware", "RateLimit", "GZipMiddleware"])
 
 
 class TestCompression(unittest.TestCase):
-    def test_page_is_compressed_and_photos_are_not(self):
+    def test_page_is_compressed(self):
         import gzip
         from fastapi.testclient import TestClient
         import api.app as api_module
@@ -194,3 +190,18 @@ class TestCompression(unittest.TestCase):
         self.assertEqual(gzip.decompress(raw), page.content)
         self.assertLess(len(raw) * 3, len(page.content))
 
+    def test_photos_are_left_alone(self):
+        """JPEG jest już spakowany; pomija go sama biblioteka, więc pilnujemy, żeby tak zostało po aktualizacji."""
+        from fastapi import FastAPI, Response
+        from fastapi.testclient import TestClient
+        import api.app as api_module
+        gzip_guard = next(m for m in api_module.app.user_middleware if m.cls.__name__ == "GZipMiddleware")
+        small = FastAPI()
+        small.add_middleware(gzip_guard.cls, **gzip_guard.kwargs)
+        small.get("/thumb")(lambda: Response(b"x" * 5000, media_type="image/jpeg"))
+        r = TestClient(small).get("/thumb", headers={"Accept-Encoding": "gzip"})
+        self.assertNotIn("content-encoding", r.headers)
+
+
+if __name__ == "__main__":
+    unittest.main()
